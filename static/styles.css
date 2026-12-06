@@ -3,18 +3,18 @@
    party has no internet. */
 
 :root {
-  --bg: #0e0f1f;
-  --bg-glow: #23184a;
-  --surface: #1a1c35;
-  --surface-2: #25284a;
-  --line: #34386a;
-  --text: #f6f4ff;
-  --muted: #a7a5cc;
-  --gold: #ffc83d;
+  --bg: #161936;
+  --surface: #20244a;
+  --surface-2: #2a2f5c;
+  --line: #383e72;
+  --cell: #253078;        /* board squares: a deeper blue than the panels */
+  --text: #f3f2fa;
+  --muted: #a4a6c8;
+  --gold: #ffd23f;
   --coral: #ff5d73;
   --mint: #3ddc97;
   --sky: #5cc8ff;
-  --radius: 18px;
+  --radius: 12px;
   --font: "Avenir Next", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
   --display: "Avenir Next Condensed", "Arial Narrow", var(--font);
   color-scheme: dark;
@@ -25,7 +25,7 @@
 html, body { margin: 0; height: 100%; }
 
 body {
-  background: radial-gradient(120% 90% at 50% -10%, var(--bg-glow), var(--bg) 60%) fixed, var(--bg);
+  background: var(--bg);
   color: var(--text);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
@@ -55,9 +55,7 @@ button, input { font: inherit; color: inherit; }
 .tv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; }
 .tv-title {
   margin: 0; font-family: var(--display); font-weight: 800; letter-spacing: .02em;
-  font-size: 9vh; line-height: 1; text-transform: uppercase;
-  background: linear-gradient(90deg, var(--gold), var(--coral));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-size: 9vh; line-height: 1; text-transform: uppercase; color: var(--gold);
 }
 .tv-sub { color: var(--muted); font-size: 3vh; font-weight: 600; }
 
@@ -112,9 +110,7 @@ button, input { font: inherit; color: inherit; }
   font-size: 18px;
 }
 .brand {
-  margin: 0; font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; letter-spacing: .02em;
-  background: linear-gradient(90deg, var(--gold), var(--coral));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin: 0; font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; letter-spacing: .02em; color: var(--gold);
 }
 .lede { margin: 0; color: var(--muted); }
 
@@ -155,7 +151,14 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 /* Jeopardy (TV + laptop controls) ------------------------------------------ */
 
-:root { --left: var(--sky); --right: var(--coral); }
+/* Team colors, by team number. --team is the color, --team-ink is text on top of it. */
+.team-1 { --team: var(--sky); }
+.team-2 { --team: var(--coral); }
+.team-3 { --team: var(--mint); }
+.team-4 { --team: #b18cff; }
+.team-5 { --team: #ff9f43; }
+.team-6 { --team: #ff7ad9; }
+[class*="team-"] { --team-ink: color-mix(in srgb, var(--team) 18%, #000); }
 
 .jp {
   height: 100vh; overflow: hidden;
@@ -163,44 +166,46 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   padding: 3vh 3vw; font-size: 2.2vh;
 }
 
-.jp-scores { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 3vw; }
+.jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: center; gap: 2vw; }
 .jp-logo {
-  font-family: var(--display); font-weight: 800; font-size: 5vh; text-transform: uppercase;
-  background: linear-gradient(90deg, var(--gold), var(--coral));
-  -webkit-background-clip: text; background-clip: text; color: transparent;
+  font-family: var(--display); font-weight: 800; font-size: 5vh; text-transform: uppercase; color: var(--gold);
 }
 .jp-score {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2vw;
   padding: 1.6vh 2vw; border-radius: var(--radius);
-  background: var(--surface); border: 2px solid var(--line);
-  transition: border-color .2s, box-shadow .2s, transform .2s;
+  background: var(--surface); border: 0; border-left: 1vh solid var(--team);
+  transition: background .15s, color .15s;
 }
-.jp-score.right { flex-direction: row-reverse; }
-.jp-score.left .jp-score-name { color: var(--left); }
-.jp-score.right .jp-score-name { color: var(--right); }
-.jp-score-name { font-size: 3.6vh; font-weight: 800; }
+.jp-score-name { font-size: 3.6vh; font-weight: 800; color: var(--team); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jp-score-value { font-family: var(--display); font-size: 6vh; font-weight: 800; font-variant-numeric: tabular-nums; }
 .jp-score-value.neg { color: var(--coral); }
-.jp-score.lit.left { border-color: var(--left); box-shadow: 0 0 4vh color-mix(in srgb, var(--left) 55%, transparent); transform: scale(1.03); }
-.jp-score.lit.right { border-color: var(--right); box-shadow: 0 0 4vh color-mix(in srgb, var(--right) 55%, transparent); transform: scale(1.03); }
+/* The team that buzzed: filled with its color. */
+.jp-score.lit { background: var(--team); color: var(--team-ink); }
+.jp-score.lit .jp-score-name, .jp-score.lit .jp-score-value { color: var(--team-ink); }
+/* Four or more teams: name above the score, a bit smaller. */
+.jp-scores.many { gap: 1.2vw; }
+.jp-scores.many .jp-logo { font-size: 4vh; }
+.jp-scores.many .jp-score { flex-direction: column; gap: .2vh; padding: 1.2vh 1.2vw; }
+.jp-scores.many .jp-score-name { font-size: 2.8vh; max-width: 100%; }
+.jp-scores.many .jp-score-value { font-size: 4.6vh; }
 
 .jp-main { min-height: 0; display: grid; }
 
 .jp-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: 1.25fr repeat(5, 1fr); gap: .9vh; }
 .jp-cell {
-  display: grid; place-items: center; text-align: center; border-radius: 1.2vh;
-  background: var(--surface); border: 1px solid var(--line); padding: .6vh .6vw; min-height: 0;
+  display: grid; place-items: center; text-align: center; border-radius: .8vh;
+  background: var(--cell); border: 0; padding: .6vh .6vw; min-height: 0;
 }
 .jp-cell.head {
-  background: var(--surface-2); font-weight: 800; text-transform: uppercase; line-height: 1.1;
+  background: var(--surface); font-weight: 800; text-transform: uppercase; line-height: 1.1;
   font-size: 2.3vh; letter-spacing: .02em;
 }
 .jp-cell.value {
   cursor: pointer; font-family: var(--display); font-weight: 800; font-size: 6.5vh; color: var(--gold);
-  background: linear-gradient(180deg, #2a2266, #1c1a45); transition: transform .12s, filter .12s;
+  transition: background .1s;
 }
-.jp-cell.value:hover { transform: scale(1.04); filter: brightness(1.25); }
-.jp-cell.done { background: transparent; border-style: dashed; opacity: .35; }
+.jp-cell.value:hover, .jp-cell.value:focus-visible { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); color: var(--bg); }
+.jp-cell.done { background: transparent; outline: 1px solid var(--line); outline-offset: -1px; }
 
 .jp-clue { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 0 4vw; }
 .jp-clue-head { display: flex; gap: 2vw; align-items: baseline; font-size: 3.4vh; font-weight: 800; text-transform: uppercase; color: var(--muted); }
@@ -212,22 +217,26 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-status { font-family: var(--display); font-weight: 800; font-size: 5vh; text-transform: uppercase; display: flex; flex-direction: column; align-items: center; }
 .jp-status small { font-family: var(--font); font-size: 2.4vh; font-weight: 600; color: var(--muted); text-transform: none; }
 .jp-status.open { color: var(--mint); animation: pulse 1.2s ease-in-out infinite; }
-.jp-status.buzzed.left { color: var(--left); }
-.jp-status.buzzed.right { color: var(--right); }
-.jp-response { padding: 2vh 3vw; border-radius: var(--radius); background: var(--surface-2); border: 2px solid var(--gold); }
+.jp-status.buzzed { color: var(--team); }
+.jp-status.closed { color: var(--muted); }
+/* Clue clock: a bar that drains. */
+.jp-clock { --left: 100%; width: min(60vw, 80vh); height: 1.4vh; border-radius: 1vh; background: var(--surface); overflow: hidden; }
+.jp-clock-fill { height: 100%; width: var(--left); background: var(--mint); border-radius: inherit; transition: width .1s linear; }
+.jp-clock.low .jp-clock-fill { background: var(--gold); }
+.jp-clock.up .jp-clock-fill { background: var(--coral); }
+.jp-status.buzzed ~ .jp-clock .jp-clock-fill { background: var(--team); }
+.jp-response { padding: 2vh 3vw; border-radius: var(--radius); background: var(--surface); border-left: 1vh solid var(--gold); }
 .jp-response-text { font-size: 5.4vh; font-weight: 800; color: var(--gold); }
 
-.jp-label { color: var(--muted); font-size: 2.2vh; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.jp-label { color: var(--muted); font-size: 2.2vh; font-weight: 700; }
 .jp-label.center { text-align: center; }
 .jp-muted { color: var(--muted); margin: 0; }
 .jp-muted.big { font-size: 3.4vh; }
 .jp-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; }
 .jp-big-title {
-  margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 13vh; line-height: 1;
-  background: linear-gradient(90deg, var(--gold), var(--coral)); -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 13vh; line-height: 1; color: var(--gold);
 }
-.jp-big-title.left { background: none; color: var(--left); }
-.jp-big-title.right { background: none; color: var(--right); }
+.jp-big-title[class*="team-"] { color: var(--team); }
 
 .jp-difficulty { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
 .jp-seg { display: flex; gap: 1vw; }
@@ -248,32 +257,33 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .jp-cat-name { font-weight: 800; font-size: 2.8vh; text-transform: uppercase; }
 .jp-setup-side { display: flex; flex-direction: column; gap: 3vh; }
-.jp-names { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vw; }
-.jp-name-box { font-size: 2vh; }
-.jp-name-box.left { color: var(--left); }
-.jp-name-box.right { color: var(--right); }
-.jp-name-box input { font-size: 3vh; font-weight: 800; width: 100%; }
+.jp-teams { display: flex; flex-direction: column; gap: 1.2vh; align-items: flex-start; }
+.jp-names { display: grid; grid-template-columns: 1fr; gap: 1vh; width: 100%; }
+.jp-name-box { display: flex; align-items: center; gap: .6vw; }
+.jp-team-number {
+  flex: none; width: 4vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  background: var(--team); color: var(--team-ink); font-weight: 800; font-size: 2.2vh;
+}
+.jp-name-box input { flex: 1; min-width: 0; font-size: 2.6vh; font-weight: 800; color: var(--team); border-color: var(--team); }
 .jp-buzz-join { display: flex; gap: 1.6vw; align-items: center; }
 .jp-buzz-join .qr { width: 22vh; flex: none; }
-.jp-buzz-url { font-size: 2.6vh; font-weight: 800; margin: .6vh 0 1vh; white-space: nowrap; }
+.jp-buzz-url { font-size: 2.6vh; font-weight: 800; margin: .6vh 0 1vh; overflow-wrap: anywhere; }
 
 .jp-final-cat { font-family: var(--display); font-weight: 800; font-size: 7vh; text-transform: uppercase; color: var(--gold); }
 .jp-final-tip { font-size: 3.2vh; margin: 0; }
-.jp-final-limits { display: flex; gap: 4vw; font-size: 3vh; font-weight: 700; }
-.jp-final-limits .left { color: var(--left); }
-.jp-final-limits .right { color: var(--right); }
+.jp-final-limits { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 4vw; font-size: 3vh; font-weight: 700; }
+.jp-final-limits > div { color: var(--team); }
 .jp-timer {
   --done: 0%; width: 16vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   font-family: var(--display); font-size: 6vh; font-weight: 800;
   background: radial-gradient(closest-side, var(--bg) 78%, transparent 80%), conic-gradient(var(--surface-2) var(--done), var(--gold) 0);
 }
 .jp-timer.up { color: var(--coral); font-size: 4vh; }
-.jp-final-entry { display: flex; gap: 3vw; }
-.jp-final-side { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 1.6vw; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); }
-.jp-final-side.left { border-color: var(--left); }
-.jp-final-side.right { border-color: var(--right); }
-.jp-final-side small { color: var(--muted); }
-.jp-final-side input { width: 9em; padding: 8px 12px; font-size: 2.6vh; }
+.jp-final-entry { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4vh 2vw; }
+.jp-final-team { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 1.6vw; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); }
+.jp-final-team { border-color: var(--team); }
+.jp-final-team small { color: var(--muted); }
+.jp-final-team input { width: 9em; padding: 8px 12px; font-size: 2.6vh; }
 
 .jp-controls { display: flex; align-items: center; gap: 1.2vw; min-height: 7vh; }
 .jp-controls .spacer { flex: 1; }
@@ -310,9 +320,8 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   padding: 34px 18px; border-radius: var(--radius); border: 3px solid; background: var(--surface);
   font-size: 30px; font-weight: 800; cursor: pointer;
 }
-.buzz-pick.left, .buzz-side.left { color: var(--left); border-color: var(--left); }
-.buzz-pick.right, .buzz-side.right { color: var(--right); border-color: var(--right); }
-.buzz-side { display: flex; justify-content: space-between; align-items: center; font-size: 26px; font-weight: 800; }
+.buzz-pick, .buzz-team { color: var(--team); border-color: var(--team); }
+.buzz-team { display: flex; justify-content: space-between; align-items: center; font-size: 26px; font-weight: 800; }
 .buzz-button {
   flex: 1; border-radius: 28px; border: 4px solid var(--line); cursor: pointer; touch-action: manipulation;
   background: var(--surface); color: var(--muted); font-size: 30px; font-weight: 800; padding: 20px;
@@ -320,12 +329,87 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .buzz-button:active { transform: scale(.98); }
 .buzz-button.live { font-family: var(--display); font-size: 72px; color: #fff; }
-.buzz-button.live.left { background: var(--left); border-color: var(--left); color: #04202e; }
-.buzz-button.live.right { background: var(--right); border-color: var(--right); color: #2a0710; }
+.buzz-button.live { background: var(--team); border-color: var(--team); color: var(--team-ink); }
 .buzz-button.mine { background: var(--mint); border-color: var(--mint); color: #04200f; }
 .buzz-button.theirs { opacity: .6; }
 
 @media (prefers-reduced-motion: reduce) {
   .chip.new, .jp-status.open { animation: none; }
   .banner { transition: none; }
+}
+
+/* Takeovers (fx.js) ---------------------------------------------------------
+   Loud on purpose, like a bowling alley scoreboard: everything above is calm so
+   these land. They never catch clicks. */
+
+.fx-layer { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+.fx {
+  position: absolute; inset: 0; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
+  text-align: center; animation: fx-in .15s ease-out both;
+}
+.fx.out { animation: fx-out .26s ease-in both; }
+.fx-word {
+  position: relative; margin: 0 4vw; font-family: var(--display); font-weight: 900; text-transform: uppercase;
+  font-size: 20vh; line-height: .9; text-wrap: balance;
+  text-shadow: .05em .05em 0 rgba(0, 0, 0, .35);
+  animation: fx-slam .5s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+.fx-sub, .fx-amount { position: relative; font-family: var(--display); font-weight: 800; font-size: 6vh; text-transform: uppercase; }
+.fx-amount { animation: fx-rise .4s .25s ease-out both; }
+.fx-slab {
+  position: absolute; inset: 22vh -10vw; background: var(--team); transform: skewY(-5deg);
+  animation: fx-slab .28s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.fx-burst {
+  position: absolute; left: 50%; top: 50%; width: 260vmax; aspect-ratio: 1; margin: -130vmax 0 0 -130vmax;
+  background: repeating-conic-gradient(var(--ray-a) 0 9deg, var(--ray-b) 9deg 18deg);
+  animation: fx-spin 8s linear infinite;
+}
+
+.fx-buzz .fx-word, .fx-buzz .fx-sub { color: var(--team-ink); text-shadow: none; }
+
+.fx-right { --ray-a: var(--gold); --ray-b: #ffb300; }
+.fx-right .fx-word { color: var(--bg); text-shadow: .05em .05em 0 #fff; }
+.fx-right .fx-amount { background: var(--team); color: var(--team-ink); padding: .4vh 2vw; border-radius: 1vh; }
+
+.fx-wrong { background: color-mix(in srgb, var(--coral) 88%, #000); }
+.fx-wrong .fx-word { color: #fff; animation: fx-drop .9s cubic-bezier(.3, 1.5, .5, 1) both; }
+.fx-wrong .fx-amount { color: #2a0710; }
+
+.fx-nobody { background: rgba(10, 12, 30, .72); }
+.fx-nobody .fx-word { color: var(--muted); font-size: 14vh; animation: fx-in .4s ease-out both; }
+.fx-tumbleweed { position: absolute; bottom: 8vh; left: 0; width: 18vh; animation: fx-roll 2.4s linear both; }
+.fx-tumbleweed svg { display: block; fill: none; stroke: #c9a46a; stroke-width: 3; animation: fx-bounce .4s ease-in-out infinite alternate; }
+
+.fx-final { background: var(--bg); }
+.fx-final .fx-word { color: var(--gold); animation: none; }
+.fx-final .fx-word span { display: inline-block; animation: fx-drop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
+
+.fx-champion { --ray-a: var(--team, var(--gold)); --ray-b: var(--bg); }
+.fx-champion .fx-word { color: #fff; font-size: 16vh; }
+.fx-champion .fx-sub { color: #fff; }
+
+.fx-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
+.fx-rain { position: absolute; top: -12vh; animation: fx-fall 1.6s ease-in both; }
+
+/* The clue grows out of the board. */
+.jp-clue.fx-zoom { animation: fx-zoom .35s cubic-bezier(.2, 1.2, .4, 1) both; }
+.jp.fx-shake { animation: fx-shake .5s linear; }
+
+@keyframes fx-in { from { opacity: 0; } }
+@keyframes fx-out { to { opacity: 0; transform: scale(1.06); } }
+@keyframes fx-slam { 0% { opacity: 0; transform: scale(3) rotate(-10deg); } 60% { transform: scale(.92) rotate(-3deg); } 100% { transform: scale(1) rotate(-3deg); } }
+@keyframes fx-rise { from { opacity: 0; transform: translateY(4vh); } }
+@keyframes fx-slab { from { transform: skewY(-5deg) translateX(-110%); } }
+@keyframes fx-spin { to { transform: rotate(360deg); } }
+@keyframes fx-drop { 0% { opacity: 0; transform: translateY(-60vh); } 55% { transform: translateY(2vh) rotate(4deg); } 75% { transform: rotate(-3deg); } 100% { transform: rotate(2deg); } }
+@keyframes fx-roll { from { transform: translateX(-20vh) rotate(0); } to { transform: translateX(calc(100vw + 20vh)) rotate(900deg); } }
+@keyframes fx-bounce { to { transform: translateY(-3vh); } }
+@keyframes fx-fall { to { transform: translateY(125vh) rotate(200deg); } }
+@keyframes fx-zoom { from { opacity: 0; transform: scale(.15); } }
+@keyframes fx-shake { 20%, 60% { transform: translateX(-1.6vw); } 40%, 80% { transform: translateX(1.6vw); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fx, .fx *, .fx.out, .jp-clue.fx-zoom, .jp.fx-shake { animation: none !important; }
 }

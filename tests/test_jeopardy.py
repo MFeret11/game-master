@@ -126,15 +126,121 @@ def test_categories_never_repeat_across_boards(game):
         jeopardy.new_game(conn, db, party_id, "easier")
 
 
+# Teams -----------------------------------------------------------------------
+
+
+def test_new_board_starts_with_two_teams_and_keeps_names(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Team 1", "Team 2"]
+    jeopardy.add_team(conn, party_id, "Owls")
+    jeopardy.rename_team(conn, party_id, 1, "  Sharks   FC ")
+    jeopardy.new_game(conn, db, party_id)
+    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Sharks FC", "Team 2", "Owls"]
+
+
+def test_team_names_must_be_real_and_different(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    for bad in ("", "   ", "x" * (jeopardy.NAME_MAX + 1), "team 2"):
+        with pytest.raises(ActionError):
+            jeopardy.rename_team(conn, party_id, 1, bad)
+    jeopardy.rename_team(conn, party_id, 2, "TEAM 2")   # its own name, new case: fine
+    with pytest.raises(ActionError):
+        jeopardy.rename_team(conn, party_id, 9, "Ghosts")
+
+
+def test_add_and_remove_teams_within_limits(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    with pytest.raises(ActionError):
+        jeopardy.remove_team(conn, party_id, 1)          # two is the minimum
+    for _ in range(jeopardy.MAX_TEAMS - 2):
+        jeopardy.add_team(conn, party_id)
+    with pytest.raises(ActionError):
+        jeopardy.add_team(conn, party_id)                # six is the maximum
+    jeopardy.remove_team(conn, party_id, 2)
+    teams = jeopardy.view(conn, party_id)["teams"]
+    assert [t["team"] for t in teams] == [1, 2, 3, 4, 5]   # later teams move up
+    assert [t["name"] for t in teams] == ["Team 1", "Team 3", "Team 4", "Team 5", "Team 6"]
+    jeopardy.add_team(conn, party_id)                    # "Team 6" is taken, so the next free one
+    assert jeopardy.view(conn, party_id)["teams"][-1]["name"] == "Team 7"
+
+
+def test_teams_are_fixed_once_the_board_starts(game):
+    conn, _, party_id = started(game)
+    with pytest.raises(ActionError):
+        jeopardy.add_team(conn, party_id)
+    with pytest.raises(ActionError):
+        jeopardy.remove_team(conn, party_id, 2)
+    jeopardy.rename_team(conn, party_id, 2, "Rockets")   # renaming still works
+    assert jeopardy.view(conn, party_id)["teams"][1]["name"] == "Rockets"
+
+
+def test_three_teams_buzz_score_and_tie(game):
+    conn, db, party_id = started(game, ("Sharks", "Jets", "Owls"))
+    # Team 3 gets the $400 clue, team 1 the $800 one; team 2 is always too slow.
+    for team, row in ((3, 1), (1, 3)):
+        jeopardy.open_clue(conn, party_id, first_clue(conn, party_id, row)["id"])
+        with pytest.raises(ActionError):
+            jeopardy.buzz(conn, party_id, 4)             # no such team
+        assert jeopardy.buzz(conn, party_id, team) is True
+        assert jeopardy.buzz(conn, party_id, 2) is False
+        jeopardy.reveal(conn, party_id)
+        jeopardy.judge(conn, party_id, True)
+    assert scores_by_team(conn, party_id) == {1: 800, 2: 0, 3: 400}
+
+    jeopardy.start_final(conn, db, party_id)
+    jeopardy.show_final_clue(conn, party_id)
+    jeopardy.reveal_final(conn, party_id)
+    jeopardy.score_final(conn, party_id, 1, 400, False)
+    jeopardy.score_final(conn, party_id, 2, 0, False)
+    assert jeopardy.view(conn, party_id)["status"] == "final"   # team 3 still to score
+    jeopardy.score_final(conn, party_id, 3, 0, True)
+    view = jeopardy.view(conn, party_id)
+    assert view["status"] == "done" and view["winners"] == [1, 3]   # 400 each
+
+
+def test_old_left_right_games_become_teams_1_and_2(tmp_path):
+    """Migration 003 turns a two-side game into teams 1 and 2, keeping scores and the buzz."""
+    import sqlite3 as raw
+    from gamemaster import db as dbmod
+    path = tmp_path / "old.db"
+    conn = raw.connect(path, isolation_level=None)
+    conn.execute("PRAGMA foreign_keys = ON")
+    for file in sorted(dbmod.MIGRATIONS.glob("00[12]_*.sql")):
+        for statement in dbmod._statements(file.read_text()):
+            conn.execute(statement)
+    conn.execute("PRAGMA user_version = 2")
+    party_id = conn.execute("INSERT INTO party (room_code) VALUES ('ABCD')").lastrowid
+    conn.execute("INSERT INTO jeopardy_game (id, party_id, status, left_name, right_name, clue_phase, buzzed_side)"
+                 " VALUES (1, ?, 'board', 'Sharks', 'Jets', 'buzzed', 'right')", (party_id,))
+    conn.execute("INSERT INTO jeopardy_score (game_id, side, delta) VALUES (1, 'left', 400), (1, 'right', -200)")
+    conn.close()
+
+    conn = connect(path)
+    view = jeopardy.view(conn, party_id)
+    assert [(t["team"], t["name"], t["score"]) for t in view["teams"]] == [(1, "Sharks", 400), (2, "Jets", -200)]
+    assert conn.execute("SELECT buzzed_team FROM jeopardy_game").fetchone()[0] == 2
+
+
 # Playing ---------------------------------------------------------------------
 
 
-def started(game, left="Sharks", right="Jets"):
+def started(game, names=("Sharks", "Jets")):
+    """A started board with these teams (1, 2, 3... in order)."""
     conn, db, party_id = game
     jeopardy.new_game(conn, db, party_id)
-    jeopardy.set_options(conn, db, party_id, left_name=left, right_name=right)
+    for number, name in enumerate(names, start=1):
+        if number > jeopardy.MIN_TEAMS:
+            jeopardy.add_team(conn, party_id)
+        jeopardy.rename_team(conn, party_id, number, name)
     jeopardy.start(conn, party_id)
     return conn, db, party_id
+
+
+def scores_by_team(conn, party_id):
+    return {t["team"]: t["score"] for t in jeopardy.view(conn, party_id)["teams"]}
 
 
 def test_first_buzz_wins_and_response_hidden_until_reveal(game):
@@ -143,16 +249,16 @@ def test_first_buzz_wins_and_response_hidden_until_reveal(game):
     jeopardy.open_clue(conn, party_id, clue["id"])
     view = jeopardy.view(conn, party_id)
     assert view["clue"]["text"].endswith("clue 3") and view["clue"]["response"] is None
-    assert jeopardy.buzz(conn, party_id, "right") is True
-    assert jeopardy.buzz(conn, party_id, "left") is False
-    assert jeopardy.view(conn, party_id)["clue"]["buzzed"] == "right"
+    assert jeopardy.buzz(conn, party_id, 2) is True
+    assert jeopardy.buzz(conn, party_id, 1) is False
+    assert jeopardy.view(conn, party_id)["clue"]["buzzed"] == 2
     with pytest.raises(ActionError):
         jeopardy.judge(conn, party_id, True)   # must reveal first
     jeopardy.reveal(conn, party_id)
     assert jeopardy.view(conn, party_id)["clue"]["response"].endswith("response 3")
     jeopardy.judge(conn, party_id, True)
     view = jeopardy.view(conn, party_id)
-    assert {s["side"]: s["score"] for s in view["sides"]} == {"left": 0, "right": 600}
+    assert scores_by_team(conn, party_id) == {1: 0, 2: 600}
     assert view["clue"] is None and view["categories"][0]["clues"][2]["done"]
     assert view["clues_left"] == 29
 
@@ -160,10 +266,10 @@ def test_first_buzz_wins_and_response_hidden_until_reveal(game):
 def test_wrong_answer_costs_the_value(game):
     conn, _, party_id = started(game)
     jeopardy.open_clue(conn, party_id, first_clue(conn, party_id, 4)["id"])
-    jeopardy.buzz(conn, party_id, "left")
+    jeopardy.buzz(conn, party_id, 1)
     jeopardy.reveal(conn, party_id)
     jeopardy.judge(conn, party_id, False)
-    assert jeopardy.scores(conn, jeopardy.current_game(conn, party_id)["id"])["left"] == -1000
+    assert jeopardy.scores(conn, jeopardy.current_game(conn, party_id)["id"])[1] == -1000
 
 
 def test_nobody_buzzes_no_points(game):
@@ -172,18 +278,18 @@ def test_nobody_buzzes_no_points(game):
     with pytest.raises(ActionError):
         jeopardy.no_points(conn, party_id)     # reveal first
     jeopardy.reveal(conn, party_id)
-    assert jeopardy.buzz(conn, party_id, "left") is False   # too late
+    assert jeopardy.buzz(conn, party_id, 1) is False   # too late
     jeopardy.no_points(conn, party_id)
     view = jeopardy.view(conn, party_id)
-    assert view["clue"] is None and all(s["score"] == 0 for s in view["sides"])
+    assert view["clue"] is None and all(t["score"] == 0 for t in view["teams"])
 
 
 def test_cancel_buzz_reopens(game):
     conn, _, party_id = started(game)
     jeopardy.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    jeopardy.buzz(conn, party_id, "left")
+    jeopardy.buzz(conn, party_id, 1)
     jeopardy.clear_buzz(conn, party_id)
-    assert jeopardy.buzz(conn, party_id, "right") is True
+    assert jeopardy.buzz(conn, party_id, 2) is True
 
 
 def test_one_clue_at_a_time_and_no_replays(game):
@@ -201,46 +307,47 @@ def test_one_clue_at_a_time_and_no_replays(game):
 def test_undo_brings_the_clue_back_to_be_marked_again(game):
     conn, _, party_id = started(game)
     jeopardy.open_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
-    jeopardy.buzz(conn, party_id, "left")
+    jeopardy.buzz(conn, party_id, 1)
     jeopardy.reveal(conn, party_id)
     jeopardy.judge(conn, party_id, False)
     jeopardy.undo(conn, party_id)
     view = jeopardy.view(conn, party_id)
-    assert view["sides"][0]["score"] == 0
-    assert view["clue"]["phase"] == "revealed" and view["clue"]["buzzed"] == "left"
+    assert view["teams"][0]["score"] == 0
+    assert view["clue"]["phase"] == "revealed" and view["clue"]["buzzed"] == 1
     jeopardy.judge(conn, party_id, True)
-    assert jeopardy.view(conn, party_id)["sides"][0]["score"] == 400
+    assert jeopardy.view(conn, party_id)["teams"][0]["score"] == 400
 
 
 def test_final_jeopardy_wagers_and_winner(game):
     conn, db, party_id = started(game)
     jeopardy.open_clue(conn, party_id, first_clue(conn, party_id, 4)["id"])
-    jeopardy.buzz(conn, party_id, "left")
+    jeopardy.buzz(conn, party_id, 1)
     jeopardy.reveal(conn, party_id)
     jeopardy.judge(conn, party_id, True)              # left 1000, right 0
 
     jeopardy.start_final(conn, db, party_id)
     view = jeopardy.view(conn, party_id)
     assert view["status"] == "final" and view["final"]["text"] is None
-    assert view["final"]["max_wager"] == {"left": 1000, "right": 0}
+    assert [t["max_wager"] for t in view["teams"]] == [1000, 0]
     jeopardy.show_final_clue(conn, party_id)
     assert jeopardy.view(conn, party_id)["final"]["seconds_left"] == jeopardy.FINAL_SECONDS
     assert jeopardy.view(conn, party_id)["final"]["response"] is None
     jeopardy.reveal_final(conn, party_id)
 
     with pytest.raises(ActionError):
-        jeopardy.score_final(conn, party_id, "left", 1001, True)
-    jeopardy.score_final(conn, party_id, "left", 700, False)
+        jeopardy.score_final(conn, party_id, 1, 1001, True)
+    jeopardy.score_final(conn, party_id, 1, 700, False)
     with pytest.raises(ActionError):
-        jeopardy.score_final(conn, party_id, "left", 100, True)   # once per side
-    jeopardy.score_final(conn, party_id, "right", 0, True)
+        jeopardy.score_final(conn, party_id, 1, 100, True)   # once per team
+    jeopardy.score_final(conn, party_id, 2, 0, True)
     view = jeopardy.view(conn, party_id)
     assert view["status"] == "done"
-    assert [s["score"] for s in view["sides"]] == [300, 0]
+    assert [t["score"] for t in view["teams"]] == [300, 0]
+    assert view["winners"] == [1]
 
-    jeopardy.undo(conn, party_id)                     # right's final entry comes back
+    jeopardy.undo(conn, party_id)                     # team 2's final entry comes back
     view = jeopardy.view(conn, party_id)
-    assert view["status"] == "final" and view["final"]["scored"] == {"left": True, "right": False}
+    assert view["status"] == "final" and view["final"]["scored"] == [1]
 
 
 def test_game_survives_a_restart(data_dir):
@@ -250,12 +357,12 @@ def test_game_survives_a_restart(data_dir):
     jeopardy.new_game(conn, db, party_id)
     jeopardy.start(conn, party_id)
     jeopardy.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    jeopardy.buzz(conn, party_id, "right")
+    jeopardy.buzz(conn, party_id, 2)
     conn.close()
 
     conn = connect(data_dir / "gamemaster.db")
     view = jeopardy.view(conn, current_party(conn)["id"])
-    assert view["clue"]["buzzed"] == "right"
+    assert view["clue"]["buzzed"] == 2
 
 
 # Through the server ----------------------------------------------------------
@@ -281,16 +388,17 @@ def test_phone_buzz_over_websocket(data_dir):
     with TestClient(create_app(data_dir=data_dir, port=8765)) as client:
         post = lambda **body: client.post("/api/jeopardy", json=body)
         assert post(action="new").status_code == 200
-        assert post(action="options", left_name="Sharks").status_code == 200
+        assert post(action="rename_team", team=1, name="Sharks").status_code == 200
+        assert post(action="add_team").status_code == 200
         assert post(action="start").status_code == 200
         with client.websocket_connect("/ws") as phone:
             state = read_state(phone)
-            assert state["jeopardy"]["sides"][0]["name"] == "Sharks"
+            assert [t["name"] for t in state["jeopardy"]["teams"]] == ["Sharks", "Team 2", "Team 3"]
             clue_id = state["jeopardy"]["categories"][0]["clues"][0]["id"]
             assert post(action="open", clue_id=clue_id).status_code == 200
             assert read_state(phone)["jeopardy"]["clue"]["phase"] == "open"
-            phone.send_json({"type": "buzz", "side": "left"})
-            assert read_state(phone)["jeopardy"]["clue"]["buzzed"] == "left"
+            phone.send_json({"type": "buzz", "team": 3})
+            assert read_state(phone)["jeopardy"]["clue"]["buzzed"] == 3
         res = post(action="judge", right=True)
         assert res.status_code == 409 and "Reveal" in res.json()["message"]
         assert post(action="nope").status_code == 400
@@ -305,3 +413,54 @@ def test_missing_clues_and_no_internet_gives_a_clear_message(tmp_path, monkeypat
         assert client.get("/api/jeopardy/clues").json() == {"ready": False}
         res = client.post("/api/jeopardy", json={"action": "new"})
         assert res.status_code == 503 and "internet" in res.json()["message"]
+
+
+# Timers ----------------------------------------------------------------------
+
+
+class FakeClock:
+    def __init__(self, start=1_000_000.0):
+        self.t = start
+
+    def __call__(self):
+        return self.t
+
+
+def test_buzz_window_is_reading_time_plus_five_seconds(game, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(jeopardy, "now", clock)
+    conn, _, party_id = started(game)
+    jeopardy.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    clue = jeopardy.view(conn, party_id)["clue"]
+    words = len(clue["text"].split())
+    window = round(words / jeopardy.READING_WORDS_PER_SECOND, 1) + jeopardy.BUZZ_SECONDS
+    assert clue["buzz_seconds"] == pytest.approx(window) and clue["buzz_left"] == pytest.approx(window)
+
+    clock.t += window + jeopardy.BUZZ_GRACE_SECONDS + 0.1
+    assert jeopardy.view(conn, party_id)["clue"]["buzz_left"] == 0
+    assert jeopardy.buzz(conn, party_id, 1) is False          # too late
+    jeopardy.reveal(conn, party_id)                           # the laptop moves on as usual
+    jeopardy.no_points(conn, party_id)
+
+
+def test_a_buzz_just_after_the_window_still_counts(game, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(jeopardy, "now", clock)
+    conn, _, party_id = started(game)
+    jeopardy.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    clock.t += jeopardy.view(conn, party_id)["clue"]["buzz_seconds"] + jeopardy.BUZZ_GRACE_SECONDS / 2
+    assert jeopardy.buzz(conn, party_id, 2) is True
+
+
+def test_answer_clock_and_cancelled_buzz_reopens_for_five_seconds(game, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(jeopardy, "now", clock)
+    conn, _, party_id = started(game)
+    jeopardy.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    clock.t += 1
+    jeopardy.buzz(conn, party_id, 1)
+    clock.t += 2
+    clue = jeopardy.view(conn, party_id)["clue"]
+    assert clue["answer_left"] == jeopardy.ANSWER_SECONDS - 2 and clue["buzz_left"] is None
+    jeopardy.clear_buzz(conn, party_id)
+    assert jeopardy.view(conn, party_id)["clue"]["buzz_left"] == pytest.approx(jeopardy.BUZZ_SECONDS)

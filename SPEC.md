@@ -43,7 +43,7 @@ A laptop plugged into the TV shows the scoreboard. Everyone joins once from thei
    - **The app fills the round.** It draws games from the hat until everyone else has a game, and the TV shows the plan, e.g. *"Round 4: 3v3 Charades · 2v2 Cornhole · 1v1 Pencil Sharpening · Free-for-all Balloon Pop"*. Anyone can re-roll a slot or swap players, then taps **Go**.
    - Phones buzz with each player's game. Everyone plays, several games at once.
    - Players report results on their phones (§5.5). When every game in the round is settled, the scoreboard updates and the next round starts.
-7. **Jeopardy.** At some point, a full Jeopardy round, two sides, with buzzers (§6).
+7. **Jeopardy.** At some point, a full Jeopardy round, two or more teams, with buzzers (§6).
 8. **Final showdown.** Everyone still within reach of first faces off; winner takes all (§5.7).
 9. **The end.** The TV crowns the Game Master. Trophy, ocean.
 
@@ -276,16 +276,16 @@ Jeopardy is the first thing to build (decided 2026-11-22). The rest of the night
 
 ### 6.3 Playing
 
-- **Two sides**, named at the start (default *Left* and *Right*). Scores are per side, shown on the TV.
+- **Two to six teams**, named at the start (default *Team 1*, *Team 2*; add or remove teams before the board starts, rename any time). Scores are per team, shown on the TV.
 - **The laptop runs the board** (mouse and keyboard). Phones never show a clue or an answer.
 - Click a clue: the TV shows it and the buzzers open.
-- **Buzzers:** the first side in locks the other out. Ways to buzz:
-  - a phone buzzer page (`/buzz`): pick your side, one big button;
-  - laptop keys `A` (left) and `L` (right), which also work with cheap USB or Bluetooth arcade buttons that type a key.
-- The side that buzzed gives **one** answer out loud. Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
-- Keys: `A`/`L` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
+- **Buzzers:** the first team in locks the others out. The buzz window is the time to read the clue (3 words a second) plus 5 seconds; the server refuses later buzzes. Ways to buzz:
+  - a phone buzzer page (`/buzz`): pick your team, one big button;
+  - laptop keys `1`–`6` (by team number), which also work with cheap USB or Bluetooth arcade buttons that type a key.
+- The team that buzzed gives **one** answer out loud, with a 5-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
+- Keys: `1`–`6` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
 - **Undo** for the last scoring click.
-- **Final Jeopardy** (from the same dataset): each side writes a wager and an answer on paper; the laptop enters both after the reveal.
+- **Final Jeopardy** (from the same dataset): each team writes a wager and an answer on paper; the laptop enters both after the reveal.
 - Later: Daily Double.
 
 ## 7. Tech
@@ -339,7 +339,7 @@ SQLite, one file on the laptop (`data/gamemaster.db`, gitignored). Schema change
 
 | # | What | Done when |
 |---|---|---|
-| **J** | Jeopardy first (§6): clue download, board maker with re-roll, two sides, TV board, laptop controls, phone and key buzzers with lockout, Final Jeopardy. | A full board plays end to end on the TV with two phone buzzers. |
+| **J** | Jeopardy first (§6): clue download, board maker with re-roll, two to six teams, TV board, laptop controls, phone and key buzzers with lockout, Final Jeopardy. | A full board plays end to end on the TV with two phone buzzers. |
 | **M0** | Skeleton: server, TV lobby with QR code, phones join, reconnect after refresh, state survives a restart. `start.command` works on the Mac. | You can join from your phone, refresh, restart the laptop, and still be in. |
 | **M1** | The core night: draft, flag ceremony, setlist and rounds (challenges, fill, review), final showdown, hat, teams, games at the same time, phone reporting with disputes, voting on judged games, going to bed, scoring, TV scoreboard, party controls, the final crown. | A full fake party (§8) runs clean, and a short real test with a few phones works. |
 | **M2** | Jeopardy extras: Daily Double, tying Jeopardy into the M1 teams and per-player points. | A Jeopardy round counts toward the night's scores. |
@@ -371,4 +371,4 @@ Settled 2026-10-31:
 - **Party date:** not known yet.
 
 Settled 2026-11-22:
-- **Jeopardy first**, standalone: two sides, laptop runs the board, open questions (no multiple choice) from the real-clue dataset, phone + key buzzers. The rest of this year's night runs by hand.
+- **Jeopardy first**, standalone: two to six teams, laptop runs the board, open questions (no multiple choice) from the real-clue dataset, phone + key buzzers. The rest of this year's night runs by hand.

@@ -1,70 +1,83 @@
-// The phone buzzer (SPEC §6.3). Pick your side once, then one big button.
+// The phone buzzer (SPEC §6.3). Pick your team once, then one big button.
 //
 // A buzz goes over the open WebSocket (the fastest path). The server takes the
-// first side in and ignores the rest. The phone never sees a clue or an answer.
+// first team in and ignores the rest. The phone never sees a clue or an answer.
+// Teams are numbered 1, 2, 3...; the phone remembers the number.
 
 import { Live, h } from "/static/live.js";
 
 const app = document.getElementById("app");
-const SIDE_KEY = "gm_buzz_side";
+const TEAM_KEY = "gm_buzz_team";
 
 let game = null;
-// A link can pick the side, e.g. /buzz?side=left. Otherwise the phone remembers it.
-const fromUrl = new URLSearchParams(location.search).get("side");
-let side = ["left", "right"].includes(fromUrl) ? fromUrl : load();
-if (fromUrl === side) {
-  try { localStorage.setItem(SIDE_KEY, side); } catch {}
-}
+// A link can pick the team, e.g. /buzz?team=2. Otherwise the phone remembers it.
+const fromUrl = Number(new URLSearchParams(location.search).get("team")) || null;
+let team = fromUrl || load();
+if (fromUrl) save(fromUrl, false);
 
 function load() {
-  try { return localStorage.getItem(SIDE_KEY); } catch { return null; }
+  try { return Number(localStorage.getItem(TEAM_KEY)) || null; } catch { return null; }
 }
-function save(value) {
-  side = value;
+function save(value, redraw = true) {
+  team = value;
   try {
-    if (value) localStorage.setItem(SIDE_KEY, value);
-    else localStorage.removeItem(SIDE_KEY);
+    if (value) localStorage.setItem(TEAM_KEY, String(value));
+    else localStorage.removeItem(TEAM_KEY);
   } catch {}
-  draw();
+  if (redraw) draw();
 }
 
-const names = () => Object.fromEntries((game?.sides || [{ side: "left", name: "Left" }, { side: "right", name: "Right" }])
-  .map((s) => [s.side, s.name]));
+const teams = () => game?.teams || [];
+const nameOf = (n) => teams().find((t) => t.team === n)?.name;
 
 function draw() {
-  if (!side) return drawPick();
+  // No team yet, or this game has no such team (removed, or a new game): pick one.
+  if (!team || !nameOf(team)) return drawPick();
   const clue = game?.status === "board" ? game.clue : null;
   const phase = clue?.phase;
-  const mine = clue?.buzzed === side;
+  const mine = clue?.buzzed === team;
 
   let label = "Wait for a clue";
   let state = "idle";
-  if (phase === "open") { label = "BUZZ"; state = "live"; }
+  if (phase === "open" && timeUp()) { label = "Time's up"; }
+  else if (phase === "open") { label = "BUZZ"; state = "live"; }
   else if (phase === "buzzed" && mine) { label = "You're in! Answer out loud"; state = "mine"; }
-  else if (phase === "buzzed") { label = `${names()[clue.buzzed]} buzzed first`; state = "theirs"; }
+  else if (phase === "buzzed") { label = `${nameOf(clue.buzzed)} buzzed first`; state = "theirs"; }
   else if (phase === "revealed") { label = "Answer's up on the TV"; }
   else if (game?.status === "final") { label = "Final Jeopardy: write it on paper"; }
 
   app.replaceChildren(
-    h("div", { class: `buzz-side ${side}` }, names()[side],
-      h("button", { class: "link", onclick: () => save(null) }, "switch side")),
-    h("button", { class: `buzz-button ${side} ${state}`, onpointerdown: press }, label),
+    h("div", { class: `buzz-team team-${team}` }, nameOf(team),
+      h("button", { class: "link", onclick: () => save(null) }, "switch team")),
+    h("button", { class: `buzz-button team-${team} ${state}`, onpointerdown: press }, label),
   );
+}
+
+// The buzz window closes on the server; the phone just stops showing BUZZ then.
+let closesAt = null;
+let closeTimer = null;
+const timeUp = () => closesAt !== null && Date.now() >= closesAt;
+function trackWindow() {
+  const clue = game?.status === "board" ? game.clue : null;
+  clearTimeout(closeTimer);
+  closesAt = clue?.phase === "open" && clue.buzz_left != null ? Date.now() + clue.buzz_left * 1000 : null;
+  if (closesAt) closeTimer = setTimeout(draw, closesAt - Date.now() + 50);
 }
 
 function drawPick() {
   app.replaceChildren(
     h("h1", { class: "brand" }, "Buzzer"),
-    h("p", { class: "lede" }, "Which side are you on?"),
-    ...Object.entries(names()).map(([value, name]) =>
-      h("button", { class: `buzz-pick ${value}`, onclick: () => save(value) }, name)),
+    ...(teams().length
+      ? [h("p", { class: "lede" }, "Which team are you on?"),
+         ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
+      : [h("p", { class: "lede" }, "Waiting for the laptop to set up a Jeopardy board…")]),
   );
 }
 
 function press(e) {
   e.preventDefault();
-  if (game?.clue?.phase !== "open") return;
-  if (live.send({ type: "buzz", side })) {
+  if (game?.clue?.phase !== "open" || timeUp()) return;
+  if (live.send({ type: "buzz", team })) {
     try { navigator.vibrate?.(60); } catch {}
   }
 }
@@ -73,6 +86,7 @@ const live = new Live({
   onMessage: (msg) => {
     if (msg.type !== "state") return;
     game = msg.state.jeopardy;
+    trackWindow();
     draw();
   },
   onStatus: (status) => document.getElementById("banner").classList.toggle("show", status === "offline"),

@@ -76,12 +76,11 @@ class JeopardyBody(BaseModel):
     action: str
     col: int | None = None
     clue_id: int | None = None
-    side: str | None = None
+    team: int | None = None          # a team's number (1, 2, 3...)
+    name: str | None = None          # a team name, for add_team and rename_team
     right: bool | None = None
     wager: int | None = None
     difficulty: str | None = None
-    left_name: str | None = None
-    right_name: str | None = None
 
 
 def create_app(data_dir: str | Path | None = None, port: int | None = None) -> FastAPI:
@@ -165,15 +164,18 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         party_id = the_party()["id"]
         b = body
         try:
-            needs_clues = b.action in ("new", "reroll", "options", "final")
+            needs_clues = b.action in ("new", "reroll", "difficulty", "final")
             db = await clue_conn() if needs_clues else None
             actions = {
                 "new": lambda: jeopardy.new_game(conn, db, party_id, b.difficulty or jeopardy.DEFAULT_DIFFICULTY),
-                "options": lambda: jeopardy.set_options(conn, db, party_id, b.left_name, b.right_name, b.difficulty),
+                "difficulty": lambda: jeopardy.set_difficulty(conn, db, party_id, b.difficulty),
+                "add_team": lambda: jeopardy.add_team(conn, party_id, b.name),
+                "remove_team": lambda: jeopardy.remove_team(conn, party_id, b.team),
+                "rename_team": lambda: jeopardy.rename_team(conn, party_id, b.team, b.name),
                 "reroll": lambda: jeopardy.reroll(conn, db, party_id, b.col),
                 "start": lambda: jeopardy.start(conn, party_id),
                 "open": lambda: jeopardy.open_clue(conn, party_id, b.clue_id),
-                "buzz": lambda: jeopardy.buzz(conn, party_id, b.side),
+                "buzz": lambda: jeopardy.buzz(conn, party_id, b.team),
                 "clear_buzz": lambda: jeopardy.clear_buzz(conn, party_id),
                 "reveal": lambda: jeopardy.reveal(conn, party_id),
                 "judge": lambda: jeopardy.judge(conn, party_id, bool(b.right)),
@@ -182,7 +184,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 "final": lambda: jeopardy.start_final(conn, db, party_id),
                 "final_clue": lambda: jeopardy.show_final_clue(conn, party_id),
                 "final_reveal": lambda: jeopardy.reveal_final(conn, party_id),
-                "final_score": lambda: jeopardy.score_final(conn, party_id, b.side, b.wager, bool(b.right)),
+                "final_score": lambda: jeopardy.score_final(conn, party_id, b.team, b.wager, bool(b.right)),
             }
             if b.action not in actions:
                 return JSONResponse({"error": "bad_action", "message": f"Unknown action {b.action}."}, 400)
@@ -244,7 +246,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 elif message.get("type") == "buzz":
                     # Over the open socket, not HTTP: the fastest path from a phone.
                     try:
-                        if jeopardy.buzz(conn, p["id"], message.get("side")):
+                        if jeopardy.buzz(conn, p["id"], message.get("team")):
                             await changed()
                     except party.ActionError:
                         pass
