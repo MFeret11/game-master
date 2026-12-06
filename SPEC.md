@@ -285,6 +285,7 @@ Jeopardy is the first thing to build (decided 2026-11-22). The rest of the night
 - The team that buzzed gives **one** answer out loud, with a 5-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
 - Keys: `1`–`6` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
 - **Undo** for the last scoring click.
+- **Daily Doubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The laptop picks the team that plays it (we don't track who picks clues; the last team to get one right is suggested) and its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers, and right or wrong is worth the wager. Esc goes back to change the team or wager.
 - **Final Jeopardy** (from the same dataset): each team writes a wager and an answer on paper; the laptop enters both after the reveal.
 - Later: Daily Double.
 

@@ -24,6 +24,7 @@ let busy = false;
 let countdown = null;
 let focusTeam = null;   // a just-added team, so its name box gets the cursor
 let clueJustOpened = false;
+let ddTeam = null;      // the team picked to play the Daily Double on screen
 let streak = { team: null, count: 0 };   // right answers in a row by one team
 
 // Server calls -----------------------------------------------------------------
@@ -101,6 +102,8 @@ const sounds = {
   crickets: () => [0, 0.5, 1.2].forEach((at) =>
     [0, 0.07, 0.14].forEach((d) => beep(4200, 0.05, "sine", { at: at + d, volume: 0.05 }))),
   final: () => notes([392, 392, 523], "square", 0.22, 0.4),
+  // A siren, for the Daily Double.
+  dailyDouble: () => [0, 1, 2, 3, 4, 5].forEach((i) => beep(i % 2 ? 660 : 880, 0.22, "square", { at: i * 0.22, volume: 0.12 })),
   fanfare: () => notes([523, 659, 784, 659, 784, 1047], "square", 0.14, 0.35),
   timeUp: () => beep(440, 0.8, "triangle"),
 };
@@ -263,18 +266,26 @@ function drawBoard() {
 
 function drawClue() {
   const c = game.clue;
+  if (c.phase === "wager") return drawWager();
+  const worth = c.daily_double ? c.wager : c.value;   // what right or wrong is worth
   const status =
     c.phase === "open" ? h("div", { class: "jp-status open" }, "Buzzers open!", h("small", {}, `phones, or keys ${buzzKeys()}`)) :
+    c.phase === "buzzed" && c.daily_double ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` },
+      `${teamName(c.buzzed)}: Daily Double`, h("small", {}, `for ${money(c.wager)}, one answer, out loud`)) :
     c.phase === "buzzed" ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` }, `${teamName(c.buzzed)} buzzed!`, h("small", {}, "one answer, out loud")) :
     h("div", { class: "jp-response" }, h("div", { class: "jp-label" }, "Correct response"), h("div", { class: "jp-response-text" }, c.response));
 
   $("main").replaceChildren(
     h("div", { class: "jp-clue", id: "clue" },
-      h("div", { class: "jp-clue-head" }, h("span", {}, c.category), h("span", { class: "jp-clue-value" }, money(c.value))),
+      h("div", { class: "jp-clue-head" }, h("span", {}, c.category),
+        h("span", { class: "jp-clue-value" }, c.daily_double ? `Daily Double: ${money(c.wager)}` : money(c.value))),
       c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
       h("div", { class: `jp-clue-text${c.text.length > 160 ? " long" : ""}` }, c.text),
       status,
-      c.phase !== "revealed" ? h("div", { class: "jp-clock", id: "clock" }, h("div", { class: "jp-clock-fill" })) : null),
+      c.phase !== "revealed"
+        ? h("div", { class: `jp-clock${c.phase === "buzzed" ? ` ${teamClass(c.buzzed)}` : ""}`, id: "clock" },
+            h("div", { class: "jp-clock-fill" }))
+        : null),
   );
   if (c.phase === "open") startClock(c.buzz_left, c.buzz_seconds, () => {
     $("clue")?.querySelector(".jp-status")?.replaceChildren("Time's up!", h("small", {}, "Reveal when you're ready"));
@@ -288,16 +299,60 @@ function drawClue() {
   if (c.phase === "open") {
     controls.push(button("Reveal (nobody knows)", () => act("reveal"), { key: KEYS.reveal, kind: "ghost" }));
   } else if (c.phase === "buzzed") {
-    controls.push(button("Cancel buzz", () => act("clear_buzz"), { key: KEYS.clearBuzz, kind: "ghost" }),
+    controls.push(button(c.daily_double ? "Change team or wager" : "Cancel buzz", () => act("clear_buzz"),
+      { key: KEYS.clearBuzz, kind: "ghost" }),
       h("div", { class: "spacer" }), button("Reveal", () => act("reveal"), { key: KEYS.reveal }));
   } else if (c.buzzed) {
     controls.push(h("div", { class: "jp-hint" }, `Was ${teamName(c.buzzed)} right?`), h("div", { class: "spacer" }),
-      button(`Wrong  −${money(c.value)}`, () => act("judge", { right: false }), { key: KEYS.wrong, kind: "bad" }),
-      button(`Right  +${money(c.value)}`, () => act("judge", { right: true }), { key: KEYS.right, kind: "good" }));
+      button(`Wrong  −${money(worth)}`, () => act("judge", { right: false }), { key: KEYS.wrong, kind: "bad" }),
+      button(`Right  +${money(worth)}`, () => act("judge", { right: true }), { key: KEYS.right, kind: "good" }));
   } else {
     controls.push(h("div", { class: "spacer" }), button("No points, back to the board", () => act("no_points"), { key: KEYS.noPoints }));
   }
   $("controls").replaceChildren(...controls);
+}
+
+// Daily Double: the clue stays hidden while the laptop picks who plays it and their wager.
+function drawWager() {
+  const c = game.clue;
+  const limits = Object.fromEntries(c.wager_limits.map((w) => [w.team, w]));
+  if (!limits[ddTeam]) ddTeam = c.suggested_team ?? game.teams[0].team;
+  const limit = limits[ddTeam];
+  const send = () => {
+    const wager = Number(input.value);
+    if (!input.value || !Number.isInteger(wager)) return showToast("Type the wager as a whole number.");
+    act("dd_wager", { team: ddTeam, wager });
+  };
+  const input = h("input", {
+    type: "number", inputmode: "numeric", step: 100, id: "dd-wager", "aria-label": "Wager",
+    min: limit.min, max: limit.max, placeholder: "Amount",
+    onkeydown: (e) => e.key === "Enter" && send(),
+  });
+  const pickTeam = (team) => {
+    ddTeam = team;
+    drawnKey = "";   // redraw with this team's limits
+    draw();
+  };
+
+  $("main").replaceChildren(
+    h("div", { class: "jp-clue jp-dd" },
+      h("div", { class: "jp-dd-title" }, "Daily Double"),
+      h("div", { class: "jp-clue-head" }, h("span", {}, c.category), h("span", { class: "jp-clue-value" }, money(c.value))),
+      c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
+      h("div", { class: "jp-label" }, "Who's playing it?"),
+      h("div", { class: "jp-dd-teams" },
+        ...game.teams.map((t) => h("button", {
+          class: `jp-dd-team ${teamClass(t.team)}${t.team === ddTeam ? " on" : ""}`, onclick: () => pickTeam(t.team),
+        }, h("kbd", {}, t.team), t.name))),
+      h("label", { class: "jp-dd-wager" }, h("span", {}, "Wager"), input,
+        h("small", {}, `${money(limit.min)} to ${money(limit.max)}`))),
+  );
+  input.focus();
+  $("controls").replaceChildren(
+    h("div", { class: "jp-hint" }, "Only this team answers. No buzzers."),
+    h("div", { class: "spacer" }),
+    button("Show the clue", send),
+  );
 }
 
 function drawFinal() {
@@ -407,6 +462,12 @@ function playChanges(before, after) {
   const moved = after.teams.find((t) => change(t) !== 0);
 
   if (now?.phase === "open" && !was) clueJustOpened = true;
+  if (now?.phase === "wager" && !was) {
+    ddTeam = null;
+    sounds.dailyDouble();
+    return fx.dailyDouble();
+  }
+  if (now?.phase === "buzzed" && was?.phase === "wager") return;   // the Daily Double team: no buzz
   if (now?.phase === "buzzed" && was?.phase !== "buzzed") {
     sounds.buzz();
     return fx.buzz(now.buzzed, teamName(now.buzzed));
@@ -464,6 +525,11 @@ document.addEventListener("keydown", (e) => {
   if (/^[1-9]$/.test(k) && game.teams.some((t) => t.team === team)) {
     e.preventDefault();
     if (c?.phase === "open") act("buzz", { team });
+    if (c?.phase === "wager") {
+      ddTeam = team;
+      drawnKey = "";
+      draw();
+    }
     return;
   }
   const press = {

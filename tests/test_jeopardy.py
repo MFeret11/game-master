@@ -227,10 +227,15 @@ def test_old_left_right_games_become_teams_1_and_2(tmp_path):
 # Playing ---------------------------------------------------------------------
 
 
-def started(game, names=("Sharks", "Jets")):
-    """A started board with these teams (1, 2, 3... in order)."""
+def started(game, names=("Sharks", "Jets"), daily_doubles=False):
+    """A started board with these teams (1, 2, 3... in order).
+
+    Daily Doubles are random, so they're taken off the board unless a test wants them.
+    """
     conn, db, party_id = game
     jeopardy.new_game(conn, db, party_id)
+    if not daily_doubles:
+        conn.execute("UPDATE jeopardy_clue SET daily_double = 0")
     for number, name in enumerate(names, start=1):
         if number > jeopardy.MIN_TEAMS:
             jeopardy.add_team(conn, party_id)
@@ -464,3 +469,84 @@ def test_answer_clock_and_cancelled_buzz_reopens_for_five_seconds(game, monkeypa
     assert clue["answer_left"] == jeopardy.ANSWER_SECONDS - 2 and clue["buzz_left"] is None
     jeopardy.clear_buzz(conn, party_id)
     assert jeopardy.view(conn, party_id)["clue"]["buzz_left"] == pytest.approx(jeopardy.BUZZ_SECONDS)
+
+
+# Daily Double ------------------------------------------------------------------
+
+
+def daily_doubles(conn, party_id):
+    game_id = jeopardy.current_game(conn, party_id)["id"]
+    return conn.execute(
+        "SELECT jeopardy_clue.id, row, c.col FROM jeopardy_clue JOIN jeopardy_category c ON c.id = category_id"
+        " WHERE c.game_id = ? AND daily_double = 1 ORDER BY c.col",
+        (game_id,),
+    ).fetchall()
+
+
+def test_two_daily_doubles_in_different_columns_never_in_the_top_row(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    dds = daily_doubles(conn, party_id)
+    assert len(dds) == jeopardy.DAILY_DOUBLES
+    assert len({d["col"] for d in dds}) == len(dds)
+    assert all(d["row"] >= 2 for d in dds)
+    assert "daily_double" not in str(jeopardy.view(conn, party_id)["categories"])   # no spoilers
+
+
+def test_swapping_a_category_keeps_its_daily_double_square(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    before = daily_doubles(conn, party_id)
+    jeopardy.reroll(conn, db, party_id, before[0]["col"])
+    after = daily_doubles(conn, party_id)
+    assert [(d["col"], d["row"]) for d in after] == [(d["col"], d["row"]) for d in before]
+
+
+def test_daily_double_wager_then_clue_then_score_the_wager(game, monkeypatch):
+    monkeypatch.setattr(jeopardy, "now", FakeClock())
+    conn, _, party_id = started(game, ("Sharks", "Jets", "Owls"), daily_doubles=True)
+    # Team 3 gets a normal clue right first, so it's the suggested team.
+    normal = next(c for c in jeopardy.view(conn, party_id)["categories"][0]["clues"]
+                  if c["id"] not in {d["id"] for d in daily_doubles(conn, party_id)})
+    jeopardy.open_clue(conn, party_id, normal["id"])
+    jeopardy.buzz(conn, party_id, 3)
+    jeopardy.reveal(conn, party_id)
+    jeopardy.judge(conn, party_id, True)
+    owls = scores_by_team(conn, party_id)[3]
+
+    dd = daily_doubles(conn, party_id)[0]
+    jeopardy.open_clue(conn, party_id, dd["id"])
+    clue = jeopardy.view(conn, party_id)["clue"]
+    assert clue["phase"] == "wager" and clue["daily_double"] and clue["text"] is None
+    assert clue["suggested_team"] == 3
+    assert {w["team"]: w["max"] for w in clue["wager_limits"]} == {1: 1000, 2: 1000, 3: max(owls, 1000)}
+    assert jeopardy.buzz(conn, party_id, 1) is False                 # no buzzers on a Daily Double
+    with pytest.raises(ActionError):
+        jeopardy.reveal(conn, party_id)                              # wager first
+    for bad in (0, 4, 1001):
+        with pytest.raises(ActionError):
+            jeopardy.daily_double_wager(conn, party_id, 1, bad)
+
+    jeopardy.daily_double_wager(conn, party_id, 1, 1000)
+    clue = jeopardy.view(conn, party_id)["clue"]
+    assert clue["phase"] == "buzzed" and clue["buzzed"] == 1 and clue["text"] and clue["wager"] == 1000
+    assert clue["answer_seconds"] > jeopardy.ANSWER_SECONDS            # time to read it too
+    jeopardy.clear_buzz(conn, party_id)                              # oops, wrong team
+    assert jeopardy.view(conn, party_id)["clue"]["phase"] == "wager"
+    jeopardy.daily_double_wager(conn, party_id, 2, 700)
+    jeopardy.reveal(conn, party_id)
+    jeopardy.judge(conn, party_id, False)
+    assert scores_by_team(conn, party_id)[2] == -700
+
+    jeopardy.undo(conn, party_id)                                    # comes back worth the wager
+    clue = jeopardy.view(conn, party_id)["clue"]
+    assert clue["phase"] == "revealed" and clue["wager"] == 700
+    jeopardy.judge(conn, party_id, True)
+    assert scores_by_team(conn, party_id)[2] == 700
+    assert jeopardy.view(conn, party_id)["clue"] is None
+
+
+def test_daily_double_migration_keeps_boards(data_dir):
+    conn = connect(data_dir / "gamemaster.db")
+    assert conn.execute("PRAGMA user_version").fetchone()[0] >= 5
+    assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1

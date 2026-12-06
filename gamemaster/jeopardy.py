@@ -9,6 +9,10 @@ How a clue goes:
               runs out (time to read the clue, then BUZZ_SECONDS)
     buzzed    one team rang in first and gives ONE answer out loud, with
               ANSWER_SECONDS on the clock (shown only: the laptop still judges)
+
+A Daily Double starts at "wager" instead: the clue stays hidden while the laptop
+picks the team that plays it and enters their wager. Then it goes straight to
+"buzzed" for that team (no buzzers), and right or wrong is worth the wager.
     revealed  the correct response is on the TV; the laptop marks it
               right (+value) or wrong (-value), or "no points" if nobody buzzed
 
@@ -36,6 +40,10 @@ READING_WORDS_PER_SECOND = 3              # the room reads the clue before buzzi
 BUZZ_SECONDS = 5                          # after reading, like the show
 ANSWER_SECONDS = 5                        # after a buzz
 BUZZ_GRACE_SECONDS = 0.5                  # a phone's buzz can take a moment to arrive
+
+DAILY_DOUBLES = 2                         # per board, in different columns
+DD_ROW_WEIGHTS = (0, 1, 3, 3, 3)          # how likely each row ($200 ... $1000) is to hide one
+DD_MIN_WAGER = 5
 
 now = time.time                           # swapped out in tests
 
@@ -69,6 +77,7 @@ def new_game(conn, clues, party_id: int, difficulty: str = DEFAULT_DIFFICULTY) -
         random.shuffle(levels)   # so the harder columns aren't always on the right
         for col, level in enumerate(levels):
             _fill_column(conn, clues, game_id, col, level)
+        _hide_daily_doubles(conn, game_id)
         _event(conn, party_id, None, "jeopardy_new", "Jeopardy! A new board is ready")
     return game_id
 
@@ -81,10 +90,17 @@ def reroll(conn, clues, party_id: int, col: int) -> None:
     ).fetchone()
     if not category:
         raise ActionError("There's no such column.", "bad_column")
+    # A Daily Double hidden in this column stays in the same square.
+    dd_rows = [r["row"] for r in conn.execute(
+        "SELECT row FROM jeopardy_clue WHERE category_id = ? AND daily_double = 1", (category["id"],))]
     with transaction(conn):
         # skip: deleting the old category frees its key, and we don't want it straight back.
         conn.execute("DELETE FROM jeopardy_category WHERE id = ?", (category["id"],))
-        _fill_column(conn, clues, game["id"], col, category["level"], skip=category["source_key"])
+        new_id = _fill_column(conn, clues, game["id"], col, category["level"], skip=category["source_key"])
+        for row in dd_rows:
+            conn.execute(
+                "UPDATE jeopardy_clue SET daily_double = 1 WHERE category_id = ? AND row = ?", (new_id, row)
+            )
         _event(conn, party_id, None, "jeopardy_reroll", f"New category: column {col + 1}")
 
 
@@ -168,12 +184,38 @@ def open_clue(conn, party_id: int, clue_id: int) -> None:
     if clue["done"]:
         raise ActionError("That clue was already played.", "clue_done")
     with transaction(conn):
+        if clue["daily_double"]:
+            conn.execute(
+                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'wager', buzzed_team = NULL,"
+                " buzzers_opened_at = NULL, buzzed_at = NULL, dd_wager = NULL WHERE id = ?",
+                (clue_id, game["id"]),
+            )
+            _event(conn, party_id, None, "jeopardy_daily_double", "Daily Double!")
+        else:
+            conn.execute(
+                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'open', buzzed_team = NULL,"
+                " buzzers_opened_at = ?, buzzed_at = NULL WHERE id = ?",
+                (clue_id, now(), game["id"]),
+            )
+            _event(conn, party_id, None, "jeopardy_clue", f"Jeopardy: ${clue['value']} clue")
+
+
+def daily_double_wager(conn, party_id: int, team: int, wager: int) -> None:
+    """Pick the team that plays the Daily Double and its wager. Then the clue shows."""
+    game = _game(conn, party_id, "board")
+    if game["clue_phase"] != "wager":
+        raise ActionError("There's no Daily Double waiting for a wager.", "wrong_step")
+    name = _team_name(conn, game["id"], team)
+    most = _dd_max_wager(conn, game["id"], team)
+    if not isinstance(wager, int) or wager < DD_MIN_WAGER or wager > most:
+        raise ActionError(f"{name} can wager ${DD_MIN_WAGER} to ${most:,}.", "bad_wager", most=most)
+    with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'open', buzzed_team = NULL,"
-            " buzzers_opened_at = ?, buzzed_at = NULL WHERE id = ?",
-            (clue_id, now(), game["id"]),
+            "UPDATE jeopardy_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ?, dd_wager = ?"
+            " WHERE id = ?",
+            (team, now(), wager, game["id"]),
         )
-        _event(conn, party_id, None, "jeopardy_clue", f"Jeopardy: ${clue['value']} clue")
+        _event(conn, party_id, None, "jeopardy_dd_wager", f"Daily Double: {name} wagers ${wager:,}")
 
 
 def buzz(conn, party_id: int, team: int) -> bool:
@@ -194,10 +236,22 @@ def buzz(conn, party_id: int, team: int) -> bool:
 
 
 def clear_buzz(conn, party_id: int) -> None:
-    """An accidental buzz: open the buzzers again, with a fresh BUZZ_SECONDS (the clue's been read)."""
+    """An accidental buzz: open the buzzers again, with a fresh BUZZ_SECONDS (the clue's been read).
+
+    On a Daily Double it goes back to choosing the team and wager instead.
+    """
     game = _game(conn, party_id, "board")
     if game["clue_phase"] != "buzzed":
         raise ActionError("Nobody has buzzed.", "wrong_step")
+    if game["dd_wager"] is not None:
+        with transaction(conn):
+            conn.execute(
+                "UPDATE jeopardy_game SET clue_phase = 'wager', buzzed_team = NULL, buzzed_at = NULL,"
+                " dd_wager = NULL WHERE id = ?",
+                (game["id"],),
+            )
+            _event(conn, party_id, None, "jeopardy_dd_change", "Daily Double: changing the team or wager")
+        return
     reading = _reading_seconds(conn, game["clue_id"])
     with transaction(conn):
         conn.execute(
@@ -224,7 +278,8 @@ def judge(conn, party_id: int, right: bool) -> None:
         raise ActionError("Reveal the answer first, after someone buzzes.", "wrong_step")
     clue = conn.execute("SELECT * FROM jeopardy_clue WHERE id = ?", (game["clue_id"],)).fetchone()
     team = game["buzzed_team"]
-    delta = clue["value"] if right else (-clue["value"] if WRONG_LOSES_POINTS else 0)
+    worth = game["dd_wager"] if game["dd_wager"] is not None else clue["value"]
+    delta = worth if right else (-worth if WRONG_LOSES_POINTS else 0)
     with transaction(conn):
         if delta:
             conn.execute(
@@ -263,9 +318,12 @@ def undo(conn, party_id: int) -> None:
         conn.execute("UPDATE jeopardy_score SET undone = 1 WHERE id = ?", (last["id"],))
         if last["clue_id"] is not None:
             conn.execute("UPDATE jeopardy_clue SET done = 0 WHERE id = ?", (last["clue_id"],))
+            daily_double = conn.execute(
+                "SELECT daily_double FROM jeopardy_clue WHERE id = ?", (last["clue_id"],)).fetchone()[0]
             conn.execute(
-                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'revealed', buzzed_team = ? WHERE id = ?",
-                (last["clue_id"], last["team"], game["id"]),
+                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'revealed', buzzed_team = ?, dd_wager = ?"
+                " WHERE id = ?",
+                (last["clue_id"], last["team"], abs(last["delta"]) if daily_double else None, game["id"]),
             )
         else:
             conn.execute(
@@ -390,15 +448,28 @@ def view(conn, party_id: int) -> dict | None:
             " JOIN jeopardy_category c ON c.id = category_id WHERE jeopardy_clue.id = ?",
             (game["clue_id"],),
         ).fetchone()
+        phase = game["clue_phase"]
+        daily_double = bool(row["daily_double"])
+        answer_seconds = ANSWER_SECONDS + (_reading_seconds(conn, row["id"]) if daily_double else 0)
         clue = {
             "id": row["id"], "category": row["category"], "note": row["note"], "value": row["value"],
-            "text": row["text"], "phase": game["clue_phase"], "buzzed": game["buzzed_team"],
+            # Hidden while a Daily Double's wager is being chosen, like on the show.
+            "text": row["text"] if phase != "wager" else None,
+            "phase": phase, "buzzed": game["buzzed_team"],
+            "daily_double": daily_double,
+            "wager": game["dd_wager"],
+            # Wager limits for each team, and a suggestion: the last team to get one right.
+            "wager_limits": [
+                {"team": t["team"], "min": DD_MIN_WAGER, "max": _dd_max_wager(conn, game["id"], t["team"])}
+                for t in teams(conn, game["id"])
+            ] if phase == "wager" else None,
+            "suggested_team": _last_right_team(conn, game["id"]) if phase == "wager" else None,
             "response": row["response"] if game["clue_phase"] == "revealed" else None,
             # Timers, counted on the server so every screen agrees. Screens count down locally.
             "buzz_seconds": _reading_seconds(conn, row["id"]) + BUZZ_SECONDS,
             "buzz_left": _buzz_seconds_left(conn, game) if game["clue_phase"] == "open" else None,
-            "answer_seconds": ANSWER_SECONDS,
-            "answer_left": max(ANSWER_SECONDS - (now() - game["buzzed_at"]), 0)
+            "answer_seconds": answer_seconds,
+            "answer_left": max(answer_seconds - (now() - game["buzzed_at"]), 0)
             if game["clue_phase"] == "buzzed" and game["buzzed_at"] else None,
         }
     final = None
@@ -456,7 +527,32 @@ def _game(conn, party_id: int, *statuses: str) -> sqlite3.Row:
     return game
 
 
-def _fill_column(conn, clues, game_id: int, col: int, level: str, skip: str | None = None) -> None:
+def _hide_daily_doubles(conn, game_id: int) -> None:
+    """Mark DAILY_DOUBLES clues, in different columns, lower rows more likely."""
+    categories = [r["id"] for r in conn.execute(
+        "SELECT id FROM jeopardy_category WHERE game_id = ? ORDER BY col", (game_id,))]
+    for category_id in random.sample(categories, min(DAILY_DOUBLES, len(categories))):
+        row = random.choices(range(1, len(DD_ROW_WEIGHTS) + 1), weights=DD_ROW_WEIGHTS)[0]
+        conn.execute(
+            "UPDATE jeopardy_clue SET daily_double = 1 WHERE category_id = ? AND row = ?", (category_id, row)
+        )
+
+
+def _dd_max_wager(conn, game_id: int, team: int) -> int:
+    """Up to the team's score, or up to the board's top value if that's more (show rules)."""
+    return max(scores(conn, game_id).get(team, 0), ROW_VALUES[-1])
+
+
+def _last_right_team(conn, game_id: int) -> int | None:
+    row = conn.execute(
+        "SELECT team FROM jeopardy_score WHERE game_id = ? AND undone = 0 AND delta > 0 AND clue_id IS NOT NULL"
+        " ORDER BY id DESC LIMIT 1",
+        (game_id,),
+    ).fetchone()
+    return row["team"] if row else None
+
+
+def _fill_column(conn, clues, game_id: int, col: int, level: str, skip: str | None = None) -> int:
     """Copy one random real category (never used before, no repeated name) into the board."""
     used = {r[0] for r in conn.execute("SELECT source_key FROM jeopardy_category")}
     if skip:
@@ -478,12 +574,14 @@ def _fill_column(conn, clues, game_id: int, col: int, level: str, skip: str | No
             "INSERT INTO jeopardy_clue (category_id, row, value, text, response) VALUES (?, ?, ?, ?, ?)",
             (category_id, clue["row"], ROW_VALUES[clue["row"] - 1], clue["text"], clue["response"]),
         )
+    return category_id
 
 
 def _finish_clue(conn, game_id: int, clue_id: int) -> None:
     conn.execute("UPDATE jeopardy_clue SET done = 1 WHERE id = ?", (clue_id,))
     conn.execute(
-        "UPDATE jeopardy_game SET clue_id = NULL, clue_phase = NULL, buzzed_team = NULL WHERE id = ?",
+        "UPDATE jeopardy_game SET clue_id = NULL, clue_phase = NULL, buzzed_team = NULL, dd_wager = NULL"
+        " WHERE id = ?",
         (game_id,),
     )
 

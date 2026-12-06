@@ -24,7 +24,7 @@ const WORDS = {
   longStreak: "On fire!",
 };
 
-const TIMING = { buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
+const TIMING = { dailyDouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
 
 let clearTimer = null;
 function show(kind, team, ms, ...children) {
@@ -65,6 +65,11 @@ export function nobody() {
   show("nobody", null, TIMING.nobody,
     h("div", { class: "fx-word" }, "Anyone?"),
     h("div", { class: "fx-tumbleweed" }, tumbleweed()));
+}
+
+export function dailyDouble() {
+  show("dd", null, TIMING.dailyDouble, burst(),
+    h("div", { class: "fx-word" }, "Daily", h("br"), "Double!"));
 }
 
 export function final() {

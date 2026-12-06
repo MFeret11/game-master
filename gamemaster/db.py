@@ -28,6 +28,12 @@ def connect(path: str | Path) -> sqlite3.Connection:
     return conn
 
 
+# A migration that rebuilds a table other tables point at starts with this line.
+# Foreign keys are switched off while it runs (otherwise dropping the old table
+# would cascade-delete everything pointing at it), then checked before commit.
+REBUILDS_TABLES = "-- rebuilds tables"
+
+
 def migrate(conn: sqlite3.Connection) -> None:
     """Apply numbered .sql files in migrations/ that haven't run yet."""
     current = conn.execute("PRAGMA user_version").fetchone()[0]
@@ -35,10 +41,20 @@ def migrate(conn: sqlite3.Connection) -> None:
         number = int(file.name.split("_", 1)[0])
         if number <= current:
             continue
-        with transaction(conn):
-            for statement in _statements(file.read_text()):
-                conn.execute(statement)
-            conn.execute(f"PRAGMA user_version = {number}")
+        sql = file.read_text()
+        rebuilds = sql.startswith(REBUILDS_TABLES)
+        if rebuilds:
+            conn.execute("PRAGMA foreign_keys = OFF")   # only works outside a transaction
+        try:
+            with transaction(conn):
+                for statement in _statements(sql):
+                    conn.execute(statement)
+                if rebuilds and conn.execute("PRAGMA foreign_key_check").fetchone():
+                    raise RuntimeError(f"{file.name} left rows pointing at nothing")
+                conn.execute(f"PRAGMA user_version = {number}")
+        finally:
+            if rebuilds:
+                conn.execute("PRAGMA foreign_keys = ON")
 
 
 def _statements(sql: str) -> list[str]:

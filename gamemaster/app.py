@@ -176,6 +176,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 "start": lambda: jeopardy.start(conn, party_id),
                 "open": lambda: jeopardy.open_clue(conn, party_id, b.clue_id),
                 "buzz": lambda: jeopardy.buzz(conn, party_id, b.team),
+                "dd_wager": lambda: jeopardy.daily_double_wager(conn, party_id, b.team, b.wager),
                 "clear_buzz": lambda: jeopardy.clear_buzz(conn, party_id),
                 "reveal": lambda: jeopardy.reveal(conn, party_id),
                 "judge": lambda: jeopardy.judge(conn, party_id, bool(b.right)),

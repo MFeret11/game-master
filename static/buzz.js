@@ -39,7 +39,10 @@ function draw() {
 
   let label = "Wait for a clue";
   let state = "idle";
-  if (phase === "open" && timeUp()) { label = "Time's up"; }
+  if (phase === "wager") { label = "Daily Double! No buzzing"; }
+  else if (phase === "buzzed" && clue.daily_double && mine) { label = "Your Daily Double: answer out loud"; state = "mine"; }
+  else if (phase === "buzzed" && clue.daily_double) { label = `${nameOf(clue.buzzed)}'s Daily Double`; state = "theirs"; }
+  else if (phase === "open" && timeUp()) { label = "Time's up"; }
   else if (phase === "open") { label = "BUZZ"; state = "live"; }
   else if (phase === "buzzed" && mine) { label = "You're in! Answer out loud"; state = "mine"; }
   else if (phase === "buzzed") { label = `${nameOf(clue.buzzed)} buzzed first`; state = "theirs"; }
