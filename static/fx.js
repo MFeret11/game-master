@@ -73,9 +73,12 @@ export function dailyDouble() {
 }
 
 export function final() {
-  const letters = [..."Final Jeopardy"].map((c, i) =>
-    h("span", { style: `animation-delay:${i * 55}ms` }, c === " " ? " " : c));
-  show("final", null, TIMING.final, h("div", { class: "fx-word" }, ...letters));
+  // Letters drop in one by one; each word is kept whole (a letter-by-letter
+  // line could wrap mid-word), one word per line like "Daily / Double!".
+  let n = 0;
+  const word = (text) => h("span", { class: "fx-final-word" },
+    ...[...text].map((c) => h("span", { style: `animation-delay:${n++ * 55}ms` }, c)));
+  show("final", null, TIMING.final, h("div", { class: "fx-word" }, word("Final"), h("br"), word("Jeopardy!")));
 }
 
 export function champion(team, names) {

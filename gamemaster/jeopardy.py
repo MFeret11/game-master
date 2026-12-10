@@ -31,14 +31,17 @@ from .party import ActionError, _event
 
 MIN_TEAMS = 2
 MAX_TEAMS = 6                             # six colors, six laptop keys (1-6)
+# A new team is named after its color (team-1 ... team-6 in styles.css), so
+# nobody has to type at the start. Anyone can rename a team from a phone.
+TEAM_COLORS = ("Blue", "Red", "Green", "Purple", "Orange", "Pink")
 COLUMNS = 6
 ROW_VALUES = (200, 400, 600, 800, 1000)   # what the board shows, whatever it was on air
 WRONG_LOSES_POINTS = True                 # real Jeopardy rule: a wrong answer costs the value
 NAME_MAX = 16                             # fits a score box on the TV
 FINAL_SECONDS = 30                        # think music length
-READING_WORDS_PER_SECOND = 3              # the room reads the clue before buzzing
-BUZZ_SECONDS = 5                          # after reading, like the show
-ANSWER_SECONDS = 5                        # after a buzz
+READING_WORDS_PER_SECOND = 2              # the room reads the clue before buzzing (a party reads slower than the show)
+BUZZ_SECONDS = 7                          # after reading (the show gives about 5)
+ANSWER_SECONDS = 8                        # after a buzz (the show gives about 5)
 BUZZ_GRACE_SECONDS = 0.5                  # a phone's buzz can take a moment to arrive
 
 DAILY_DOUBLES = 2                         # per board, in different columns
@@ -144,6 +147,15 @@ def remove_team(conn, party_id: int, team: int) -> None:
         ).fetchall()
         for row in later:
             conn.execute("UPDATE jeopardy_team SET team = team - 1 WHERE id = ?", (row["id"],))
+        # A team still called by its color moved to a new color: rename it to match.
+        for t in teams(conn, game["id"]):
+            if t["name"] in TEAM_COLORS and t["name"] != _default_name(t["team"]):
+                taken = {x["name"] for x in teams(conn, game["id"])}
+                if _default_name(t["team"]) not in taken:
+                    conn.execute(
+                        "UPDATE jeopardy_team SET name = ? WHERE game_id = ? AND team = ?",
+                        (_default_name(t["team"]), game["id"], t["team"]),
+                    )
         _event(conn, party_id, None, "jeopardy_team_remove", f"Jeopardy: {name} left")
 
 
@@ -626,15 +638,19 @@ def _team_name(conn, game_id: int, team) -> str:
 
 
 def _default_name(number: int) -> str:
-    return f"Team {number}"
+    """Team 1 is "Blue", team 2 "Red" and so on, matching their colors."""
+    return TEAM_COLORS[number - 1] if number <= len(TEAM_COLORS) else f"Team {number}"
 
 
 def _free_default_name(conn, game_id: int, number: int) -> str:
-    """'Team 3', or the next free number if a team already has that name."""
+    """The team's color, or "Team 7" and up if a team already has that name."""
     taken = {t["name"].casefold() for t in teams(conn, game_id)}
-    while _default_name(number).casefold() in taken:
+    if _default_name(number).casefold() not in taken:
+        return _default_name(number)
+    number = len(TEAM_COLORS) + 1
+    while f"Team {number}".casefold() in taken:
         number += 1
-    return _default_name(number)
+    return f"Team {number}"
 
 
 def _check_difficulty(difficulty: str) -> None:

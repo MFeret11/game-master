@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<gameList>
+  <game>
+    <path>./Game Master Jeopardy.sh</path>
+    <name>Game Master Jeopardy</name>
+    <desc>Jeopardy with real clues for 2 to 6 teams. Each controller picks a team or the one Judge: team controllers buzz in, the Judge runs the board. Phones can join as buzzers too. Scores save as you play, so a relaunch picks up where you left off.</desc>
+    <image>./images/jeopardy-image.png</image>
+    <marquee>./images/jeopardy-marquee.png</marquee>
+    <thumbnail>./images/jeopardy-thumb.png</thumbnail>
+    <developer>Game Master</developer>
+    <publisher>Game Master</publisher>
+    <genre>Party / Trivia</genre>
+    <players>2-8</players>
+    <releasedate>20261209T000000</releasedate>
+  </game>
+</gameList>

@@ -123,3 +123,22 @@ def test_laptop_restart_keeps_everyone(tmp_path):
 def test_starter_games_are_loaded_on_first_start(client):
     with client.websocket_connect("/ws") as ws:
         assert read_until(ws, "state")["state"]["library_size"] >= 10
+
+
+def test_quit_only_works_on_the_machine_itself(tmp_path, monkeypatch):
+    flag = tmp_path / "quit.flag"
+    # Without a launcher (the Mac), there's no quit at all.
+    with TestClient(create_app(data_dir=tmp_path, port=8765), client=("127.0.0.1", 5000)) as c:
+        assert c.get("/api/info").json()["can_quit"] is False
+        assert c.post("/api/quit").status_code == 403
+    monkeypatch.setenv("GM_QUIT_FILE", str(flag))
+    # A phone on the Wi-Fi can't quit.
+    with TestClient(create_app(data_dir=tmp_path, port=8765), client=("192.168.1.50", 5000)) as phone:
+        assert phone.get("/api/info").json()["can_quit"] is False
+        assert phone.post("/api/quit").status_code == 403
+    assert not flag.exists()
+    # The TV on the console can.
+    with TestClient(create_app(data_dir=tmp_path, port=8765), client=("127.0.0.1", 5000)) as tv:
+        assert tv.get("/api/info").json()["can_quit"] is True
+        assert tv.post("/api/quit").status_code == 200
+    assert flag.exists()

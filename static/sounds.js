@@ -1,0 +1,275 @@
+// Game sounds, made by the browser (Web Audio): no sound files to download or license.
+//
+// Each sound is a few notes from simple tone shapes ("square" is the chiptune
+// buzz, "triangle" softer, "sine" softest). Frequencies are in Hz: 440 is the A
+// above middle C, and doubling a number goes up an octave.
+//
+// The judge turns sound off and on from the Start menu; the choice is saved in
+// this browser (localStorage).
+
+const STORAGE_KEY = "gm-sound";
+const VOLUME = 0.9;            // everything at once; each sound sets its own level too
+
+// One pitch per team, in team order (Blue, Red, Green, Purple, Orange, Pink),
+// so the room can hear who buzzed: C, D, E, G, A, high C.
+const TEAM_PITCH = [523, 587, 659, 784, 880, 1047];
+
+// Final Jeopardy thinking tune (our own, not the TV show's): a clock ticks
+// every half second under a slow, looping eight-note melody.
+const THINK_MELODY = [392, 523, 392, 330, 392, 523, 587, 523];
+const THINK_STEP = 0.5;        // seconds per tick and per melody note
+
+// Game-show jingles: one always plays when a game starts and for the champion;
+// a short one replaces the right-answer chime now and then (1 in this many).
+const JINGLE_EVERY = 3;
+
+let ctx = null;
+let master = null;
+let on = localStorage.getItem(STORAGE_KEY) !== "off";
+
+function audio() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    master = ctx.createGain();
+    master.gain.value = on ? VOLUME : 0;
+    master.connect(ctx.destination);
+  }
+  if (ctx.state === "suspended") ctx.resume();
+  return ctx;
+}
+
+export const soundOn = () => on;
+
+export function setSound(value) {
+  on = value;
+  localStorage.setItem(STORAGE_KEY, on ? "on" : "off");
+  if (master) master.gain.value = on ? VOLUME : 0;
+  if (!on) stopThinking();
+}
+
+// One note. at: seconds from now. slide: end on this pitch instead (a swoop).
+// wobble: vibrato depth in Hz, for the sad trombone.
+function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0, wobble = 0 } = {}) {
+  if (!on) return;
+  try {
+    const a = audio();
+    const start = a.currentTime + at;
+    const osc = a.createOscillator();
+    const gain = a.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(slide, start + seconds);
+    if (wobble) {
+      const lfo = a.createOscillator();
+      const depth = a.createGain();
+      lfo.frequency.value = 6;
+      depth.gain.value = wobble;
+      lfo.connect(depth).connect(osc.frequency);
+      lfo.start(start);
+      lfo.stop(start + seconds);
+    }
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
+    osc.connect(gain).connect(master);
+    osc.start(start);
+    osc.stop(start + seconds + 0.02);
+    return osc;
+  } catch {
+    return null;
+  }
+}
+
+// A burst of hiss: a cymbal crash or a drum hit.
+function noise(seconds, { at = 0, volume = 0.12, high = 3000 } = {}) {
+  if (!on) return;
+  try {
+    const a = audio();
+    const buffer = a.createBuffer(1, Math.ceil(a.sampleRate * seconds), a.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2;
+    const src = a.createBufferSource();
+    const filter = a.createBiquadFilter();
+    const gain = a.createGain();
+    src.buffer = buffer;
+    filter.type = "highpass";
+    filter.frequency.value = high;
+    gain.gain.value = volume;
+    src.connect(filter).connect(gain).connect(master);
+    src.start(a.currentTime + at);
+  } catch {}
+}
+
+const chance = () => Math.random() < 1 / JINGLE_EVERY;
+
+// Jingles ------------------------------------------------------------------------
+//
+// A tiny band. Each part is a list of [note, beat, beats long]; notes are names
+// like "C5" (C above middle C). Drums are just the beats they hit on.
+
+const NOTE_INDEX = { C: 0, "C#": 1, D: 2, "D#": 3, E: 4, F: 5, "F#": 6, G: 7, "G#": 8, A: 9, "A#": 10, B: 11 };
+const hz = (name) => {
+  const [, letter, octave] = name.match(/^([A-G]#?)(\d)$/);
+  return 440 * 2 ** ((NOTE_INDEX[letter] + (Number(octave) - 4) * 12 - 9) / 12);
+};
+
+// The instruments. t: start time in seconds; len: length in seconds.
+const INSTRUMENT = {
+  // Bright lead: a square with a softer square an octave up, quick plucky decay.
+  lead: (f, t, len) => {
+    tone(f, Math.max(len, 0.25), "square", { at: t, volume: 0.07 });
+    tone(f * 2, Math.max(len * 0.6, 0.15), "square", { at: t, volume: 0.025 });
+  },
+  // Bells: a sine plus a ringing overtone.
+  bell: (f, t, len) => {
+    tone(f, len + 0.6, "sine", { at: t, volume: 0.14 });
+    tone(f * 2.76, 0.5, "sine", { at: t, volume: 0.04 });
+  },
+  bass: (f, t, len) => tone(f, len, "triangle", { at: t, volume: 0.3 }),
+  // Chord stabs, like a game show's horn-and-synth hits.
+  stab: (f, t, len) => tone(f, len, "sawtooth", { at: t, volume: 0.035 }),
+};
+const DRUM = {
+  kick: (t) => tone(150, 0.18, "sine", { at: t, volume: 0.45, slide: 45 }),
+  clap: (t) => noise(0.12, { at: t, volume: 0.12, high: 1500 }),
+  hat: (t) => noise(0.04, { at: t, volume: 0.05, high: 7000 }),
+  crash: (t) => noise(1.4, { at: t, volume: 0.1, high: 4000 }),
+};
+const chord = (names, beat, beats) => names.split(" ").map((n) => [n, beat, beats]);
+
+function play(song) {
+  if (!on) return;
+  const beat = 60 / song.bpm;
+  for (const [part, notes] of Object.entries(song.parts)) {
+    for (const [note, at, beats] of notes) INSTRUMENT[part](hz(note), at * beat, beats * beat);
+  }
+  for (const [drum, beats] of Object.entries(song.drums || {})) {
+    for (const at of beats) DRUM[drum](at * beat);
+  }
+}
+
+// Our own little tunes, in the bright style of a TV game show.
+const JINGLES = {
+  // "Let's play!": up the chord, a pickup, and a big finish.
+  start: {
+    bpm: 160,
+    parts: {
+      lead: [["C5", 0, 0.5], ["E5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["A5", 2.5, 0.5], ["B5", 3, 0.5], ["C6", 3.5, 2.5]],
+      stab: [...chord("C4 E4 G4", 0, 0.4), ...chord("F4 A4 C5", 1.5, 0.4), ...chord("G4 B4 D5", 2.5, 0.4), ...chord("C4 E4 G4 C5", 3.5, 2.5)],
+      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["F2", 1.5, 0.5], ["G2", 2.5, 0.5], ["G2", 3, 0.5], ["C3", 3.5, 2]],
+    },
+    drums: { kick: [0, 1, 1.5, 2.5, 3.5], clap: [1, 3], hat: [0.5, 1.5, 2, 2.5, 3], crash: [3.5] },
+  },
+  // "Ding ding DING!": a winner's bells.
+  right: {
+    bpm: 180,
+    parts: {
+      bell: [["E6", 0, 0.5], ["G6", 0.5, 0.5], ["C7", 1, 2]],
+      stab: chord("C5 E5 G5", 1, 1),
+      bass: [["C3", 1, 1]],
+    },
+    drums: { kick: [1], crash: [1] },
+  },
+  // A slightly different winner's jingle, so it isn't the same every time.
+  rightToo: {
+    bpm: 180,
+    parts: {
+      lead: [["G5", 0, 0.5], ["A5", 0.5, 0.5], ["B5", 1, 0.5], ["D6", 1.5, 0.5], ["C6", 2, 1.5]],
+      stab: chord("C5 E5 G5", 2, 1),
+      bass: [["G2", 0, 1], ["C3", 2, 1]],
+    },
+    drums: { kick: [0, 1, 2], clap: [1], crash: [2] },
+  },
+  // The champion: the start tune again, then up a step for a bigger finish.
+  champion: {
+    bpm: 150,
+    parts: {
+      lead: [["C5", 0, 0.5], ["E5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["A5", 2.5, 0.5], ["B5", 3, 0.5], ["C6", 3.5, 1],
+        ["D5", 4.5, 0.5], ["F#5", 5, 0.5], ["A5", 5.5, 0.5], ["D6", 6, 3]],
+      stab: [...chord("C4 E4 G4", 0, 0.4), ...chord("F4 A4 C5", 1.5, 0.4), ...chord("G4 B4 D5", 2.5, 0.4),
+        ...chord("C4 E4 G4", 3.5, 0.8), ...chord("D4 F#4 A4 D5", 6, 3)],
+      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["F2", 1.5, 0.5], ["G2", 2.5, 1], ["C3", 3.5, 1], ["A2", 4.5, 1.5], ["D3", 6, 3]],
+    },
+    drums: { kick: [0, 1, 1.5, 2.5, 3.5, 4.5, 5, 5.5, 6], clap: [1, 3, 5], hat: [0.5, 1.5, 2, 2.5, 3, 4, 4.5, 5, 5.5], crash: [3.5, 6] },
+  },
+};
+
+const run = (list, type, step, length, volume) =>
+  list.forEach((f, i) => tone(f, length, type, { at: i * step, volume }));
+
+export const jingle = (name) => play(JINGLES[name]);   // tools/render_sounds.py
+
+export const sounds = {
+  // The judge's controller.
+  move: () => tone(1400, 0.04, "sine", { volume: 0.05 }),
+  press: () => tone(660, 0.07, "square", { volume: 0.06, slide: 990 }),
+  back: () => tone(500, 0.08, "square", { volume: 0.05, slide: 330 }),
+  lockIn: () => run([660, 990], "square", 0.06, 0.1, 0.07),
+
+  // A team buzzed in: its own pitch, with a quick swoop up.
+  buzz: (team = 1) => {
+    const f = TEAM_PITCH[(team - 1) % TEAM_PITCH.length];
+    tone(f * 0.75, 0.08, "square", { volume: 0.14, slide: f });
+    tone(f, 0.32, "square", { at: 0.08, volume: 0.14 });
+  },
+  right: () => run([523, 659, 784, 1047], "triangle", 0.09, 0.3, 0.2),
+  // Wah, wah, wah, waaah.
+  wrong: () => {
+    [[392, 0], [370, 0.32], [349, 0.64]].forEach(([f, at]) => tone(f, 0.3, "sawtooth", { at, volume: 0.1 }));
+    tone(330, 1.1, "sawtooth", { at: 0.96, volume: 0.1, wobble: 9 });
+  },
+  crickets: () => [0, 0.5, 1.2].forEach((at) =>
+    [0, 0.07, 0.14].forEach((d) => tone(4200, 0.05, "sine", { at: at + d, volume: 0.04 }))),
+  // Three quick beeps, the last one long.
+  timeUp: () => {
+    tone(440, 0.12, "square", { volume: 0.1 });
+    tone(440, 0.12, "square", { at: 0.2, volume: 0.1 });
+    tone(330, 0.5, "square", { at: 0.4, volume: 0.1 });
+  },
+  // A siren, for the Daily Double.
+  dailyDouble: () => [0, 1, 2, 3, 4, 5].forEach((i) =>
+    tone(i % 2 ? 660 : 880, 0.22, "square", { at: i * 0.22, volume: 0.1 })),
+  final: () => {
+    run([392, 392, 523], "square", 0.22, 0.4, 0.14);
+    noise(0.8, { at: 0.44, volume: 0.08 });
+  },
+  // Jingles.
+  gameStart: () => play(JINGLES.start),
+  // A right answer: the chime, or now and then (and on a streak) a winner's jingle.
+  rightAnswer: (streak = false) => (streak || chance()
+    ? play(Math.random() < 0.5 ? JINGLES.right : JINGLES.rightToo)
+    : sounds.right()),
+  champion: () => play(JINGLES.champion),
+  // The title screen: a drum roll that swells into a big chord.
+  title: () => {
+    for (let i = 0; i < 14; i++) noise(0.06, { at: i * 0.05, volume: 0.02 + i * 0.004, high: 1200 });
+    [523, 659, 784, 1047].forEach((f) => tone(f, 1.4, "square", { at: 0.72, volume: 0.07 }));
+    tone(131, 1.4, "triangle", { at: 0.72, volume: 0.25 });
+    noise(1.5, { at: 0.72, volume: 0.1 });
+  },
+};
+
+// Final Jeopardy: the thinking tune plays until the deadline (a time from
+// Date.now()). Calling it again for the same deadline keeps it playing.
+let thinking = null;
+
+export function thinkUntil(deadline) {
+  if (!on) return;
+  if (thinking && Math.abs(thinking.deadline - deadline) < 1000) return;
+  stopThinking();
+  const steps = Math.floor((deadline - Date.now()) / 1000 / THINK_STEP);
+  if (steps <= 0) return;
+  const notes = [];
+  for (let i = 0; i < steps; i++) {
+    const at = i * THINK_STEP;
+    notes.push(tone(i % 2 ? 2000 : 1600, 0.03, "sine", { at, volume: 0.05 }));   // tick, tock
+    notes.push(tone(THINK_MELODY[i % THINK_MELODY.length], THINK_STEP * 0.9, "triangle", { at, volume: 0.09 }));
+  }
+  thinking = { deadline, notes };
+}
+
+export function stopThinking() {
+  if (!thinking) return;
+  for (const osc of thinking.notes) try { osc?.stop(); } catch {}
+  thinking = null;
+}

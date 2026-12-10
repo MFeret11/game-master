@@ -6,9 +6,15 @@
 //
 // Keys:  1-6 = that team buzzes   Space = reveal
 //        R = right   W = wrong   N = no points   Esc = cancel a buzz   U = undo
+// Game controllers (gamepad.js): each one is a team's buzzer or the judge,
+// who moves around the buttons with the d-pad and presses them with A.
 
 import { Live, h } from "/static/live.js";
 import * as fx from "/static/fx.js";
+import { setupGamepads, setServerPads } from "/static/gamepad.js";
+import { ask, dialogOpen } from "/static/ask.js";
+import { showTitle } from "/static/title.js";
+import { sounds, thinkUntil, stopThinking } from "/static/sounds.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { reveal: " ", right: "r", wrong: "w", noPoints: "n", clearBuzz: "Escape", undo: "u" };
@@ -26,6 +32,7 @@ let focusTeam = null;   // a just-added team, so its name box gets the cursor
 let clueJustOpened = false;
 let ddTeam = null;      // the team picked to play the Daily Double on screen
 let streak = { team: null, count: 0 };   // right answers in a row by one team
+let lastSquare = { col: 0, row: 0 };       // the last square opened, so the judge's cursor returns near it
 
 // Server calls -----------------------------------------------------------------
 
@@ -62,52 +69,6 @@ function hideToast() {
   $("toast").classList.remove("show");
 }
 
-// Sounds (made in the browser, no files) ----------------------------------------
-
-let audio = null;
-function beep(freq, seconds, type = "square", { at = 0, volume = 0.18, wobble = 0 } = {}) {
-  try {
-    audio = audio || new AudioContext();
-    const start = audio.currentTime + at;
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    if (wobble) {   // vibrato, for the sad trombone
-      const lfo = audio.createOscillator();
-      const depth = audio.createGain();
-      lfo.frequency.value = 6;
-      depth.gain.value = wobble;
-      lfo.connect(depth).connect(osc.frequency);
-      lfo.start(start);
-      lfo.stop(start + seconds);
-    }
-    gain.gain.setValueAtTime(volume, start);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + seconds);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(start);
-    osc.stop(start + seconds);
-  } catch {}
-}
-const notes = (list, type, step, length) => list.forEach((f, i) => beep(f, length, type, { at: i * step }));
-const sounds = {
-  buzz: () => beep(880, 0.35),
-  right: () => notes([523, 659, 784, 1047], "triangle", 0.09, 0.3),
-  streak: () => notes([523, 659, 784, 1047, 1319, 1568], "square", 0.07, 0.25),
-  // Wah, wah, wah, waaah.
-  wrong: () => {
-    [[392, 0], [370, 0.32], [349, 0.64]].forEach(([f, at]) => beep(f, 0.3, "sawtooth", { at, volume: 0.12 }));
-    beep(330, 1.1, "sawtooth", { at: 0.96, volume: 0.12, wobble: 9 });
-  },
-  crickets: () => [0, 0.5, 1.2].forEach((at) =>
-    [0, 0.07, 0.14].forEach((d) => beep(4200, 0.05, "sine", { at: at + d, volume: 0.05 }))),
-  final: () => notes([392, 392, 523], "square", 0.22, 0.4),
-  // A siren, for the Daily Double.
-  dailyDouble: () => [0, 1, 2, 3, 4, 5].forEach((i) => beep(i % 2 ? 660 : 880, 0.22, "square", { at: i * 0.22, volume: 0.12 })),
-  fanfare: () => notes([523, 659, 784, 659, 784, 1047], "square", 0.14, 0.35),
-  timeUp: () => beep(440, 0.8, "triangle"),
-};
-
 // Drawing ----------------------------------------------------------------------
 
 // Teams are numbered 1, 2, 3...; each number has its own color (team-1 ... team-6 in styles.css).
@@ -130,8 +91,9 @@ function drawScores() {
   );
 }
 
-function button(label, onClick, { key, kind = "", disabled = false } = {}) {
-  return h("button", { class: `btn ${kind}`, onclick: onClick, disabled },
+// padDefault: where the judge's controller cursor lands when this screen appears.
+function button(label, onClick, { key, kind = "", disabled = false, padDefault = false } = {}) {
+  return h("button", { class: `btn ${kind}`, onclick: onClick, disabled, "data-pad-default": padDefault },
     label, key ? h("kbd", {}, key === " " ? "Space" : key === "Escape" ? "Esc" : key.toUpperCase()) : null);
 }
 
@@ -150,6 +112,7 @@ function draw() {
   if (key === drawnKey) return;
   drawnKey = key;
   clearInterval(countdown);
+  if (!(game?.status === "final" && game.final?.phase === "clue")) stopThinking();
 
   if (!game) return drawStart();
   if (game.status === "setup") return drawSetup();
@@ -229,7 +192,7 @@ function drawSetup() {
   $("controls").replaceChildren(
     button("New board", () => act("new", { difficulty: game.difficulty }), { kind: "ghost" }),
     h("div", { class: "spacer" }),
-    button("Start the game", () => act("start")),
+    button("Start the game", () => act("start"), { padDefault: true }),
   );
 }
 
@@ -243,6 +206,15 @@ async function loadBuzzUrl() {
 
 function drawBoard() {
   const cells = [];
+  // Back on the board, the judge's controller cursor starts on the square nearest
+  // the one just played (never on Final Jeopardy or New board).
+  let nearest = null, nearestDistance = Infinity;
+  for (const c of game.categories) {
+    c.clues.forEach((clue, i) => {
+      const d = Math.abs(c.col - lastSquare.col) + Math.abs(i - lastSquare.row) * 1.01;
+      if (!clue.done && d < nearestDistance) [nearest, nearestDistance] = [clue.id, d];
+    });
+  }
   for (const c of game.categories) {
     cells.push(h("div", { class: "jp-cell head", style: `grid-column:${c.col + 1};grid-row:1` },
       h("span", {}, c.name)));
@@ -250,7 +222,11 @@ function drawBoard() {
       cells.push(clue.done
         ? h("div", { class: "jp-cell done", style: `grid-column:${c.col + 1};grid-row:${i + 2}` })
         : h("button", { class: "jp-cell value", style: `grid-column:${c.col + 1};grid-row:${i + 2}`,
-            onclick: () => act("open", { clue_id: clue.id }) }, money(clue.value)));
+            "data-pad-default": clue.id === nearest,
+            onclick: () => {
+              lastSquare = { col: c.col, row: i };
+              act("open", { clue_id: clue.id });
+            } }, money(clue.value)));
     });
   }
   $("main").replaceChildren(h("div", { class: "jp-board" }, ...cells));
@@ -258,8 +234,10 @@ function drawBoard() {
     button("Undo last score", () => act("undo"), { key: KEYS.undo, kind: "ghost", disabled: !game.can_undo }),
     h("div", { class: "jp-hint" }, game.clues_left ? `${game.clues_left} clues left · click one` : "Board cleared!"),
     h("div", { class: "spacer" }),
-    button("New board", () => confirm("Throw away this board and the scores?") && act("new", { difficulty: game.difficulty }), { kind: "ghost" }),
-    button("Final Jeopardy", () => (game.clues_left === 0 || confirm(`Skip the ${game.clues_left} clues left and go to Final Jeopardy?`)) && act("final"),
+    button("New board", async () => (await sure("Throw away this board and the scores?", "Throw it away"))
+      && act("new", { difficulty: game.difficulty }), { kind: "ghost" }),
+    button("Final Jeopardy", async () => (game.clues_left === 0
+      || await sure(`Skip the ${game.clues_left} clues left and go to Final Jeopardy?`, "Go to Final Jeopardy")) && act("final"),
       { kind: game.clues_left ? "ghost" : "" }),
   );
 }
@@ -269,7 +247,7 @@ function drawClue() {
   if (c.phase === "wager") return drawWager();
   const worth = c.daily_double ? c.wager : c.value;   // what right or wrong is worth
   const status =
-    c.phase === "open" ? h("div", { class: "jp-status open" }, "Buzzers open!", h("small", {}, `phones, or keys ${buzzKeys()}`)) :
+    c.phase === "open" ? h("div", { class: "jp-status open" }, "Buzzers open!", h("small", {}, `phones, controllers or keys ${buzzKeys()}`)) :
     c.phase === "buzzed" && c.daily_double ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` },
       `${teamName(c.buzzed)}: Daily Double`, h("small", {}, `for ${money(c.wager)}, one answer, out loud`)) :
     c.phase === "buzzed" ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` }, `${teamName(c.buzzed)} buzzed!`, h("small", {}, "one answer, out loud")) :
@@ -301,13 +279,13 @@ function drawClue() {
   } else if (c.phase === "buzzed") {
     controls.push(button(c.daily_double ? "Change team or wager" : "Cancel buzz", () => act("clear_buzz"),
       { key: KEYS.clearBuzz, kind: "ghost" }),
-      h("div", { class: "spacer" }), button("Reveal", () => act("reveal"), { key: KEYS.reveal }));
+      h("div", { class: "spacer" }), button("Reveal", () => act("reveal"), { key: KEYS.reveal, padDefault: true }));
   } else if (c.buzzed) {
     controls.push(h("div", { class: "jp-hint" }, `Was ${teamName(c.buzzed)} right?`), h("div", { class: "spacer" }),
       button(`Wrong  −${money(worth)}`, () => act("judge", { right: false }), { key: KEYS.wrong, kind: "bad" }),
       button(`Right  +${money(worth)}`, () => act("judge", { right: true }), { key: KEYS.right, kind: "good" }));
   } else {
-    controls.push(h("div", { class: "spacer" }), button("No points, back to the board", () => act("no_points"), { key: KEYS.noPoints }));
+    controls.push(h("div", { class: "spacer" }), button("No points, back to the board", () => act("no_points"), { key: KEYS.noPoints, padDefault: true }));
   }
   $("controls").replaceChildren(...controls);
 }
@@ -345,7 +323,7 @@ function drawWager() {
           class: `jp-dd-team ${teamClass(t.team)}${t.team === ddTeam ? " on" : ""}`, onclick: () => pickTeam(t.team),
         }, h("kbd", {}, t.team), t.name))),
       h("label", { class: "jp-dd-wager" }, h("span", {}, "Wager"), input,
-        h("small", {}, `${money(limit.min)} to ${money(limit.max)}`))),
+        h("small", {}, `${money(limit.min)} to ${money(limit.max)} · controller: ◀ ▶ amount, A done`))),
   );
   input.focus();
   $("controls").replaceChildren(
@@ -355,6 +333,9 @@ function drawWager() {
   );
 }
 
+// Yes/no on screen (a controller can't answer the browser's confirm()). The safe answer comes first.
+const sure = (question, yes) => ask(question, [{ label: "Cancel", value: false }, { label: yes, value: true, kind: "bad" }]);
+
 function drawFinal() {
   const f = game.final;
   const parts = [h("div", { class: "jp-label center" }, "Final Jeopardy"), h("div", { class: "jp-final-cat" }, f.category)];
@@ -363,14 +344,15 @@ function drawFinal() {
     parts.push(h("p", { class: "jp-final-tip" }, "Each team writes a wager on paper, from $0 up to its score."),
       h("div", { class: "jp-final-limits" },
         ...game.teams.map((t) => h("div", { class: teamClass(t.team) }, `${t.name}: up to ${money(t.max_wager)}`))));
-    controls.push(h("div", { class: "spacer" }), button("Show the clue", () => act("final_clue")));
+    controls.push(h("div", { class: "spacer" }), button("Show the clue", () => act("final_clue"), { padDefault: true }));
   } else {
     parts.push(h("div", { class: `jp-clue-text${f.text.length > 160 || f.phase === "revealed" ? " long" : ""}` }, f.text));
     if (f.phase === "clue") {
       parts.push(h("div", { class: "jp-timer", id: "timer" }));
       startCountdown(f.seconds_left, f.seconds);
+      thinkUntil(Date.now() + f.seconds_left * 1000);
       controls.push(h("div", { class: "jp-hint" }, "Write your answer on paper."), h("div", { class: "spacer" }),
-        button("Reveal", () => act("final_reveal"), { key: KEYS.reveal }));
+        button("Reveal", () => act("final_reveal"), { key: KEYS.reveal, padDefault: true }));
     } else {
       parts.push(h("div", { class: "jp-response" }, h("div", { class: "jp-label" }, "Correct response"), h("div", { class: "jp-response-text" }, f.response)),
         h("div", { class: "jp-final-entry" }, ...game.teams.map((t) => finalEntry(t, f))));
@@ -391,7 +373,7 @@ function finalEntry(t, f) {
     act("final_score", { team: t.team, wager, right });
   };
   return h("div", { class: box },
-    h("b", {}, t.name), h("small", {}, `up to ${money(t.max_wager)}`), input,
+    h("b", {}, t.name), h("small", {}, `up to ${money(t.max_wager)} · ◀ ▶ then A`), input,
     button("Wrong", () => send(false), { kind: "bad small" }), button("Right", () => send(true), { kind: "good small" }));
 }
 
@@ -444,10 +426,16 @@ function drawWinner() {
       h("h1", { class: `jp-big-title ${tie ? "" : teamClass(winners[0].team)}` }, winners.map((t) => t.name).join(" & ")),
       h("p", { class: "jp-muted big" }, ranked.map((t) => `${t.name} ${money(t.score)}`).join(" · "))),
   );
+  // The game is over: the cursor starts on "Play again", and Undo asks first,
+  // so pressing A to move on can't reopen Final Jeopardy by accident.
   $("controls").replaceChildren(
-    button("Undo last score", () => act("undo"), { kind: "ghost", disabled: !game.can_undo }),
+    button("Undo last score", async () => (await sure("Undo the last score? This reopens Final Jeopardy.", "Undo it"))
+      && act("undo"), { kind: "ghost", disabled: !game.can_undo }),
     h("div", { class: "spacer" }),
-    button("New board", () => act("new", { difficulty: game.difficulty })),
+    button("Play again (new board)", async () => {
+      await act("new", { difficulty: game.difficulty });
+      showTitle();                    // a new game opens on the title screen, like the first one
+    }, { padDefault: true }),
   );
 }
 
@@ -469,7 +457,7 @@ function playChanges(before, after) {
   }
   if (now?.phase === "buzzed" && was?.phase === "wager") return;   // the Daily Double team: no buzz
   if (now?.phase === "buzzed" && was?.phase !== "buzzed") {
-    sounds.buzz();
+    sounds.buzz(now.buzzed);
     return fx.buzz(now.buzzed, teamName(now.buzzed));
   }
   // A clue was just marked. (An undo puts the clue back on screen, so it never lands here.)
@@ -481,6 +469,7 @@ function playChanges(before, after) {
     if (moved && change(moved) > 0) return cheer(moved, change(moved), true);
     return boo(after.teams.find((t) => t.team === was.buzzed), moved ? -change(moved) : 0);
   }
+  if (before.status === "setup" && after.status === "board") return sounds.gameStart();
   if (before.status === "board" && after.status === "final") {
     sounds.final();
     return fx.final();
@@ -492,7 +481,7 @@ function playChanges(before, after) {
   if (before.status !== "done" && after.status === "done") {
     const winners = after.teams.filter((t) => after.winners.includes(t.team));
     setTimeout(() => {
-      sounds.fanfare();
+      sounds.champion();
       fx.champion(winners.length === 1 ? winners[0].team : null, winners.map((t) => t.name).join(" & "));
     }, moved ? 1600 : 0);
   }
@@ -503,7 +492,7 @@ function cheer(team, amount, countsForStreak) {
     streak = streak.team === team.team ? { team: team.team, count: streak.count + 1 } : { team: team.team, count: 1 };
   }
   const count = countsForStreak ? streak.count : 1;
-  (count >= 3 ? sounds.streak : sounds.right)();
+  sounds.rightAnswer(count >= 3);
   fx.right(team.team, team.name, amount, count);
 }
 
@@ -516,7 +505,7 @@ function boo(team, amount) {
 // Keys -------------------------------------------------------------------------
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || !game) return;
+  if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || !game || dialogOpen()) return;
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const c = game.clue;
   const onBoard = game.status === "board";
@@ -551,12 +540,56 @@ document.addEventListener("keydown", (e) => {
 
 const live = new Live({
   onMessage: (msg) => {
+    if (msg.type === "pads") return setServerPads(msg.pads);
     if (msg.type !== "state") return;
     const before = game;
     game = msg.state.jeopardy;
     playChanges(before, game);
     draw();
+    addPickedTeams();
   },
   onStatus: (status) => $("banner").classList.toggle("show", status === "offline"),
 });
 live.start();
+showTitle();
+
+// Game controllers ---------------------------------------------------------------
+
+let canQuit = false;
+let pickedTeams = 0;   // the highest team number a controller picked
+
+fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => { canQuit = info.can_quit; }).catch(() => {});
+
+setupGamepads({
+  teams: () => game?.teams || [],
+  onBuzz: (team) => {
+    if (game?.clue?.phase === "open" && game.teams.some((t) => t.team === team)) act("buzz", { team });
+  },
+  onRoles: (roles) => {
+    pickedTeams = Math.max(0, ...roles.map((r) => (typeof r.role === "number" ? r.role : 0)));
+    addPickedTeams();
+  },
+  canQuit: () => canQuit,
+  onQuit: async () => {
+    showToast("Closing Game Master…", 10000);
+    await fetch("/api/quit", { method: "POST" }).catch(() => {});
+  },
+});
+
+// A controller picked "Purple" (team 4) but the board has two teams: add teams up to it.
+// Only while setting up, since teams are fixed once the game starts.
+// Runs once per board and set of picks, so a late update can't add a team twice.
+let addedFor = "";
+async function addPickedTeams() {
+  const key = `${game?.id}:${pickedTeams}`;
+  if (game?.status !== "setup" || key === addedFor) return;
+  if (busy) return setTimeout(addPickedTeams, 300);   // a new board is still on its way
+  addedFor = key;
+  const missing = Math.min(pickedTeams, game.max_teams) - game.teams.length;
+  for (let i = 0; i < missing; i++) {
+    if (!(await act("add_team"))) {
+      addedFor = "";   // try again on the next update
+      break;
+    }
+  }
+}

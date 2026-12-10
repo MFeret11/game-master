@@ -279,10 +279,10 @@ Jeopardy is the first thing to build (decided 2026-11-22). The rest of the night
 - **Two to six teams**, named at the start (default *Team 1*, *Team 2*; add or remove teams before the board starts, rename any time). Scores are per team, shown on the TV.
 - **The laptop runs the board** (mouse and keyboard). Phones never show a clue or an answer.
 - Click a clue: the TV shows it and the buzzers open.
-- **Buzzers:** the first team in locks the others out. The buzz window is the time to read the clue (3 words a second) plus 5 seconds; the server refuses later buzzes. Ways to buzz:
+- **Buzzers:** the first team in locks the others out. The buzz window is the time to read the clue (2 words a second) plus 7 seconds; the server refuses later buzzes. Ways to buzz:
   - a phone buzzer page (`/buzz`): pick your team, one big button;
   - laptop keys `1`–`6` (by team number), which also work with cheap USB or Bluetooth arcade buttons that type a key.
-- The team that buzzed gives **one** answer out loud, with a 5-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
+- The team that buzzed gives **one** answer out loud, with an 8-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
 - Keys: `1`–`6` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
 - **Undo** for the last scoring click.
 - **Daily Doubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The laptop picks the team that plays it (we don't track who picks clues; the last team to get one right is suggested) and its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers, and right or wrong is worth the wager. Esc goes back to change the team or wager.

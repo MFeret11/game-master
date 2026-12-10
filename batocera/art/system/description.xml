@@ -1,0 +1,19 @@
+<theme>
+	<formatVersion>4</formatVersion>
+	<!-- The Game Master system's page in the one4all4one theme (copied in as
+	     _systemmedia/description/gmparty.xml by install.sh). -->
+	<view name="system">
+		<text name="info1" extra="true">
+			<text>Homemade party games for Game Master night. Grab a controller, pick a team or be the Judge, and play for the trophy.</text>
+		</text>
+		<text name="info2" extra="true">
+			<text>Party</text>
+		</text>
+		<text name="info3" extra="true">
+			<text>2026</text>
+		</text>
+		<text name="info4" extra="true">
+			<text>Game Master</text>
+		</text>
+	</view>
+</theme>

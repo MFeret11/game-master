@@ -338,6 +338,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .buzz-pick, .buzz-team { color: var(--team); border-color: var(--team); }
 .buzz-team { display: flex; justify-content: space-between; align-items: center; font-size: 26px; font-weight: 800; }
+.buzz-links { display: flex; gap: 14px; }
 .buzz-button {
   flex: 1; border-radius: 28px; border: 4px solid var(--line); cursor: pointer; touch-action: manipulation;
   background: var(--surface); color: var(--muted); font-size: 30px; font-weight: 800; padding: 20px;
@@ -406,7 +407,8 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 .fx-final { background: var(--bg); }
 .fx-final .fx-word { color: var(--gold); animation: none; }
-.fx-final .fx-word span { display: inline-block; animation: fx-drop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
+.fx-final-word { white-space: nowrap; }
+.fx-final .fx-final-word span { display: inline-block; animation: fx-drop .6s cubic-bezier(.3, 1.6, .5, 1) both; }
 
 .fx-champion { --ray-a: var(--team, var(--gold)); --ray-b: var(--bg); }
 .fx-champion .fx-word { color: #fff; font-size: 16vh; }
@@ -435,4 +437,116 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .fx, .fx *, .fx.out, .jp-clue.fx-zoom, .jp.fx-shake { animation: none !important; }
+}
+
+/* Game controllers (gamepad.js) ------------------------------------------------- */
+
+/* The judge's cursor: thick and gold, readable from the couch. */
+.pad-focus, .pad-focus:focus { outline: .6vh solid var(--gold); outline-offset: .4vh; }
+.jp-cell.value.pad-focus { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); color: var(--bg); }
+
+.pad-lobby {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  text-align: center; padding: 4vh 4vw;
+}
+.pad-lobby h1 { font-family: var(--display); font-size: 9vh; margin: 0; color: var(--gold); }
+.pad-lobby-lede { font-size: 2.6vh; color: var(--muted); margin: 0; max-width: 60vw; }
+.pad-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 2vh 2vw; max-width: 92vw; }
+.pad-card {
+  --team: var(--muted);
+  width: 20vw; padding: 2.4vh 1.4vw; border-radius: var(--radius);
+  background: var(--surface); border: .5vh solid var(--line);
+}
+.pad-card.judge { --team: var(--gold); }
+.pad-card.locked { border-color: var(--team); background: color-mix(in srgb, var(--surface) 80%, var(--team)); }
+.pad-card-num { font-size: 2vh; color: var(--muted); }
+.pad-card-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 1vw;
+  font-family: var(--display); font-size: 4.6vh; font-weight: 700; color: var(--team); margin: 1vh 0;
+}
+.pad-card-pick span:only-child { margin: 0 auto; }
+.pad-arrow { font-size: 2.6vh; color: var(--muted); }
+.pad-card-hint { font-size: 2vh; color: var(--muted); }
+.pad-lobby-go { font-size: 3vh; color: var(--muted); margin: 0; }
+.pad-lobby-go.ready { color: var(--gold); font-weight: 700; }
+
+/* On-screen questions (ask.js), in place of the browser's confirm(). */
+.ask {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.ask-box {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 4vh 3vw; max-width: 60vw; text-align: center;
+}
+.ask-question { font-size: 3.4vh; margin: 0 0 3vh; }
+.ask-buttons { display: flex; flex-direction: column; gap: 1.6vh; align-items: stretch; }
+.ask .btn { font-size: 2.6vh; padding: 1.6vh 2vw; justify-content: center; }
+
+/* Title screen (title.js). Timeline: sky and sunburst fade up, GAME MASTER
+   drops in at 0.2s, JEOPARDY! slams down at 0.7s (with the chord in sounds.js),
+   a white flash and a shake, then a shine sweeps across every few seconds. */
+.title-screen {
+  position: fixed; inset: 0; z-index: 70; overflow: hidden;
+  background: #06030c url(/static/title/sky.jpg) center / cover;
+  transition: opacity .4s ease;
+  animation: title-shake .35s .72s ease-out both;
+}
+.title-screen.leaving { opacity: 0; }
+.title-rays {
+  position: absolute; left: 50%; top: 55%; width: 200vmax; height: 200vmax; margin: -100vmax 0 0 -100vmax;
+  background: repeating-conic-gradient(rgba(255, 150, 40, .16) 0 7deg, transparent 7deg 20deg);
+  -webkit-mask: radial-gradient(closest-side, #000 10%, transparent 75%);
+          mask: radial-gradient(closest-side, #000 10%, transparent 75%);
+  animation: title-fade 1.2s both, title-spin 60s linear infinite;
+}
+.title-embers i {
+  position: absolute; bottom: -2vh; width: var(--size); height: var(--size); border-radius: 50%;
+  background: #ffc04a; box-shadow: 0 0 1vh #ff7a1a;
+  animation: title-ember linear infinite;
+}
+.title-words {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; padding-bottom: 6vh;
+}
+.title-small { height: 14vh; margin-bottom: -3vh; animation: title-drop .6s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
+.title-big { position: relative; animation: title-slam .5s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
+.title-big img { display: block; height: 34vh; }
+.title-shine {
+  position: absolute; inset: 0; mix-blend-mode: overlay;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .9) 50%, transparent 60%) no-repeat;
+  background-size: 300% 100%;
+  -webkit-mask: url(/static/title/jeopardy.png) center / contain no-repeat;
+          mask: url(/static/title/jeopardy.png) center / contain no-repeat;
+  animation: title-shine 4s 1.6s ease-in-out infinite;
+}
+.title-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: title-flash .6s .72s ease-out; }
+.title-press {
+  position: absolute; bottom: 9vh; left: 0; right: 0; text-align: center;
+  font-family: var(--display); font-size: 4vh; font-weight: 700; letter-spacing: .3vh;
+  color: #fff; text-shadow: 0 0 2vh #ff7a1a;
+  animation: title-fade .4s 1.4s both, title-blink 1.2s ease-in-out 1.8s infinite;
+}
+@keyframes title-fade { from { opacity: 0; } }
+@keyframes title-spin { to { transform: rotate(360deg); } }
+@keyframes title-ember {
+  from { transform: translateY(0); opacity: 0; }
+  10% { opacity: 1; }
+  to { transform: translateY(-105vh) translateX(4vw); opacity: 0; }
+}
+@keyframes title-drop { from { opacity: 0; transform: translateY(-40vh); } }
+@keyframes title-slam { from { opacity: 0; transform: scale(3); } }
+@keyframes title-flash { from { opacity: .7; } to { opacity: 0; } }
+@keyframes title-shake {
+  20% { transform: translate(-1vh, .6vh); } 40% { transform: translate(.8vh, -.5vh); }
+  60% { transform: translate(-.5vh, .3vh); } 80% { transform: translate(.3vh, 0); }
+}
+@keyframes title-shine { from { background-position: 100% 0; } 40%, to { background-position: 0 0; } }
+@keyframes title-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) {
+  .title-screen, .title-screen * { animation: none !important; }
+  .title-embers { display: none; }
 }

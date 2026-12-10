@@ -51,7 +51,9 @@ function draw() {
 
   app.replaceChildren(
     h("div", { class: `buzz-team team-${team}` }, nameOf(team),
-      h("button", { class: "link", onclick: () => save(null) }, "switch team")),
+      h("span", { class: "buzz-links" },
+        h("button", { class: "link", onclick: rename }, "rename"),
+        h("button", { class: "link", onclick: () => save(null) }, "switch team"))),
     h("button", { class: `buzz-button team-${team} ${state}`, onpointerdown: press }, label),
   );
 }
@@ -75,6 +77,23 @@ function drawPick() {
          ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
       : [h("p", { class: "lede" }, "Waiting for the laptop to set up a Jeopardy board…")]),
   );
+}
+
+// Teams start out named after their color; anyone on the team can rename it,
+// so nobody types on the TV (a console has no keyboard).
+async function rename() {
+  const name = prompt("Team name", nameOf(team));
+  if (name == null || name.trim() === nameOf(team)) return;
+  try {
+    const res = await fetch("/api/jeopardy", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "rename_team", team, name }),
+    });
+    if (!res.ok) alert((await res.json().catch(() => ({}))).message || "That name didn't work.");
+  } catch {
+    alert("Can't reach the server.");
+  }
 }
 
 function press(e) {

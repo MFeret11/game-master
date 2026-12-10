@@ -16,12 +16,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import segno
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import clues, jeopardy, library, party
+from .gamepads import Gamepads
 from .db import connect
 from .netinfo import lan_ip
 
@@ -92,7 +93,19 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     clue_db: dict = {}               # opened on first use; may download the clues first
     clue_lock = asyncio.Lock()
 
-    app = FastAPI(title="Game Master", docs_url=None, redoc_url=None)
+    # On a console (batocera/launch.sh sets GM_GAMEPADS=1) the server reads the
+    # game controllers itself and sends them to the TV page; see gamepads.py.
+    pads = Gamepads(hub.broadcast) if os.environ.get("GM_GAMEPADS") == "1" else None
+
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        if pads:
+            pads.start()
+        yield
+        if pads:
+            await pads.stop()
+
+    app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.conn = conn
     app.state.hub = hub
 
@@ -150,9 +163,25 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # API ------------------------------------------------------------------------
 
     @app.get("/api/info")
-    def info():
+    def info(request: Request):
         p = the_party()
-        return {"room_code": p["room_code"], "join_url": join_url(), "buzz_url": f"{base_url()}/buzz"}
+        return {"room_code": p["room_code"], "join_url": join_url(), "buzz_url": f"{base_url()}/buzz",
+                "can_quit": can_quit(request)}
+
+    # Quit: on a games console (batocera/) the launcher sets GM_QUIT_FILE and
+    # closes the browser and server once that file appears. Only the screen on
+    # the machine itself may quit, never a phone on the Wi-Fi.
+    quit_file = os.environ.get("GM_QUIT_FILE")
+
+    def can_quit(request: Request) -> bool:
+        return bool(quit_file) and request.client is not None and request.client.host in ("127.0.0.1", "::1")
+
+    @app.post("/api/quit")
+    def quit_app(request: Request):
+        if not can_quit(request):
+            return JSONResponse({"error": "no_quit", "message": "Quit only works on the TV."}, 403)
+        Path(quit_file).touch()
+        return {"ok": True}
 
     @app.get("/api/jeopardy/clues")
     def clues_ready():
@@ -237,6 +266,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         hub.screens.add(screen)
         await hub.send(screen, {"type": "hello", "you": screen.player_id})
         await hub.send(screen, {"type": "state", "state": state()})
+        if pads:
+            await hub.send(screen, pads.snapshot())
         try:
             while True:
                 message = json.loads(await ws.receive_text())

@@ -17,7 +17,7 @@ The laptop is plugged into the TV with the screen mirrored, so the Jeopardy page
 1. Open `/jeopardy` (start.command opens it for you). Pick a difficulty: **Easier** (early-round clues), **Mixed** (the default: half early, half late) or **Harder**.
 2. The setup screen shows the six category names only, never clues, so whoever sets up can still play. **Swap** any category nobody would enjoy. Name the teams (two to start; **+ Add a team** for up to six).
 3. Each team scans the QR code to open the buzzer on their phones and picks their team (or uses the laptop keys **1–6**, by team number). **Start the game.**
-4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 5 seconds. The first team in gets **one** answer, out loud, with a 5-second clock.
+4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 7 seconds. The first team in gets **one** answer, out loud, with an 8-second clock.
    Two squares hide a **Daily Double**: no buzzers. Pick the team that plays it (the last team to get one right is pre-picked) and type their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
 5. **Reveal** (Space) shows the correct response. Then **Right** (R, +value) or **Wrong** (W, −value). If nobody buzzed, **No points** (N). **Esc** cancels an accidental buzz; **U** undoes the last score.
 6. **Final Jeopardy** whenever you like (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then enter each team's wager and whether they got it.
@@ -44,6 +44,25 @@ If macOS won't open `start.command` ("unidentified developer"), right-click it, 
 
 **Wi-Fi:** some routers stop devices from reaching each other. If phones can't load the page, turn on a phone's hotspot and put the laptop and the other phones on it (SPEC §7).
 
+## Running it on a Batocera console (controllers)
+
+Game Master can also live on a [Batocera](https://batocera.org) retro console as its own **Game Master** system in the menu, played with game controllers instead of a keyboard and mouse.
+
+```sh
+# from this folder, on any computer that can reach the console over SSH:
+tar --exclude=.git --exclude=data --exclude=.venv -cf - . | \
+  ssh root@<console> 'mkdir -p /tmp/gm-src && tar -C /tmp/gm-src -xf - && bash /tmp/gm-src/batocera/install.sh'
+```
+
+The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app to `/userdata/gamemaster`, makes a Python environment, downloads the clues, installs the Chromium Flatpak, and adds the system, the game and their artwork to the menu. Run it again to update; scores are kept.
+
+- **Grab a controller:** after the title screen, each controller picks a team or **Judge** (left/right, then A). There is exactly one Judge, and only the Judge's Start begins play.
+- **The Judge runs everything:** the d-pad moves between buttons, A presses, B backs out, and on a wager box left/right changes the amount and A moves on. Start opens the Judge menu: change controllers, sound on/off, quit.
+- **Teams only buzz,** with any face button. Phones still join as buzzers by QR code, and can rename their team.
+- **Quitting:** the Judge menu, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
+
+The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) with the Bungee font (SIL Open Font License); the sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)).
+
 ## Your own games
 
 The repo ships a generic starter list in [`games/starter.yaml`](games/starter.yaml). Put your group's own list in `data/games.yaml` (same format). It's used instead of the starter list on first start and is never committed. Check a file with:
@@ -59,6 +78,8 @@ uv sync                                   # install
 GM_PORT=8765 uv run python -m gamemaster  # run (Jeopardy at /jeopardy, buzzers at /buzz, lobby at /tv)
 uv run pytest                             # unit + API + WebSocket tests
 uv run python tools/smoke.py              # two phones in headless Chromium
+uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
+uv run python tools/render_sounds.py out/ # the jingles as WAV files, to listen to
 ```
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.

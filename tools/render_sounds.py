@@ -1,0 +1,73 @@
+"""Renders the game's jingles to WAV files, to listen to them without the TV.
+
+    .venv/bin/python tools/render_sounds.py [out-folder]
+
+Runs static/sounds.js in headless Chromium with an offline audio context (it
+renders as fast as it can instead of playing), and saves one file per jingle.
+"""
+
+from __future__ import annotations
+
+import base64
+import shutil
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from smoke import Browser, Server, free_port  # noqa: E402
+
+SONGS = ["start", "right", "rightToo", "champion"]
+SECONDS = 7          # long enough for the longest jingle and its ring-out
+RATE = 44100
+
+RENDER = """
+(async (name) => {
+  let offline;
+  window.AudioContext = function () { offline = new OfflineAudioContext(1, %d * %d, %d); return offline; };
+  const m = await import('/static/sounds.js?' + name);
+  m.jingle(name);
+  const data = (await offline.startRendering()).getChannelData(0);
+  const peak = data.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
+  const pcm = new Int16Array(data.length);
+  for (let i = 0; i < data.length; i++) pcm[i] = Math.max(-1, Math.min(1, data[i])) * 32767;
+  const bytes = new Uint8Array(pcm.buffer);
+  let text = ''; for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return JSON.stringify({ peak, pcm: btoa(text) });
+})
+""" % (SECONDS, RATE, RATE)
+
+
+def wav(pcm: bytes) -> bytes:
+    import struct
+    header = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", 36 + len(pcm), b"WAVE", b"fmt ", 16, 1, 1, RATE,
+                         RATE * 2, 2, 16, b"data", len(pcm))
+    return header + pcm
+
+
+def main() -> int:
+    import json
+    out = Path(sys.argv[1] if len(sys.argv) > 1 else "sounds-out")
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "data").mkdir()
+    server = Server(free_port(), tmp / "data")
+    server.start()
+    browser = Browser("chromium", free_port(), tmp)
+    try:
+        page = browser.new_phone(f"http://127.0.0.1:{server.port}/static/buzz.html")
+        time.sleep(1)
+        for name in SONGS:
+            result = json.loads(page.js(f"{RENDER}({json.dumps(name)})"))
+            (out / f"{name}.wav").write_bytes(wav(base64.b64decode(result["pcm"])))
+            print(f"{name}.wav  peak {result['peak']:.2f}" + ("  (CLIPS)" if result["peak"] > 1 else ""))
+    finally:
+        browser.close()
+        server.stop()
+        shutil.rmtree(tmp, ignore_errors=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

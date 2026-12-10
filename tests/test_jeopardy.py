@@ -132,17 +132,17 @@ def test_categories_never_repeat_across_boards(game):
 def test_new_board_starts_with_two_teams_and_keeps_names(game):
     conn, db, party_id = game
     jeopardy.new_game(conn, db, party_id)
-    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Team 1", "Team 2"]
+    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Blue", "Red"]
     jeopardy.add_team(conn, party_id, "Owls")
     jeopardy.rename_team(conn, party_id, 1, "  Sharks   FC ")
     jeopardy.new_game(conn, db, party_id)
-    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Sharks FC", "Team 2", "Owls"]
+    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Sharks FC", "Red", "Owls"]
 
 
 def test_team_names_must_be_real_and_different(game):
     conn, db, party_id = game
     jeopardy.new_game(conn, db, party_id)
-    for bad in ("", "   ", "x" * (jeopardy.NAME_MAX + 1), "team 2"):
+    for bad in ("", "   ", "x" * (jeopardy.NAME_MAX + 1), "red"):
         with pytest.raises(ActionError):
             jeopardy.rename_team(conn, party_id, 1, bad)
     jeopardy.rename_team(conn, party_id, 2, "TEAM 2")   # its own name, new case: fine
@@ -162,8 +162,26 @@ def test_add_and_remove_teams_within_limits(game):
     jeopardy.remove_team(conn, party_id, 2)
     teams = jeopardy.view(conn, party_id)["teams"]
     assert [t["team"] for t in teams] == [1, 2, 3, 4, 5]   # later teams move up
-    assert [t["name"] for t in teams] == ["Team 1", "Team 3", "Team 4", "Team 5", "Team 6"]
-    jeopardy.add_team(conn, party_id)                    # "Team 6" is taken, so the next free one
+    # Teams named after their color take the color of their new number.
+    assert [t["name"] for t in teams] == ["Blue", "Red", "Green", "Purple", "Orange"]
+    jeopardy.add_team(conn, party_id)
+    assert jeopardy.view(conn, party_id)["teams"][-1]["name"] == "Pink"
+
+
+def test_a_renamed_team_keeps_its_name_when_teams_move_up(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    jeopardy.add_team(conn, party_id)
+    jeopardy.rename_team(conn, party_id, 3, "Sharks")
+    jeopardy.remove_team(conn, party_id, 1)
+    assert [t["name"] for t in jeopardy.view(conn, party_id)["teams"]] == ["Blue", "Sharks"]
+
+
+def test_a_color_name_already_taken_falls_back_to_a_number(game):
+    conn, db, party_id = game
+    jeopardy.new_game(conn, db, party_id)
+    jeopardy.rename_team(conn, party_id, 1, "Green")
+    jeopardy.add_team(conn, party_id)                    # team 3 would be "Green"
     assert jeopardy.view(conn, party_id)["teams"][-1]["name"] == "Team 7"
 
 
@@ -398,7 +416,7 @@ def test_phone_buzz_over_websocket(data_dir):
         assert post(action="start").status_code == 200
         with client.websocket_connect("/ws") as phone:
             state = read_state(phone)
-            assert [t["name"] for t in state["jeopardy"]["teams"]] == ["Sharks", "Team 2", "Team 3"]
+            assert [t["name"] for t in state["jeopardy"]["teams"]] == ["Sharks", "Red", "Green"]
             clue_id = state["jeopardy"]["categories"][0]["clues"][0]["id"]
             assert post(action="open", clue_id=clue_id).status_code == 200
             assert read_state(phone)["jeopardy"]["clue"]["phase"] == "open"
