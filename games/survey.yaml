@@ -1,0 +1,941 @@
+# Survey Showdown questions (gamemaster/survey.py).
+#
+# These are written best guesses at what a room of 100 people would say, not a
+# real survey. Points are out of 100, highest first; they don't have to add up
+# to 100 (the rest are the odd answers nobody else gave).
+#
+# Each question needs 4 to 8 answers. Check the file after editing:
+#     uv run python -m gamemaster.survey check games/survey.yaml
+#
+# A group's own questions can go in data/survey.yaml (never committed): when it
+# exists, it's used in place of this file.
+
+- question: Name something people bring to the beach.
+  answers:
+    Towel: 31
+    Sunscreen: 24
+    Umbrella: 13
+    Cooler: 11
+    Chair: 8
+    Book: 5
+    Sunglasses: 4
+
+- question: Name something you'd find in a junk drawer.
+  answers:
+    Batteries: 26
+    Rubber bands: 18
+    Pens: 15
+    Takeout menus: 11
+    Tape: 9
+    Keys: 8
+    Scissors: 6
+
+- question: Name a reason you might be late for work.
+  answers:
+    Traffic: 38
+    Overslept: 27
+    Car trouble: 12
+    Kids: 8
+    Weather: 6
+    Train was late: 5
+
+- question: Name something people do the moment they wake up.
+  answers:
+    Check their phone: 34
+    Go to the bathroom: 23
+    Make coffee: 15
+    Stretch: 10
+    Hit snooze: 9
+    Brush teeth: 6
+
+- question: Name a food people put ketchup on.
+  answers:
+    French fries: 44
+    Hamburger: 24
+    Hot dog: 12
+    Eggs: 8
+    Meatloaf: 5
+    Hash browns: 4
+
+- question: Name something you'd see at a wedding.
+  answers:
+    Cake: 30
+    Bride: 22
+    Flowers: 15
+    Rings: 11
+    Dancing: 9
+    Someone crying: 7
+    Open bar: 4
+
+- question: Name a reason someone might leave a party early.
+  answers:
+    Tired: 30
+    Babysitter: 19
+    Work in the morning: 16
+    Bored: 13
+    Feeling sick: 9
+    Too drunk: 7
+
+- question: Name something people lose all the time.
+  answers:
+    Keys: 42
+    Phone: 20
+    Wallet: 12
+    Sunglasses: 9
+    Remote: 8
+    Socks: 5
+
+- question: Name a pizza topping.
+  answers:
+    Pepperoni: 45
+    Sausage: 17
+    Mushrooms: 13
+    Extra cheese: 8
+    Onions: 6
+    Pineapple: 5
+    Peppers: 4
+
+- question: Name something people do on a long flight.
+  answers:
+    Sleep: 40
+    Watch movies: 25
+    Read: 14
+    Eat: 8
+    Listen to music: 6
+    Drink: 4
+
+- question: Name a reason you'd call in sick when you're not sick.
+  answers:
+    Hangover: 31
+    Too tired: 20
+    Mental health day: 17
+    Go to a game: 10
+    Job interview: 9
+    Nice weather: 7
+
+- question: Name something that comes in a pair.
+  answers:
+    Socks: 33
+    Shoes: 28
+    Earrings: 12
+    Gloves: 10
+    Twins: 7
+    Dice: 4
+
+- question: Name a household chore people hate.
+  answers:
+    Dishes: 32
+    Laundry: 22
+    Cleaning the bathroom: 20
+    Vacuuming: 10
+    Taking out the trash: 8
+    Dusting: 5
+
+- question: Name something you'd find in a hotel room.
+  answers:
+    Bed: 30
+    TV: 20
+    Towels: 15
+    Bible: 10
+    Mini fridge: 9
+    Little soaps: 8
+    Ice bucket: 4
+
+- question: Name something people are afraid of.
+  answers:
+    Spiders: 30
+    Heights: 23
+    Snakes: 18
+    Dying: 10
+    Clowns: 8
+    Public speaking: 6
+
+- question: Name something you do at a red light.
+  answers:
+    Check your phone: 38
+    Change the radio: 20
+    Wait: 15
+    Look in the mirror: 9
+    Eat: 7
+    Sing: 5
+
+- question: Name a reason someone might not answer their phone.
+  answers:
+    Busy: 30
+    Don't know the number: 25
+    Sleeping: 15
+    Driving: 12
+    Avoiding you: 9
+    Phone is dead: 5
+
+- question: Name something you'd bring on a camping trip.
+  answers:
+    Tent: 40
+    Sleeping bag: 20
+    Flashlight: 12
+    Food: 10
+    Bug spray: 8
+    Marshmallows: 6
+
+- question: Name a breakfast food.
+  answers:
+    Eggs: 34
+    Pancakes: 21
+    Bacon: 16
+    Cereal: 12
+    Waffles: 8
+    Toast: 5
+
+- question: Name something people put off doing.
+  answers:
+    Going to the doctor: 25
+    Taxes: 22
+    Cleaning: 18
+    Laundry: 12
+    Exercising: 11
+    Calling their mom: 7
+
+- question: Name a word that comes after "birthday".
+  answers:
+    Cake: 38
+    Party: 30
+    Card: 12
+    Present: 10
+    Suit: 6
+
+- question: Name something that gets passed around at a party.
+  answers:
+    Food: 26
+    A joint: 22
+    Drinks: 18
+    The aux cord: 12
+    Chips: 9
+    A baby: 6
+
+- question: Name a reason you might get pulled over.
+  answers:
+    Speeding: 55
+    Broken taillight: 13
+    Running a red light: 12
+    Not wearing a seatbelt: 8
+    On your phone: 6
+    Expired tags: 4
+
+- question: Name something people do to get ready for a date.
+  answers:
+    Shower: 35
+    Pick an outfit: 22
+    Do their hair: 16
+    Shave: 11
+    Put on cologne or perfume: 9
+    Brush their teeth: 5
+
+- question: Name something you'd find on a desk at work.
+  answers:
+    Computer: 35
+    Pens: 20
+    Phone: 14
+    Coffee mug: 12
+    Stapler: 8
+    Family photo: 7
+
+- question: Name a sport where you'd need a ball.
+  answers:
+    Basketball: 30
+    Football: 26
+    Baseball: 18
+    Soccer: 14
+    Tennis: 6
+    Golf: 4
+
+- question: Name a reason people move to a new city.
+  answers:
+    New job: 45
+    Cheaper to live: 15
+    Family: 14
+    School: 10
+    Fresh start: 8
+    Weather: 5
+
+- question: Name something that's hard to do with your eyes closed.
+  answers:
+    Drive: 30
+    Read: 25
+    Walk: 18
+    Cook: 10
+    Put on makeup: 8
+    Text: 6
+
+- question: Name something people collect.
+  answers:
+    Stamps: 30
+    Coins: 25
+    Baseball cards: 15
+    Records: 10
+    Shoes: 8
+    Shot glasses: 6
+
+- question: Name something people do at the gym.
+  answers:
+    Lift weights: 40
+    Run on the treadmill: 25
+    Stretch: 10
+    Take selfies: 10
+    Shower: 6
+    Look at other people: 5
+
+- question: Name a fast food chain.
+  answers:
+    McDonald's: 45
+    Burger King: 15
+    Wendy's: 13
+    Taco Bell: 10
+    Chick-fil-A: 8
+    KFC: 5
+
+- question: Name something you'd hate to find in your soup.
+  answers:
+    A hair: 50
+    A bug: 25
+    A fingernail: 10
+    A band-aid: 6
+    A tooth: 5
+
+- question: Name something you plug in.
+  answers:
+    Phone charger: 32
+    TV: 20
+    Lamp: 15
+    Toaster: 11
+    Computer: 10
+    Hair dryer: 7
+
+- question: Name something people bring back from vacation.
+  answers:
+    Souvenirs: 34
+    A tan: 20
+    T-shirt: 14
+    Photos: 12
+    Dirty laundry: 9
+    Sunburn: 6
+
+- question: Name a type of dance.
+  answers:
+    Salsa: 25
+    Tango: 20
+    Ballet: 18
+    Waltz: 13
+    Hip hop: 9
+    Square dance: 6
+
+- question: Name something you'd see at a baseball game.
+  answers:
+    Hot dogs: 30
+    Players: 20
+    Beer: 15
+    Peanuts: 12
+    Foam finger: 7
+    Mascot: 6
+    The wave: 5
+
+- question: Name a reason people get a tattoo.
+  answers:
+    To remember someone: 30
+    It looks cool: 25
+    They were drunk: 16
+    Lost a bet: 10
+    Peer pressure: 8
+    Rebellion: 6
+
+- question: Name a reason you'd wake up in the middle of the night.
+  answers:
+    Bathroom: 40
+    Bad dream: 20
+    Noise: 13
+    Too hot: 10
+    Thirsty: 9
+    Partner snoring: 5
+
+- question: Name something you'd find in a garage.
+  answers:
+    Car: 40
+    Tools: 25
+    Bikes: 12
+    Lawn mower: 10
+    Boxes: 8
+    Freezer: 3
+
+- question: Name something people say they'll do "tomorrow".
+  answers:
+    Start a diet: 30
+    Exercise: 22
+    Clean: 18
+    Do homework: 12
+    Call someone back: 9
+    Quit smoking: 6
+
+- question: Name something people do when they're nervous.
+  answers:
+    Bite their nails: 35
+    Sweat: 20
+    Pace: 15
+    Talk a lot: 11
+    Fidget: 10
+    Laugh: 5
+
+- question: Name a reason people go to the mall.
+  answers:
+    Buy clothes: 40
+    Walk around: 18
+    Food court: 14
+    Shoes: 10
+    See a movie: 8
+    Returns: 6
+
+- question: Name something you wear on your head.
+  answers:
+    Hat: 50
+    Helmet: 15
+    Headband: 10
+    Sunglasses: 9
+    Crown: 7
+    Bandana: 5
+
+- question: Name something people do at a sleepover.
+  answers:
+    Watch movies: 32
+    Stay up late: 20
+    Pillow fight: 15
+    Eat junk food: 12
+    Tell secrets: 10
+    Prank calls: 6
+
+- question: Name an animal you'd see at the zoo.
+  answers:
+    Lion: 30
+    Elephant: 25
+    Monkey: 15
+    Giraffe: 13
+    Tiger: 8
+    Penguin: 5
+
+- question: Name a reason people stay up all night.
+  answers:
+    Partying: 30
+    Studying: 22
+    Can't sleep: 18
+    Work: 12
+    Baby: 9
+    Watching TV: 5
+
+- question: Name something that has a lot of buttons.
+  answers:
+    Remote control: 40
+    Keyboard: 25
+    Phone: 12
+    Shirt: 10
+    Calculator: 8
+    Elevator: 3
+
+- question: Name a reason someone might get fired.
+  answers:
+    Always late: 32
+    Stealing: 25
+    Not doing the work: 15
+    Fighting: 10
+    Drinking on the job: 8
+    Sleeping on the job: 6
+
+- question: Name something you'd find in a doctor's office.
+  answers:
+    Stethoscope: 25
+    Magazines: 20
+    Exam table: 15
+    Tongue depressors: 12
+    Needles: 10
+    Scale: 8
+
+- question: Name a reason you'd scream.
+  answers:
+    Scared: 40
+    Saw a spider or mouse: 20
+    Hurt: 15
+    Excited: 12
+    Roller coaster: 7
+    Angry: 4
+
+- question: Name something people decorate.
+  answers:
+    Christmas tree: 40
+    House: 25
+    Cake: 12
+    Room: 10
+    Cookies: 6
+    Car: 4
+
+- question: Name something you'd find under a couch cushion.
+  answers:
+    Change: 40
+    Crumbs: 20
+    Remote: 15
+    Phone: 8
+    Hair tie: 6
+    Pen: 5
+
+- question: Name a reason you'd go back home after you just left.
+  answers:
+    Forgot something: 50
+    Left the stove on: 15
+    Forgot your phone: 12
+    Forgot your keys: 10
+    Didn't lock the door: 8
+
+- question: Name something people bring to a potluck.
+  answers:
+    Casserole: 25
+    Dessert: 22
+    Salad: 18
+    Chips and dip: 13
+    Mac and cheese: 9
+    Drinks: 6
+
+- question: Name a reason someone might cry at a movie.
+  answers:
+    Someone dies: 40
+    Sad ending: 20
+    The dog dies: 15
+    Happy ending: 10
+    Love story: 9
+    It's that bad: 3
+
+- question: Name something you need to make a sandwich.
+  answers:
+    Bread: 55
+    Meat: 15
+    Cheese: 12
+    Mayo: 8
+    Knife: 5
+    Peanut butter: 3
+
+- question: Name something that people do too much of during the holidays.
+  answers:
+    Eat: 50
+    Spend money: 20
+    Drink: 15
+    Shop: 7
+    Fight with family: 5
+
+- question: Name a Christmas song.
+  answers:
+    Jingle Bells: 32
+    Silent Night: 18
+    Rudolph the Red-Nosed Reindeer: 15
+    White Christmas: 10
+    All I Want for Christmas Is You: 9
+    Frosty the Snowman: 6
+
+- question: Name something you'd find on a Christmas tree.
+  answers:
+    Ornaments: 34
+    Lights: 26
+    Star: 15
+    Angel: 9
+    Tinsel: 8
+    Candy canes: 5
+
+- question: Name something people do on New Year's Eve.
+  answers:
+    Drink: 30
+    Kiss at midnight: 25
+    Watch the ball drop: 18
+    Party: 12
+    Make resolutions: 8
+    Go to bed early: 4
+
+- question: Name a New Year's resolution people break.
+  answers:
+    Lose weight: 35
+    Go to the gym: 25
+    Quit smoking: 15
+    Drink less: 10
+    Save money: 9
+    Eat healthier: 5
+
+- question: Name a gift that's easy to give at the last minute.
+  answers:
+    Gift card: 45
+    Cash: 15
+    Flowers: 12
+    Wine: 10
+    Candle: 8
+    Chocolate: 6
+
+- question: Name something you shovel.
+  answers:
+    Snow: 60
+    Dirt: 20
+    Food: 7
+    Sand: 6
+    Manure: 4
+
+- question: Name something cold.
+  answers:
+    Ice: 40
+    Snow: 25
+    Ice cream: 15
+    Freezer: 8
+    Winter: 7
+    Beer: 3
+
+- question: Name a word people use to describe a bad first date.
+  answers:
+    Awkward: 40
+    Boring: 25
+    Disaster: 12
+    Weird: 10
+    Cringe: 7
+    Painful: 4
+
+- question: Name something you'd never want to hear your pilot say.
+  answers:
+    Uh oh: 35
+    Brace for impact: 20
+    We're going down: 15
+    I've never done this before: 12
+    Where are we: 8
+    Oops: 6
+
+- question: Name a place you'd hate to get stuck.
+  answers:
+    Elevator: 45
+    Traffic: 15
+    Bathroom: 12
+    Airport: 10
+    Desert island: 8
+    In-laws' house: 6
+
+- question: Name something you might do at a karaoke bar.
+  answers:
+    Sing: 50
+    Drink: 25
+    Dance: 10
+    Embarrass yourself: 8
+    Cheer for friends: 5
+
+- question: Name something you can't do without your phone.
+  answers:
+    Call people: 30
+    Text: 22
+    Get directions: 18
+    Check social media: 12
+    Pay for things: 9
+    Take photos: 6
+
+- question: Name a reason people go on a road trip.
+  answers:
+    Vacation: 35
+    Visit family: 25
+    Fun: 15
+    Moving: 10
+    Concert or game: 8
+    Cheaper than flying: 5
+
+- question: Name something you'd find at a gas station.
+  answers:
+    Gas: 35
+    Snacks: 25
+    Drinks: 15
+    Bathroom: 10
+    Lottery tickets: 8
+    Air pump: 4
+
+- question: Name a reason people are grumpy in the morning.
+  answers:
+    Tired: 45
+    No coffee yet: 25
+    Hungover: 10
+    Have to go to work: 10
+    Hungry: 5
+
+- question: Name a famous Disney character.
+  answers:
+    Mickey Mouse: 45
+    Minnie Mouse: 15
+    Donald Duck: 13
+    Goofy: 10
+    Cinderella: 7
+    Simba: 5
+
+- question: Name something you'd find in a toolbox.
+  answers:
+    Hammer: 40
+    Screwdriver: 30
+    Wrench: 12
+    Nails: 8
+    Tape measure: 6
+
+- question: Name a dessert people order at a restaurant.
+  answers:
+    Cheesecake: 30
+    Chocolate cake: 22
+    Ice cream: 18
+    Brownie sundae: 10
+    Apple pie: 9
+    Creme brulee: 5
+
+- question: Name a reason someone might be sweating.
+  answers:
+    Hot: 40
+    Exercising: 30
+    Nervous: 15
+    Sick: 8
+    Spicy food: 5
+
+- question: Name something you'd see at a birthday party for a kid.
+  answers:
+    Cake: 30
+    Balloons: 25
+    Presents: 18
+    Clown: 10
+    Bounce house: 9
+    Party hats: 5
+
+- question: Name something people do before going to bed.
+  answers:
+    Brush teeth: 40
+    Scroll on their phone: 20
+    Watch TV: 12
+    Read: 10
+    Take a shower: 8
+    Set an alarm: 6
+
+- question: Name a reason people are late to a party.
+  answers:
+    Getting ready: 35
+    Traffic: 25
+    Fashionably late: 15
+    Got lost: 12
+    Work: 8
+
+- question: Name something you might find on a pirate ship.
+  answers:
+    Treasure: 30
+    Parrot: 20
+    Cannons: 15
+    Plank: 13
+    Skull and crossbones flag: 10
+    Rum: 8
+
+- question: Name something you would hate to forget on vacation.
+  answers:
+    Passport: 30
+    Phone charger: 22
+    Toothbrush: 15
+    Wallet: 12
+    Underwear: 10
+    Medicine: 6
+
+- question: Name a reason a friendship might end.
+  answers:
+    Lying: 30
+    Dating their ex: 22
+    Money: 15
+    Moving away: 12
+    Gossip: 10
+    Grew apart: 7
+
+- question: Name something kids beg their parents for.
+  answers:
+    Candy: 30
+    Toys: 25
+    A puppy: 15
+    A phone: 12
+    Staying up late: 10
+    Money: 6
+
+- question: Name something people do at a bonfire.
+  answers:
+    Roast marshmallows: 40
+    Tell stories: 20
+    Drink: 15
+    Sing songs: 10
+    Make s'mores: 8
+    Stay warm: 5
+
+- question: Name something you put in coffee.
+  answers:
+    Cream: 40
+    Sugar: 35
+    Milk: 10
+    Sweetener: 5
+    Whiskey: 4
+    Cinnamon: 3
+
+- question: Name a reason you'd be glad to leave work early.
+  answers:
+    Vacation: 25
+    Doctor's appointment: 20
+    Nice weather: 15
+    Date: 12
+    Kids: 10
+    Concert or game: 8
+
+- question: Name a word that comes before "ball".
+  answers:
+    Basket: 25
+    Foot: 22
+    Base: 18
+    Snow: 12
+    Soft: 8
+    Bowling: 6
+
+- question: Name something you can't take on a plane.
+  answers:
+    Weapons: 30
+    Liquids: 28
+    Knives: 15
+    Fireworks: 9
+    Scissors: 8
+    Lighter: 5
+
+- question: Name something that gets hot.
+  answers:
+    Oven: 30
+    Stove: 22
+    Sun: 18
+    Coffee: 10
+    Car seat in summer: 8
+    Curling iron: 6
+
+- question: Name something people pretend to like.
+  answers:
+    Gifts: 30
+    Their in-laws: 20
+    Their job: 15
+    Someone's cooking: 15
+    Their boss: 10
+    Jazz: 5
+
+- question: Name a place where you have to be quiet.
+  answers:
+    Library: 50
+    Church: 20
+    Movie theater: 10
+    Hospital: 8
+    Funeral: 7
+    Golf course: 3
+
+- question: Name something people bring to a tailgate.
+  answers:
+    Beer: 35
+    Grill: 25
+    Chairs: 12
+    Cooler: 10
+    Cornhole: 9
+    Speaker: 5
+
+- question: Name something that gets stolen a lot.
+  answers:
+    Cars: 30
+    Bikes: 20
+    Wallets: 15
+    Packages: 13
+    Phones: 12
+    Identity: 6
+
+- question: Name something you'd find in a purse.
+  answers:
+    Wallet: 30
+    Makeup: 20
+    Keys: 15
+    Gum: 12
+    Tissues: 10
+    Hand sanitizer: 6
+
+- question: Name something people put on a resume.
+  answers:
+    Work experience: 35
+    Education: 25
+    Skills: 15
+    Contact info: 10
+    References: 9
+    Hobbies: 4
+
+- question: Name a reason people go to the beach in winter.
+  answers:
+    Walk: 30
+    No crowds: 20
+    Watch the sunset: 15
+    Polar plunge: 12
+    Cheap rentals: 10
+    Take photos: 8
+
+- question: Name something you'd hear at a wedding reception.
+  answers:
+    Toasts: 30
+    Music: 25
+    Clinking glasses: 15
+    "Congratulations": 12
+    The Cha Cha Slide: 8
+    Crying: 5
+
+- question: Name a reason someone might hide under the covers.
+  answers:
+    Scared: 40
+    Cold: 25
+    Tired: 15
+    Hiding from someone: 10
+    Thunderstorm: 7
+
+- question: Name a reason a guest might stay too long.
+  answers:
+    Having fun: 30
+    Nowhere to go: 20
+    Too drunk to drive: 18
+    Free food: 12
+    Doesn't get the hint: 12
+    Lonely: 5
+
+- question: Name an animal you'd see on a farm.
+  answers:
+    Cow: 38
+    Pig: 22
+    Horse: 15
+    Chicken: 12
+    Sheep: 7
+    Goat: 4
+
+- question: Name something you'd see at a bowling alley.
+  answers:
+    Bowling balls: 30
+    Pins: 25
+    Ugly shoes: 18
+    Pitchers of beer: 10
+    Arcade games: 9
+    Nachos: 5
+
+- question: Name a game people play at parties.
+  answers:
+    Charades: 30
+    Beer pong: 25
+    Flip cup: 13
+    Spin the bottle: 10
+    Pictionary: 9
+    Kings: 7
+
+- question: Name a reason people throw a party.
+  answers:
+    Birthday: 45
+    Holiday: 15
+    Graduation: 12
+    New house: 10
+    Promotion: 8
+    No reason: 5
+
+- question: Name something you'd find in a trophy case.
+  answers:
+    Trophies: 45
+    Medals: 25
+    Plaques: 12
+    Photos: 8
+    Ribbons: 6

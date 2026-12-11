@@ -12,16 +12,17 @@ import contextlib
 import io
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import segno
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import clues, jeopardy, library, party
+from . import clues, jeopardy, library, party, survey
 from .gamepads import Gamepads
 from .db import connect
 from .netinfo import lan_ip
@@ -31,10 +32,26 @@ STATIC = ROOT / "static"
 STARTER = ROOT / "games" / "starter.yaml"
 
 
+def static_version() -> str:
+    """Changes whenever any file in static/ changes (an update to the app)."""
+    newest = max(f.stat().st_mtime_ns for f in STATIC.rglob("*") if f.is_file())
+    return format(newest, "x")
+
+
+def html_page(name: str, version: str) -> HTMLResponse:
+    """A page, with ?v=version on its stylesheet and script, so a phone that kept
+    last version's copies has to fetch the new ones (a normal reload doesn't
+    re-check them)."""
+    html = (STATIC / name).read_text(encoding="utf-8")
+    html = re.sub(r'((?:href|src)="/static/[^"?]+\.(?:css|js))"', rf'\1?v={version}"', html)
+    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
+
+
 @dataclass(eq=False)
 class Screen:
     ws: WebSocket
     player_id: int | None = None
+    buzzer: tuple[str, int] | None = None   # a phone buzzer: (game, team), e.g. ("survey", 2)
 
 
 @dataclass
@@ -53,6 +70,15 @@ class Hub:
 
     async def broadcast(self, message: dict) -> None:
         await asyncio.gather(*(self.send(s, message) for s in list(self.screens)))
+
+    def phones(self) -> dict:
+        """How many phone buzzers are on each team: {"type": "phones", "jeopardy": {"1": 2}, ...}."""
+        counts: dict[str, dict[str, int]] = {"jeopardy": {}, "survey": {}}
+        for s in self.screens:
+            if s.buzzer:
+                game, team = s.buzzer
+                counts[game][str(team)] = counts[game].get(str(team), 0) + 1
+        return {"type": "phones", **counts}
 
     async def sign_out(self, player_id: int, message: dict) -> None:
         """Tell a player's other phones their token no longer works, then close them."""
@@ -84,14 +110,25 @@ class JeopardyBody(BaseModel):
     difficulty: str | None = None
 
 
+class SurveyBody(BaseModel):
+    action: str
+    team: int | None = None          # 1 or 2
+    name: str | None = None          # a team name, for rename_team
+    rank: int | None = None          # an answer on the board, 1 is the top one
+    rounds: int | None = None
+
+
 def create_app(data_dir: str | Path | None = None, port: int | None = None) -> FastAPI:
     data_dir = Path(data_dir or os.environ.get("GM_DATA", ROOT / "data"))
     port = port or int(os.environ.get("GM_PORT", "8000"))
     conn = connect(data_dir / "gamemaster.db")
     library.seed_if_empty(conn, data_dir, STARTER)
     hub = Hub()
+    version = static_version()   # read once: an update means a restart
     clue_db: dict = {}               # opened on first use; may download the clues first
     clue_lock = asyncio.Lock()
+    # The Survey Showdown questions, read once (a bad file stops the server with the reason).
+    question_bank = survey.load_bank(survey.bank_path(data_dir))
 
     # On a console (batocera/launch.sh sets GM_GAMEPADS=1) the server reads the
     # game controllers itself and sends them to the TV page; see gamepads.py.
@@ -120,7 +157,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     def state() -> dict:
         party_id = the_party()["id"]
-        return {**party.snapshot(conn, party_id), "jeopardy": jeopardy.view(conn, party_id)}
+        return {**party.snapshot(conn, party_id), "jeopardy": jeopardy.view(conn, party_id),
+                "survey": survey.view(conn, party_id)}
 
     async def changed() -> None:
         await hub.broadcast({"type": "state", "state": state()})
@@ -131,6 +169,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 clue_db["conn"] = await asyncio.to_thread(clues.open_clues, data_dir)
             return clue_db["conn"]
 
+    # Everything that reads the database is `async def`, so it runs on the event
+    # loop one at a time. A plain `def` would run on a worker thread, alongside an
+    # action using the same SQLite connection, and could read half a transaction.
+
     def refused(err: party.ActionError, status: int = 409) -> JSONResponse:
         return JSONResponse({"error": err.code, "message": err.message, **err.extra}, status)
 
@@ -138,24 +180,33 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.get("/", include_in_schema=False)
     def phone_page():
-        return FileResponse(STATIC / "phone.html", headers={"Cache-Control": "no-cache"})
+        return html_page("phone.html", version)
 
     @app.get("/tv", include_in_schema=False)
     def tv_page():
-        return FileResponse(STATIC / "tv.html", headers={"Cache-Control": "no-cache"})
+        return html_page("tv.html", version)
 
     @app.get("/jeopardy", include_in_schema=False)
     def jeopardy_page():
-        return FileResponse(STATIC / "jeopardy.html", headers={"Cache-Control": "no-cache"})
+        return html_page("jeopardy.html", version)
+
+    @app.get("/survey", include_in_schema=False)
+    def survey_page():
+        return html_page("survey.html", version)
+
+    @app.get("/card", include_in_schema=False)
+    def card_page():
+        return html_page("card.html", version)
 
     @app.get("/buzz", include_in_schema=False)
     def buzz_page():
-        return FileResponse(STATIC / "buzz.html", headers={"Cache-Control": "no-cache"})
+        return html_page("buzz.html", version)
 
     @app.get("/qr.svg", include_in_schema=False)
-    def qr_code(to: str = "join"):
+    async def qr_code(to: str = "join"):
         # Made locally, no web service.
-        url = f"{base_url()}/buzz" if to == "buzz" else join_url()
+        url = {"buzz": f"{base_url()}/buzz", "survey-buzz": f"{base_url()}/buzz?game=survey",
+               "card": f"{base_url()}/card"}.get(to) or join_url()
         buf = io.BytesIO()
         segno.make(url, error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
@@ -163,9 +214,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # API ------------------------------------------------------------------------
 
     @app.get("/api/info")
-    def info(request: Request):
+    async def info(request: Request):
         p = the_party()
         return {"room_code": p["room_code"], "join_url": join_url(), "buzz_url": f"{base_url()}/buzz",
+                "card_url": f"{base_url()}/card", "survey_buzz_url": f"{base_url()}/buzz?game=survey",
                 "can_quit": can_quit(request)}
 
     # Quit: on a games console (batocera/) the launcher sets GM_QUIT_FILE and
@@ -226,6 +278,46 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         await changed()
         return {"ok": True}
 
+    @app.post("/api/survey")
+    async def survey_action(body: SurveyBody):
+        """Every Survey Showdown control, from the TV or the judge's card, goes through here."""
+        party_id = the_party()["id"]
+        b = body
+        actions = {
+            "new": lambda: survey.new_game(conn, party_id, b.rounds),
+            "rounds": lambda: survey.set_rounds(conn, party_id, b.rounds),
+            "rename_team": lambda: survey.rename_team(conn, party_id, b.team, b.name),
+            "start": lambda: survey.start(conn, question_bank, party_id),
+            "buzz": lambda: survey.buzz(conn, party_id, b.team),
+            "reveal": lambda: survey.reveal(conn, party_id, b.rank),
+            "reveal_rest": lambda: survey.reveal_rest(conn, party_id),
+            "strike": lambda: survey.strike(conn, party_id),
+            "control": lambda: survey.take_control(conn, party_id, b.team),
+            "swap": lambda: survey.swap_question(conn, question_bank, party_id),
+            "next": lambda: survey.next_round(conn, question_bank, party_id),
+            "finish": lambda: survey.finish_early(conn, party_id),
+            "bonus": lambda: survey.start_bonus(conn, question_bank, party_id, b.team),
+            "bonus_clock": lambda: survey.bonus_clock(conn, party_id),
+            "bonus_stop": lambda: survey.bonus_stop(conn, party_id),
+            "bonus_pick": lambda: survey.bonus_pick(conn, party_id, b.rank),
+            "bonus_reveal": lambda: survey.bonus_reveal(conn, party_id),
+            "bonus_next": lambda: survey.bonus_next(conn, party_id),
+            "undo": lambda: survey.undo(conn, party_id),
+        }
+        if b.action not in actions:
+            return JSONResponse({"error": "bad_action", "message": f"Unknown action {b.action}."}, 400)
+        try:
+            actions[b.action]()
+        except party.ActionError as err:
+            return refused(err)
+        await changed()
+        return {"ok": True}
+
+    @app.get("/api/survey/card")
+    async def survey_card():
+        """The judge's card: every answer on the board, revealed or not. Never sent to the TV."""
+        return {"card": survey.card(conn, the_party()["id"])}
+
     @app.post("/api/join")
     async def join(body: JoinBody):
         p = the_party()
@@ -268,6 +360,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         await hub.send(screen, {"type": "state", "state": state()})
         if pads:
             await hub.send(screen, pads.snapshot())
+        await hub.send(screen, hub.phones())
         try:
             while True:
                 message = json.loads(await ws.receive_text())
@@ -275,10 +368,16 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                     await hub.send(screen, {"type": "pong"})
                 elif message.get("type") == "sync":
                     await hub.send(screen, {"type": "state", "state": state()})
+                elif message.get("type") == "buzzer":
+                    # A phone buzzer picked a team (or let go of one): the TV shows who's in.
+                    game, team = message.get("game"), message.get("team")
+                    screen.buzzer = (game, team) if game in ("jeopardy", "survey") and isinstance(team, int) else None
+                    await hub.broadcast(hub.phones())
                 elif message.get("type") == "buzz":
                     # Over the open socket, not HTTP: the fastest path from a phone.
+                    game = survey if message.get("game") == "survey" else jeopardy
                     try:
-                        if jeopardy.buzz(conn, p["id"], message.get("team")):
+                        if game.buzz(conn, p["id"], message.get("team")):
                             await changed()
                     except party.ActionError:
                         pass
@@ -286,6 +385,18 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             pass
         finally:
             hub.screens.discard(screen)
+            if screen.buzzer:
+                await hub.broadcast(hub.phones())
+
+    # Phones keep old copies of the scripts and styles unless told to check: after
+    # an update, a page would load the new HTML with last version's styles. With
+    # no-cache the browser asks every time; an unchanged file is a quick "304".
+    @app.middleware("http")
+    async def check_for_updates(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
     return app

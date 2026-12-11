@@ -13,7 +13,8 @@ const EMBERS = 28;             // glowing specks rising behind the title
 
 let el = null;
 
-export function showTitle() {
+// big: the game's name under GAME MASTER (a picture from tools/make_art.py).
+export function showTitle(big = { src: "/static/title/jeopardy.png", alt: "Jeopardy!" }) {
   if (el) return;
   const embers = Array.from({ length: EMBERS }, () => h("i", {
     style: `left:${Math.random() * 100}%;animation-delay:${-Math.random() * 7}s;` +
@@ -25,7 +26,7 @@ export function showTitle() {
     h("div", { class: "title-words" },
       h("img", { class: "title-small", src: "/static/title/game-master.png", alt: "Game Master" }),
       h("div", { class: "title-big" },
-        h("img", { src: "/static/title/jeopardy.png", alt: "Jeopardy!" }),
+        h("img", { src: big.src, alt: big.alt }),
         h("div", { class: "title-shine" }))),
     h("div", { class: "title-flash" }),
     h("div", { class: "title-press" }, "Press any button"));

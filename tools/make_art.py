@@ -184,6 +184,16 @@ def main() -> None:
         .save(games / "jeopardy-marquee.png", optimize=True)
     title_card(640, 360, "GAME MASTER", "JEOPARDY!").convert("RGB").save(games / "jeopardy-thumb.png", optimize=True)
 
+    # Game Master Survey Showdown: the same three, with the name on two lines.
+    survey_words = stacked(gold_text("SURVEY", 230, glow=24), gold_text("SHOWDOWN", 230, glow=24), gap=-50)
+    for name, (w, h) in (("survey-image", (1280, 720)), ("survey-thumb", (640, 360))):
+        card = sky(w, h)
+        words = stacked(white_text("GAME MASTER", 110), survey_words, gap=-20)
+        card.alpha_composite(fit(words, int(w * 0.86), int(h * 0.78)), (int(w * 0.07), int(h * 0.11)))
+        card.convert("RGB").save(games / f"{name}.png", optimize=True)
+    fit(stacked(white_text("GAME MASTER", 90), survey_words, gap=-20), 800, 300) \
+        .save(games / "survey-marquee.png", optimize=True)
+
     # The title screen the TV shows before "Grab a controller", in layers that
     # static/title.js animates: the night sky, then each line of the title.
     # (The spinning sunburst and the embers are drawn by the page itself.)
@@ -192,6 +202,8 @@ def main() -> None:
     sky(1920, 1080, rays=False, embers=0).convert("RGB").save(title / "sky.jpg", quality=88)
     white_text("GAME MASTER", 110).save(title / "game-master.png", optimize=True)
     gold_text("JEOPARDY!", 260, glow=30).save(title / "jeopardy.png", optimize=True)
+    stacked(gold_text("SURVEY", 230, glow=30), gold_text("SHOWDOWN", 230, glow=30), gap=-50) \
+        .save(title / "survey.png", optimize=True)
     print("art written")
 
 

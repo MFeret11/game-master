@@ -8,6 +8,8 @@ The full plan is in [SPEC.md](SPEC.md).
 
 **Jeopardy is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Daily Doubles, the laptop running the board, and Final Jeopardy with wagers. The rest of the night runs by hand this year.
 
+**Survey Showdown is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and a bonus round. The judge reads the answers off a phone.
+
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
 ## Playing Jeopardy
@@ -29,6 +31,19 @@ uv run python -m gamemaster.clues
 ```
 
 Categories never repeat from one board to the next.
+
+## Playing Survey Showdown
+
+Open `/survey` (on a console: **Game Master Survey Showdown** in the menu).
+
+1. Name the two teams and pick 3 to 6 rounds. The judge scans the **judge's card** QR code: a phone page with every answer, for the judge's eyes only.
+2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, or keys **1** and **2**) answers. The judge taps matching answers on the card to put them up (or **Miss**), then picks the team that plays.
+3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike** (X). After three, the other team gets one guess to steal the whole bank.
+4. The last round counts triple and the one before double. **Undo** (U) takes back any step.
+5. After the final scores, the winners can play the **bonus round**: player 2 leaves the room, player 1 gets 20 seconds for five questions. The judge reads each question and taps what the player says on the judge's card; the TV keeps it covered, then **Reveal** (Space) flips each answer up. Player 2 comes back in (player 1's answers get covered), gets 25 seconds, and can't repeat player 1. 200 points together wins.
+6. Players can also buzz from their phones: scan the **Phone buzzers** code and pick a team. The setup screen shows how many phones are on each team. The judge's Start menu has **New game**.
+
+The questions in `games/survey.yaml` are written best guesses at what most people would say, not a real survey. Put your own in `data/survey.yaml` (never committed) and check them with `uv run python -m gamemaster.survey check data/survey.yaml`. Questions don't repeat until every one has been played.
 
 ## Running it (Mac)
 
@@ -79,6 +94,7 @@ GM_PORT=8765 uv run python -m gamemaster  # run (Jeopardy at /jeopardy, buzzers 
 uv run pytest                             # unit + API + WebSocket tests
 uv run python tools/smoke.py              # two phones in headless Chromium
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
+uv run python tools/smoke_survey.py       # a whole Survey Showdown game: TV, judge's card, phone buzzer
 uv run python tools/render_sounds.py out/ # the jingles as WAV files, to listen to
 ```
 

@@ -218,6 +218,15 @@ export const sounds = {
     [[392, 0], [370, 0.32], [349, 0.64]].forEach(([f, at]) => tone(f, 0.3, "sawtooth", { at, volume: 0.1 }));
     tone(330, 1.1, "sawtooth", { at: 0.96, volume: 0.1, wobble: 9 });
   },
+  // Survey Showdown: an answer flips up (a bright two-note ding), and a strike (a harsh low buzz).
+  ding: () => {
+    tone(1319, 0.5, "sine", { volume: 0.2 });
+    tone(1760, 0.7, "sine", { at: 0.09, volume: 0.18 });
+  },
+  strike: () => {
+    tone(110, 0.7, "sawtooth", { volume: 0.2, wobble: 30 });
+    tone(116, 0.7, "square", { volume: 0.12 });
+  },
   crickets: () => [0, 0.5, 1.2].forEach((at) =>
     [0, 0.07, 0.14].forEach((d) => tone(4200, 0.05, "sine", { at: at + d, volume: 0.04 }))),
   // Three quick beeps, the last one long.

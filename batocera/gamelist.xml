@@ -13,4 +13,17 @@
     <players>2-8</players>
     <releasedate>20261209T000000</releasedate>
   </game>
+  <game>
+    <path>./Game Master Survey Showdown.sh</path>
+    <name>Game Master Survey Showdown</name>
+    <desc>Two teams guess the most popular answers to survey questions: a face-off on the buzzers, three strikes and the other team can steal, and a bonus round for the winners. The judge reads the answers off a phone (scan the code on the TV). Questions are written best guesses, not a real survey.</desc>
+    <image>./images/survey-image.png</image>
+    <marquee>./images/survey-marquee.png</marquee>
+    <thumbnail>./images/survey-thumb.png</thumbnail>
+    <developer>Game Master</developer>
+    <publisher>Game Master</publisher>
+    <genre>Party / Trivia</genre>
+    <players>2-20</players>
+    <releasedate>20261210T000000</releasedate>
+  </game>
 </gameList>

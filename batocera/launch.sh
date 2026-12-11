@@ -16,6 +16,7 @@ BROWSER_PROFILE="$GM_HOME/chromium"   # keeps the browser's settings between lau
 # Which page each launcher opens, by its file name.
 declare -A PAGES=(
   ["Game Master Jeopardy.sh"]="/jeopardy"
+  ["Game Master Survey Showdown.sh"]="/survey"
 )
 PAGE="${PAGES[$(basename "$0")]:-/jeopardy}"
 

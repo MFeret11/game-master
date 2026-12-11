@@ -99,7 +99,7 @@ def test_rejoin_signs_out_the_old_phone(client):
 
 def test_ping_gets_pong_and_sync_gets_state(client):
     with client.websocket_connect("/ws") as ws:
-        read_until(ws, "state")
+        read_until(ws, "phones")   # the last message sent on connect
         ws.send_json({"type": "ping"})
         assert ws.receive_json()["type"] == "pong"
         ws.send_json({"type": "sync"})
@@ -142,3 +142,42 @@ def test_quit_only_works_on_the_machine_itself(tmp_path, monkeypatch):
         assert tv.get("/api/info").json()["can_quit"] is True
         assert tv.post("/api/quit").status_code == 200
     assert flag.exists()
+
+
+def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
+    """A plain `def` endpoint runs on a worker thread, alongside actions on the same
+    SQLite connection, and can read half a transaction (once that started a second
+    party mid-game). Only endpoints that never touch the database may be plain."""
+    import inspect
+
+    plain_ok = {"/", "/tv", "/jeopardy", "/survey", "/card", "/buzz", "/api/quit", "/api/jeopardy/clues"}
+    app = create_app(data_dir=tmp_path, port=8765)
+    for route in app.routes:
+        endpoint = getattr(route, "endpoint", None)
+        if endpoint and getattr(route, "path", "") not in plain_ok and not route.path.startswith("/static"):
+            assert inspect.iscoroutinefunction(endpoint), f"{route.path} should be async def"
+
+
+def test_static_files_are_rechecked_after_updates(client):
+    res = client.get("/static/styles.css")
+    assert res.headers["cache-control"] == "no-cache"
+    again = client.get("/static/styles.css", headers={"If-None-Match": res.headers["etag"]})
+    assert again.status_code == 304
+
+
+def test_pages_ask_for_this_versions_styles_and_scripts(client):
+    html = client.get("/card").text
+    assert '/static/styles.css?v=' in html and '/static/card.js?v=' in html
+
+
+def test_phone_buzzers_show_up_on_their_team(client):
+    with client.websocket_connect("/ws") as tv, client.websocket_connect("/ws") as phone:
+        assert read_until(tv, "phones")["survey"] == {}
+        phone.send_json({"type": "buzzer", "game": "survey", "team": 2})
+        assert read_until(tv, "phones")["survey"] == {"2": 1}
+        phone.send_json({"type": "buzzer", "game": "survey", "team": None})   # switching teams
+        assert read_until(tv, "phones")["survey"] == {}
+        phone.send_json({"type": "buzzer", "game": "jeopardy", "team": 1})
+        assert read_until(tv, "phones")["jeopardy"] == {"1": 1}
+    with client.websocket_connect("/ws") as tv:
+        assert read_until(tv, "phones")["jeopardy"] == {}   # the phone left

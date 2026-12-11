@@ -3,11 +3,15 @@
 // A buzz goes over the open WebSocket (the fastest path). The server takes the
 // first team in and ignores the rest. The phone never sees a clue or an answer.
 // Teams are numbered 1, 2, 3...; the phone remembers the number.
+//
+// /buzz is Jeopardy's; /buzz?game=survey is Survey Showdown's, where only the
+// face-off is buzzed (one player from each team at the front).
 
 import { Live, h } from "/static/live.js";
 
 const app = document.getElementById("app");
-const TEAM_KEY = "gm_buzz_team";
+const GAME = new URLSearchParams(location.search).get("game") === "survey" ? "survey" : "jeopardy";
+const TEAM_KEY = GAME === "survey" ? "gm_buzz_team_survey" : "gm_buzz_team";
 
 let game = null;
 // A link can pick the team, e.g. /buzz?team=2. Otherwise the phone remembers it.
@@ -24,7 +28,14 @@ function save(value, redraw = true) {
     if (value) localStorage.setItem(TEAM_KEY, String(value));
     else localStorage.removeItem(TEAM_KEY);
   } catch {}
+  tellServer();
   if (redraw) draw();
+}
+
+// Tell the TV which team this phone is on, so it can show who's joined.
+// Sent again on every reconnect (the server forgets a phone when it drops).
+function tellServer() {
+  live?.send({ type: "buzzer", game: GAME, team: team && nameOf(team) ? team : null });
 }
 
 const teams = () => game?.teams || [];
@@ -33,6 +44,7 @@ const nameOf = (n) => teams().find((t) => t.team === n)?.name;
 function draw() {
   // No team yet, or this game has no such team (removed, or a new game): pick one.
   if (!team || !nameOf(team)) return drawPick();
+  if (GAME === "survey") return drawButton(...surveyState());
   const clue = game?.status === "board" ? game.clue : null;
   const phase = clue?.phase;
   const mine = clue?.buzzed === team;
@@ -48,7 +60,24 @@ function draw() {
   else if (phase === "buzzed") { label = `${nameOf(clue.buzzed)} buzzed first`; state = "theirs"; }
   else if (phase === "revealed") { label = "Answer's up on the TV"; }
   else if (game?.status === "final") { label = "Final Jeopardy: write it on paper"; }
+  drawButton(label, state);
+}
 
+// Survey Showdown: live only on a face-off nobody has buzzed yet.
+function surveyState() {
+  const r = game?.status === "rounds" ? game.round : null;
+  if (game?.status === "bonus") return ["Bonus round!", "idle"];
+  if (game?.status === "done") return ["Final scores are up", "idle"];
+  if (!r) return ["Wait for the face-off", "idle"];
+  if (r.phase === "faceoff" && !r.buzzed) return ["BUZZ", "live"];
+  if (r.phase === "faceoff" && r.buzzed === team) return ["You're in! Answer out loud", "mine"];
+  if (r.phase === "faceoff") return [`${nameOf(r.buzzed)} buzzed first`, "theirs"];
+  if (r.phase === "play") return [r.control === team ? "Your board: guess one at a time" : `${nameOf(r.control)} playing`, "idle"];
+  if (r.phase === "steal") return [r.control === team ? `${nameOf(3 - team)} can steal…` : "Steal it! One guess", "idle"];
+  return ["Wait for the next face-off", "idle"];
+}
+
+function drawButton(label, state) {
   app.replaceChildren(
     h("div", { class: `buzz-team team-${team}` }, nameOf(team),
       h("span", { class: "buzz-links" },
@@ -75,7 +104,8 @@ function drawPick() {
     ...(teams().length
       ? [h("p", { class: "lede" }, "Which team are you on?"),
          ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
-      : [h("p", { class: "lede" }, "Waiting for the laptop to set up a Jeopardy board…")]),
+      : [h("p", { class: "lede" }, GAME === "survey" ? "Waiting for the game to be set up on the TV…"
+        : "Waiting for the laptop to set up a Jeopardy board…")]),
   );
 }
 
@@ -85,7 +115,7 @@ async function rename() {
   const name = prompt("Team name", nameOf(team));
   if (name == null || name.trim() === nameOf(team)) return;
   try {
-    const res = await fetch("/api/jeopardy", {
+    const res = await fetch(`/api/${GAME}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "rename_team", team, name }),
@@ -98,17 +128,20 @@ async function rename() {
 
 function press(e) {
   e.preventDefault();
-  if (game?.clue?.phase !== "open" || timeUp()) return;
-  if (live.send({ type: "buzz", team })) {
+  if (GAME === "survey" ? surveyState()[1] !== "live" : game?.clue?.phase !== "open" || timeUp()) return;
+  if (live.send({ type: "buzz", game: GAME, team })) {
     try { navigator.vibrate?.(60); } catch {}
   }
 }
 
-const live = new Live({
+var live = new Live({
   onMessage: (msg) => {
+    if (msg.type === "hello") return tellServer();
     if (msg.type !== "state") return;
-    game = msg.state.jeopardy;
-    trackWindow();
+    const hadTeam = Boolean(team && nameOf(team));
+    game = msg.state[GAME];
+    if (hadTeam !== Boolean(team && nameOf(team))) tellServer();   // the team came or went with a new game
+    if (GAME === "jeopardy") trackWindow();
     draw();
   },
   onStatus: (status) => document.getElementById("banner").classList.toggle("show", status === "offline"),

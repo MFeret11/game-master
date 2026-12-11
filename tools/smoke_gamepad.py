@@ -185,7 +185,8 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     assert "Ready" not in tv.text()   # that press didn't lock anyone in
     ok("title screen, then any button: three controllers in the role picker")
 
-    press(0, LEFT, A)                 # wraps around to Judge
+    assert tv.js("document.querySelectorAll('.pad-card.judge').length") == 1   # only the first starts on Judge
+    press(0, A)                       # the first controller starts on Judge
     press(1, A)                       # Blue
     press(2, RIGHT, RIGHT, RIGHT, A)  # Purple (team 4)
     tv.wait_text("Judge: press Start to play")
@@ -278,6 +279,14 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     press(0, B)
     wait_for(lambda: "Judge menu" not in tv.text(), "menu to close")
     ok("only the judge opens the menu; B closes it; no Quit without the console launcher")
+
+    press(0, START)
+    tv.wait_text("Judge menu", "New game")
+    press(0, DOWN, A)                 # New game, then it asks first
+    tv.wait_text("Start a new game?")
+    press(0, DOWN, A)                 # past "Keep playing" to "New game"
+    tv.wait_text("Press any button")  # the title screen, on a fresh board
+    ok("judge menu: New game asks first, then starts a fresh board on the title screen")
 
 
 if __name__ == "__main__":

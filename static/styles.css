@@ -550,3 +550,131 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   .title-screen, .title-screen * { animation: none !important; }
   .title-embers { display: none; }
 }
+
+/* Survey Showdown (survey.js) ------------------------------------------------------
+   Reuses the Jeopardy frame (scores, controls, takeovers). The board is two
+   columns of four answer tiles; hidden ones show only their number. */
+
+.sv-logo { font-size: 3.4vh; line-height: 1; }
+.sv-rules ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 1.2vh; font-size: 2.6vh; }
+
+.sv-round { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.6vh; min-height: 0; }
+.sv-head { display: flex; gap: 1.4vw; justify-content: center; font-size: 2.4vh; font-weight: 800; text-transform: uppercase; color: var(--muted); }
+.sv-mult { color: var(--gold); }
+.sv-question { text-align: center; font-size: 5vh; font-weight: 800; line-height: 1.15; text-wrap: balance; padding: 0 4vw; }
+.sv-question.long { font-size: 4vh; }
+.sv-middle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2vw; min-height: 0; }
+.sv-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1vh 1vw; min-height: 0; }
+
+.sv-tile {
+  display: flex; align-items: center; gap: 1vw; padding: 0 1.4vw; min-height: 0;
+  border-radius: 1.2vh; border: 0; font-size: 3.6vh; font-weight: 800;
+  background: var(--cell); color: var(--text);
+}
+.sv-tile.hidden { justify-content: center; cursor: pointer; }
+.sv-tile.hidden:hover, .sv-tile.hidden:focus-visible { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); }
+.sv-tile-rank {
+  display: grid; place-items: center; width: 6vh; height: 6vh; border-radius: 50%;
+  background: var(--bg); color: var(--gold); font-family: var(--display); font-size: 3.6vh;
+}
+.sv-tile.empty { background: transparent; outline: 1px solid var(--line); outline-offset: -1px; }
+.sv-tile.up { background: var(--text); color: var(--bg); }
+.sv-tile-text {
+  flex: 1; min-width: 0; overflow: hidden; text-transform: uppercase; line-height: 1.1;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.sv-tile.up { font-size: 3.2vh; }
+.sv-tile-points {
+  font-family: var(--display); font-size: 4vh; padding: .2vh 1vw; border-radius: .8vh;
+  background: var(--gold); color: #1d1400; font-variant-numeric: tabular-nums;
+}
+/* Put up after the round, for no points: still readable, clearly not scored. */
+.sv-tile.up.unscored { background: var(--surface-2); color: var(--muted); }
+.sv-tile.up.unscored .sv-tile-points { background: transparent; color: var(--muted); }
+.sv-tile.flip { animation: sv-flip .45s cubic-bezier(.2, 1.3, .4, 1) both; }
+
+.sv-side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3vh; width: 22vw; }
+.sv-bank { text-align: center; padding: 2vh 2vw; border-radius: var(--radius); background: var(--surface); border: 2px solid var(--gold); width: 100%; }
+.sv-bank-value { font-family: var(--display); font-weight: 900; font-size: 10vh; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums; }
+.sv-strikes { display: flex; gap: 1vw; }
+.sv-strikes span {
+  display: grid; place-items: center; width: 7vh; height: 7vh; border-radius: 1vh;
+  font-size: 5vh; font-weight: 900; color: var(--line); border: .4vh solid var(--line);
+}
+.sv-strikes span.on { color: #fff; background: var(--coral); border-color: var(--coral); }
+.sv .jp-status { font-size: 4.4vh; }
+
+/* Bonus round */
+.sv-bonus { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
+.sv-bonus-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-weight: 800; font-size: 4.6vh; text-transform: uppercase; }
+.sv-bonus-head .team-1, .sv-bonus-head .team-2 { color: var(--team); }
+.sv-bonus-total { color: var(--gold); font-size: 7vh; font-variant-numeric: tabular-nums; }
+.sv-bonus-total small { color: var(--muted); font-size: 3.6vh; }
+.sv-bonus-rows { display: flex; flex-direction: column; gap: .9vh; }
+.sv-bonus-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1vw; align-items: stretch; }
+.sv-bonus-q { font-size: 2.6vh; font-weight: 700; display: flex; align-items: center; color: var(--muted); }
+.sv-bonus-row.now .sv-bonus-q { color: var(--text); }
+.sv-said {
+  display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding: 1vh 1vw; min-height: 6vh;
+  border-radius: 1vh; background: var(--text); color: var(--bg); font-size: 2.8vh; font-weight: 800; text-transform: uppercase;
+}
+.sv-said b { font-family: var(--display); background: var(--gold); color: #1d1400; padding: 0 .8vw; border-radius: .6vh; }
+.sv-said.zero { background: var(--surface-2); color: var(--muted); }
+.sv-said.zero b { background: var(--coral); color: #fff; }
+.sv-said.empty { background: transparent; outline: 1px solid var(--line); outline-offset: -1px; }
+.sv-said.covered { background: var(--cell); }
+.sv-said.flip { animation: sv-flip .45s cubic-bezier(.2, 1.3, .4, 1) both; }
+.sv-bonus-call { text-align: center; font-family: var(--display); font-weight: 800; font-size: 5vh; display: flex; flex-direction: column; gap: 1vh; }
+.sv-bonus-call small { font-family: var(--font); font-size: 2.6vh; font-weight: 600; color: var(--muted); }
+.sv-bonus-call.won { color: var(--gold); font-size: 9vh; }
+.sv-bonus-timer { align-self: center; }
+.sv-bonus-pick { display: flex; flex-direction: column; gap: 1.4vh; align-items: center; }
+.sv-pick-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 1vw; }
+.sv .sv-pick-list .btn { font-size: 2.6vh; }
+
+/* Strike takeover (fx.js) */
+.fx-strike { background: rgba(10, 4, 8, .55); }
+.fx-xs { display: flex; gap: 3vw; }
+.fx-xs span {
+  font-size: 34vh; line-height: 1; font-weight: 900; color: var(--coral);
+  text-shadow: 0 0 4vh rgba(255, 60, 80, .8), .06em .06em 0 #2a0710;
+  animation: fx-slam .35s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+
+@keyframes sv-flip { from { transform: perspective(60vh) rotateX(-90deg); } }
+
+/* The judge's card (card.js), on a phone */
+.card-question { font-size: 22px; font-weight: 800; line-height: 1.25; display: flex; flex-direction: column; gap: 4px; }
+.card-question small { font-size: 14px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+.card-phase { margin: 0; color: var(--gold); font-weight: 700; }
+.card-answers { display: flex; flex-direction: column; gap: 8px; }
+.card-answer {
+  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; cursor: pointer; text-align: left;
+  background: var(--surface); border: 1px solid var(--line); font-size: 19px; font-weight: 700;
+}
+.card-answer:disabled { opacity: .4; cursor: default; }
+.card-answer.up { opacity: .4; text-decoration: line-through; }
+.card-rank { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--gold); font-size: 15px; }
+.card-text { flex: 1; }
+.card-answer b { color: var(--gold); }
+.card-row { display: flex; gap: 10px; }
+.card-row .btn { flex: 1; }
+.card-bonus-list { display: flex; flex-direction: column; gap: 10px; }
+.card-bonus-q { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 16px; }
+.card-bonus-q.now { outline: 2px solid var(--gold); }
+.card-bonus-q small { color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-tile.flip, .sv-said.flip, .fx-xs span { animation: none; }
+}
+
+/* Phone buzzers on a team (phones.js): a badge in the setup screens' team boxes. */
+.phones { flex: none; font-size: 2vh; font-weight: 800; padding: .5vh .8vw; border-radius: 999px; background: var(--team); color: var(--team-ink, #0b0d22); }
+.phones.none { background: transparent; color: var(--muted); font-weight: 600; }
+.phones.pop { animation: pop .6s cubic-bezier(.2, 1.6, .4, 1); }
+
+/* Survey Showdown setup: the players' QR bottom left, the judge's bottom right, far apart. */
+.sv-rules, .sv .jp-setup-side { min-height: 0; }
+.sv .jp-setup-side { display: flex; flex-direction: column; }
+.sv-join-bottom { margin-top: auto; }
+@media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }

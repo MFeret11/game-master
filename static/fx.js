@@ -24,7 +24,7 @@ const WORDS = {
   longStreak: "On fire!",
 };
 
-const TIMING = { dailyDouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
+const TIMING = { strike: 1300, dailyDouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
 
 let clearTimer = null;
 function show(kind, team, ms, ...children) {
@@ -45,8 +45,8 @@ export function buzz(team, name) {
   show("buzz", team, TIMING.buzz, slab(), h("div", { class: "fx-word" }, name), h("div", { class: "fx-sub" }, "buzzed in"));
 }
 
-export function right(team, name, amount, streakCount = 1) {
-  const word = WORDS.streak[streakCount] || (streakCount > 4 ? WORDS.longStreak : pick(WORDS.right));
+export function right(team, name, amount, streakCount = 1, word = null) {
+  word ||= WORDS.streak[streakCount] || (streakCount > 4 ? WORDS.longStreak : pick(WORDS.right));
   show("right", team, TIMING.right, burst(),
     h("div", { class: "fx-word" }, word),
     h("div", { class: "fx-amount" }, `${name} +${money(amount)}`));
@@ -72,13 +72,22 @@ export function dailyDouble() {
     h("div", { class: "fx-word" }, "Daily", h("br"), "Double!"));
 }
 
-export function final() {
+// Two words dropping in letter by letter, e.g. ("Final", "Jeopardy!").
+export function final(first = "Final", second = "Jeopardy!") {
   // Letters drop in one by one; each word is kept whole (a letter-by-letter
   // line could wrap mid-word), one word per line like "Daily / Double!".
   let n = 0;
   const word = (text) => h("span", { class: "fx-final-word" },
     ...[...text].map((c) => h("span", { style: `animation-delay:${n++ * 55}ms` }, c)));
-  show("final", null, TIMING.final, h("div", { class: "fx-word" }, word("Final"), h("br"), word("Jeopardy!")));
+  show("final", null, TIMING.final, h("div", { class: "fx-word" }, word(first), h("br"), word(second)));
+}
+
+// Survey Showdown: a wrong guess. Big red X's, one per strike so far (1 to 3).
+export function strike(count = 1) {
+  show("strike", null, TIMING.strike,
+    h("div", { class: "fx-xs" }, ...Array.from({ length: Math.max(1, Math.min(count, 3)) }, (_, i) =>
+      h("span", { style: `animation-delay:${i * 90}ms` }, "✕"))));
+  shake();
 }
 
 export function champion(team, names) {

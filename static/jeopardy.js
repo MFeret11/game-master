@@ -14,6 +14,7 @@ import * as fx from "/static/fx.js";
 import { setupGamepads, setServerPads } from "/static/gamepad.js";
 import { ask, dialogOpen } from "/static/ask.js";
 import { showTitle } from "/static/title.js";
+import { phoneBadge, phonesChanged } from "/static/phones.js";
 import { sounds, thinkUntil, stopThinking } from "/static/sounds.js";
 
 const $ = (id) => document.getElementById(id);
@@ -155,6 +156,7 @@ function drawSetup() {
         },
         onkeydown: (e) => e.key === "Enter" && e.target.blur(),
       }),
+      phoneBadge(t.team),
       canRemove ? h("button", { class: "btn ghost small", title: `Remove ${t.name}`,
         onclick: () => act("remove_team", { team: t.team }) }, "✕") : null);
   const addTeam = async () => {
@@ -541,6 +543,12 @@ document.addEventListener("keydown", (e) => {
 const live = new Live({
   onMessage: (msg) => {
     if (msg.type === "pads") return setServerPads(msg.pads);
+    if (msg.type === "phones") {
+      // Someone picked a team on their phone buzzer: say so while setting up.
+      const joined = phonesChanged(msg, "jeopardy");
+      if (game?.status === "setup") for (const t of joined) showToast(`A phone joined ${teamName(t)}`);
+      return;
+    }
     if (msg.type !== "state") return;
     const before = game;
     game = msg.state.jeopardy;
@@ -570,6 +578,9 @@ setupGamepads({
     addPickedTeams();
   },
   canQuit: () => canQuit,
+  onNewGame: async () => {
+    if (await act("new", { difficulty: game?.difficulty || "mixed" })) showTitle();
+  },
   onQuit: async () => {
     showToast("Closing Game Master…", 10000);
     await fetch("/api/quit", { method: "POST" }).catch(() => {});

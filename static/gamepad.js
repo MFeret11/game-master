@@ -26,7 +26,7 @@ const STICK_DEAD_ZONE = 0.6;
 const REPEAT_FIRST_MS = 380;   // hold a direction: first repeat after this long
 const REPEAT_MS = 130;         // then this often
 const JUDGE = "judge";
-const TEAM_SLOTS = 6;          // matches MAX_TEAMS on the server
+const TEAM_SLOTS = 6;          // matches MAX_TEAMS on the server; a page can offer fewer (teamSlots)
 
 let options = null;            // what the page passed to setupGamepads
 const pads = new Map();        // gamepad index -> { role, locked, choice, held, repeatAt }
@@ -38,10 +38,12 @@ let serverPads = null;         // [{ id, pressed: [button numbers] }] from the s
 
 // options:
 //   teams()        -> [{ team, name }] the game's teams right now ([] before a board exists)
+//   teamSlots      how many teams a controller can pick (default TEAM_SLOTS)
 //   onBuzz(team)   a team controller pressed a face button
 //   onRoles(roles) the lobby closed; roles is [{ index, role }] (the page can add missing teams)
 //   canQuit()      -> true when this screen may quit (the console launcher is running it)
 //   onQuit()       the judge confirmed Quit
+//   onNewGame()    the judge confirmed New game (scores go away)
 export function setupGamepads(opts) {
   options = opts;
   window.addEventListener("gamepadconnected", (e) => {
@@ -57,7 +59,8 @@ export function setupGamepads(opts) {
 }
 
 function newPad() {
-  return { role: null, locked: false, choice: 0, held: new Set(), repeatAt: 0 };
+  // choice: where the picker starts, set once the lobby draws (see startingChoices).
+  return { role: null, locked: false, choice: null, held: new Set(), repeatAt: 0 };
 }
 
 // The server's latest list of controllers and what's held on each (a "pads" message).
@@ -141,13 +144,24 @@ function press(index, pad, button) {
 
 function choices() {
   const named = Object.fromEntries(options.teams().map((t) => [t.team, t.name]));
-  const teamChoices = Array.from({ length: TEAM_SLOTS }, (_, i) => ({
+  const teamChoices = Array.from({ length: options.teamSlots ?? TEAM_SLOTS }, (_, i) => ({
     role: i + 1, label: named[i + 1] || TEAM_DEFAULTS[i],
   }));
   return [...teamChoices, { role: JUDGE, label: "Judge" }];
 }
 // Same order as TEAM_COLORS on the server.
 const TEAM_DEFAULTS = ["Blue", "Red", "Green", "Purple", "Orange", "Pink"];
+
+// A new controller starts on Judge if no other controller is on it, else on the first team.
+// So the first controller picked up is already the judge: one press of A.
+function startingChoices(list) {
+  for (const [index, pad] of pads) {
+    if (pad.choice !== null) continue;
+    const judgeAt = list.findIndex((c) => c.role === JUDGE);
+    const judgeSpoken = [...pads.entries()].some(([i, p]) => i !== index && p.choice === judgeAt);
+    pad.choice = judgeSpoken ? 0 : judgeAt;
+  }
+}
 
 function judgeTakenBy(index) {
   return [...pads.entries()].some(([i, p]) => i !== index && p.role === JUDGE && p.locked);
@@ -167,6 +181,7 @@ export function changeControllers() {
 function lobbyPress(index, pad, button) {
   if (!lobbyOpen) return openLobby();
   const list = choices();
+  startingChoices(list);
   if (!pad.locked && (button === BUTTON.left || button === BUTTON.right)) {
     const step = button === BUTTON.right ? 1 : -1;
     do pad.choice = (pad.choice + step + list.length) % list.length;
@@ -199,6 +214,7 @@ function drawLobby() {
   document.getElementById("pad-lobby")?.remove();
   if (!lobbyOpen) return;
   const list = choices();
+  startingChoices(list);
   const cards = [...pads.entries()].map(([index, pad], n) => {
     const pick = list[pad.choice];
     const cls = pick.role === JUDGE ? "judge" : `team-${pick.role}`;
@@ -256,11 +272,15 @@ async function judgeMenu() {
   const quit = options.canQuit();
   const choice = await ask("Judge menu", [
     { label: "Back to the game", value: null },
+    ...(options.onNewGame ? [{ label: "New game", value: "new" }] : []),
     { label: "Change controllers", value: "roles" },
     { label: soundOn() ? "Sound: on (turn off)" : "Sound: off (turn on)", value: "sound" },
     ...(quit ? [{ label: "Quit Game Master", value: "quit", kind: "bad" }] : []),
   ]);
   if (choice === "roles") changeControllers();
+  if (choice === "new" && (await ask("Start a new game? This one's scores go away.", [
+    { label: "Keep playing", value: false }, { label: "New game", value: true, kind: "bad" },
+  ]))) options.onNewGame();
   if (choice === "sound") {
     setSound(!soundOn());
     sounds.lockIn();
