@@ -1,4 +1,4 @@
-"""Browser smoke test for game controllers on the Jeopardy page (gamepad.js).
+"""Browser smoke test for game controllers on the Peril page (gamepad.js).
 
 Fakes three controllers in headless Chromium: one picks Judge, one Blue, one
 Purple (team 4). Checks the role picker, that the board gets four teams, that
@@ -160,7 +160,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     browser.call("Page.enable", tv.session)
     if not fake:
         browser.call("Page.addScriptToEvaluateOnNewDocument", tv.session, source=FAKE_PADS)
-    tv.goto(f"{base}/jeopardy")
+    tv.goto(f"{base}/peril")
     tv.wait_text("Pick a difficulty")
     if fake:
         def press(pad, *buttons):
@@ -205,7 +205,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     press(2, A, START, DOWN)          # team controllers can't touch setup
     assert "Start the game" in tv.text()
     press(0, A)                       # cursor starts on "Start the game"
-    tv.wait_text("Final Jeopardy")
+    tv.wait_text("Final Peril")
     ok("judge started the game; team controllers did nothing during setup")
 
     # Open a clue: the judge's cursor is on a square.
@@ -215,8 +215,8 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
         press(0, UP)
     press(0, A)
     text = wait_for(lambda: tv.js("!!document.querySelector('.jp-clue')") and tv.text(), "a clue to open")
-    if "Daily Double" in text:
-        print("    (hit a Daily Double; skipping the buzz check)")
+    if "Double Trouble" in text:
+        print("    (hit a Double Trouble; skipping the buzz check)")
         return
     seen = lambda words: wait_for(lambda: words.lower() in tv.text().lower(), f"page to show {words!r}")
     seen("Buzzers open")
@@ -237,7 +237,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     wait_for(lambda: tv.js("!document.querySelector('.jp-clue')"), "back to the board")
     ok("judge marked it right and the board came back")
 
-    # Final Jeopardy by controller: wager with left/right, A moves on to Wrong/Right.
+    # Final Peril by controller: wager with left/right, A moves on to Wrong/Right.
     def cursor():
         return (tv.js("document.activeElement?.textContent || ''") or "").strip()
 
@@ -251,7 +251,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
                     return
         raise AssertionError(f"couldn't reach {label!r}; cursor on {cursor()!r}")
 
-    move_to("Final Jeopardy", DOWN, RIGHT)
+    move_to("Final Peril", DOWN, RIGHT)
     press(0, A)
     seen("Skip the")                  # the on-screen question (cursor starts on Cancel)
     press(0, DOWN, A)
@@ -268,7 +268,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     assert cursor() == "Wrong", cursor()
     press(0, RIGHT, A)                # Right: +$200
     seen("scored")
-    ok("Final Jeopardy by controller: wager $200 with the d-pad, A on to Wrong/Right, scored")
+    ok("Final Peril by controller: wager $200 with the d-pad, A on to Wrong/Right, scored")
 
     press(2, START)
     time.sleep(0.3)

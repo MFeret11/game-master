@@ -41,7 +41,7 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .db import transaction
-from .jeopardy import NAME_MAX, TEAM_COLORS
+from .peril import NAME_MAX, TEAM_COLORS
 from .party import ActionError, _event
 
 TEAMS = 2                              # a face-off is one team against the other

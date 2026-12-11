@@ -1,30 +1,30 @@
 # Game Master
 
-Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: a Jeopardy game with real clues and phone buzzers.
+Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, a trivia game that is definitely not a famous quiz show, with real clues and phone buzzers.
 
 The full plan is in [SPEC.md](SPEC.md).
 
 ## Status
 
-**Jeopardy is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Daily Doubles, the laptop running the board, and Final Jeopardy with wagers. The rest of the night runs by hand this year.
+**Peril is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Double Troubles, the laptop running the board, and Final Peril with wagers. The rest of the night runs by hand this year.
 
 **Survey Showdown is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and a bonus round. The judge reads the answers off a phone.
 
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
-## Playing Jeopardy
+## Playing Peril
 
-The laptop is plugged into the TV with the screen mirrored, so the Jeopardy page is both the big screen and the controls.
+The laptop is plugged into the TV with the screen mirrored, so the Peril page is both the big screen and the controls.
 
-1. Open `/jeopardy` (start.command opens it for you). Pick a difficulty: **Easier** (early-round clues), **Mixed** (the default: half early, half late) or **Harder**.
+1. Open `/peril` (start.command opens it for you). Pick a difficulty: **Easier** (early-round clues), **Mixed** (the default: half early, half late) or **Harder**.
 2. The setup screen shows the six category names only, never clues, so whoever sets up can still play. **Swap** any category nobody would enjoy. Name the teams (two to start; **+ Add a team** for up to six).
 3. Each team scans the QR code to open the buzzer on their phones and picks their team (or uses the laptop keys **1–6**, by team number). **Start the game.**
 4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 7 seconds. The first team in gets **one** answer, out loud, with an 8-second clock.
-   Two squares hide a **Daily Double**: no buzzers. Pick the team that plays it (the last team to get one right is pre-picked) and type their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
+   Two squares hide a **Double Trouble**: no buzzers. Pick the team that plays it (the last team to get one right is pre-picked) and type their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
 5. **Reveal** (Space) shows the correct response. Then **Right** (R, +value) or **Wrong** (W, −value). If nobody buzzed, **No points** (N). **Esc** cancels an accidental buzz; **U** undoes the last score.
-6. **Final Jeopardy** whenever you like (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then enter each team's wager and whether they got it.
+6. **Final Peril** whenever you like (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then enter each team's wager and whether they got it.
 
-The clues are real *Jeopardy!* clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video. They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
+The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video. They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
 
 ```sh
 uv run python -m gamemaster.clues
@@ -48,8 +48,8 @@ The questions in `games/survey.yaml` are written best guesses at what most peopl
 ## Running it (Mac)
 
 1. Get the folder onto the Mac (`git clone`, or download the ZIP).
-2. Double-click **`start.command`**. The first run needs internet: it installs [uv](https://docs.astral.sh/uv/), Python and the libraries, and downloads the Jeopardy clues. After that, no internet is needed.
-3. The Jeopardy page opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F).
+2. Double-click **`start.command`**. The first run needs internet: it installs [uv](https://docs.astral.sh/uv/), Python and the libraries, and downloads the quiz-show clues. After that, no internet is needed.
+3. The Peril page opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F).
 4. If macOS asks whether to allow incoming connections, say **Allow**, or phones can't join.
 5. Phones on the same Wi-Fi scan the QR code.
 
@@ -90,7 +90,7 @@ uv run python -m gamemaster.library check data/games.yaml
 
 ```sh
 uv sync                                   # install
-GM_PORT=8765 uv run python -m gamemaster  # run (Jeopardy at /jeopardy, buzzers at /buzz, lobby at /tv)
+GM_PORT=8765 uv run python -m gamemaster  # run (Peril at /peril, buzzers at /buzz, lobby at /tv)
 uv run pytest                             # unit + API + WebSocket tests
 uv run python tools/smoke.py              # two phones in headless Chromium
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
@@ -104,7 +104,7 @@ uv run python tools/render_sounds.py out/ # the jingles as WAV files, to listen 
 
 ## Privacy
 
-Everything about a real party (names, scores, your own game list) and the downloaded Jeopardy clues live in `data/`, which is gitignored. Examples and tests use made-up names.
+Everything about a real party (names, scores, your own game list) and the downloaded quiz-show clues live in `data/`, which is gitignored. Examples and tests use made-up names.
 
 ## License
 

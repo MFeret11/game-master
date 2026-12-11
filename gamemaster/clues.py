@@ -1,4 +1,4 @@
-"""Real Jeopardy clues for the Jeopardy round (SPEC §6.1).
+"""Real quiz-show clues for the Peril! round (SPEC §6.1).
 
 The clues come from a public dataset (jwolle1/jeopardy_clue_dataset). They are
 never committed: the first time they're needed, the app downloads the file,
@@ -13,7 +13,7 @@ What's kept:
 - Full categories: all 5 clues of one category from one episode, so every
   column on our board is a real, tested set that gets harder row by row.
 - No clue that depends on video or a person on stage (starts with "(").
-- Final Jeopardy clues, for the finale.
+- Final Peril clues, for the finale.
 """
 
 from __future__ import annotations
@@ -110,7 +110,7 @@ def download(data_dir: Path, url: str = SOURCE_URL) -> None:
             urllib.request.urlretrieve(url, raw)
         except OSError as err:
             raise CluesMissing(
-                "Couldn't download the Jeopardy clues. Check the internet connection and try again."
+                "Couldn't download the quiz-show clues. Check the internet connection and try again."
             ) from err
         import_tsv(raw, data_dir)
     finally:
@@ -194,13 +194,13 @@ def clean_note(comment: str) -> str:
 def main() -> None:
     default = os.environ.get("GM_DATA") or Path(__file__).resolve().parent.parent / "data"
     data_dir = Path(sys.argv[1] if len(sys.argv) > 1 else default)
-    print("Downloading the Jeopardy clues (about 80 MB, first time only)...")
+    print("Downloading the quiz-show clues (about 80 MB, first time only)...")
     download(data_dir)
     with sqlite3.connect(db_path(data_dir)) as conn:
         for level in ("single", "double"):
             n = conn.execute("SELECT COUNT(*) FROM category WHERE level = ?", (level,)).fetchone()[0]
-            print(f"  {level.title()} Jeopardy categories: {n:,}")
-        print(f"  Final Jeopardy clues: {conn.execute('SELECT COUNT(*) FROM final').fetchone()[0]:,}")
+            print(f"  {level.title()} Peril categories: {n:,}")
+        print(f"  Final Peril clues: {conn.execute('SELECT COUNT(*) FROM final').fetchone()[0]:,}")
     print(f"Saved to {db_path(data_dir)}")
 
 

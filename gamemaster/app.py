@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import clues, jeopardy, library, party, survey
+from . import clues, peril, library, party, survey
 from .gamepads import Gamepads
 from .db import connect
 from .netinfo import lan_ip
@@ -72,8 +72,8 @@ class Hub:
         await asyncio.gather(*(self.send(s, message) for s in list(self.screens)))
 
     def phones(self) -> dict:
-        """How many phone buzzers are on each team: {"type": "phones", "jeopardy": {"1": 2}, ...}."""
-        counts: dict[str, dict[str, int]] = {"jeopardy": {}, "survey": {}}
+        """How many phone buzzers are on each team: {"type": "phones", "peril": {"1": 2}, ...}."""
+        counts: dict[str, dict[str, int]] = {"peril": {}, "survey": {}}
         for s in self.screens:
             if s.buzzer:
                 game, team = s.buzzer
@@ -99,7 +99,7 @@ class RejoinBody(BaseModel):
     code: str
 
 
-class JeopardyBody(BaseModel):
+class PerilBody(BaseModel):
     action: str
     col: int | None = None
     clue_id: int | None = None
@@ -157,7 +157,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     def state() -> dict:
         party_id = the_party()["id"]
-        return {**party.snapshot(conn, party_id), "jeopardy": jeopardy.view(conn, party_id),
+        return {**party.snapshot(conn, party_id), "peril": peril.view(conn, party_id),
                 "survey": survey.view(conn, party_id)}
 
     async def changed() -> None:
@@ -186,9 +186,9 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     def tv_page():
         return html_page("tv.html", version)
 
-    @app.get("/jeopardy", include_in_schema=False)
-    def jeopardy_page():
-        return html_page("jeopardy.html", version)
+    @app.get("/peril", include_in_schema=False)
+    def peril_page():
+        return html_page("peril.html", version)
 
     @app.get("/survey", include_in_schema=False)
     def survey_page():
@@ -235,38 +235,38 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         Path(quit_file).touch()
         return {"ok": True}
 
-    @app.get("/api/jeopardy/clues")
+    @app.get("/api/peril/clues")
     def clues_ready():
         return {"ready": clues.is_ready(data_dir)}
 
-    @app.post("/api/jeopardy")
-    async def jeopardy_action(body: JeopardyBody):
-        """Every Jeopardy control on the laptop goes through here (SPEC §6.3)."""
+    @app.post("/api/peril")
+    async def peril_action(body: PerilBody):
+        """Every Peril control on the laptop goes through here (SPEC §6.3)."""
         party_id = the_party()["id"]
         b = body
         try:
             needs_clues = b.action in ("new", "reroll", "difficulty", "final")
             db = await clue_conn() if needs_clues else None
             actions = {
-                "new": lambda: jeopardy.new_game(conn, db, party_id, b.difficulty or jeopardy.DEFAULT_DIFFICULTY),
-                "difficulty": lambda: jeopardy.set_difficulty(conn, db, party_id, b.difficulty),
-                "add_team": lambda: jeopardy.add_team(conn, party_id, b.name),
-                "remove_team": lambda: jeopardy.remove_team(conn, party_id, b.team),
-                "rename_team": lambda: jeopardy.rename_team(conn, party_id, b.team, b.name),
-                "reroll": lambda: jeopardy.reroll(conn, db, party_id, b.col),
-                "start": lambda: jeopardy.start(conn, party_id),
-                "open": lambda: jeopardy.open_clue(conn, party_id, b.clue_id),
-                "buzz": lambda: jeopardy.buzz(conn, party_id, b.team),
-                "dd_wager": lambda: jeopardy.daily_double_wager(conn, party_id, b.team, b.wager),
-                "clear_buzz": lambda: jeopardy.clear_buzz(conn, party_id),
-                "reveal": lambda: jeopardy.reveal(conn, party_id),
-                "judge": lambda: jeopardy.judge(conn, party_id, bool(b.right)),
-                "no_points": lambda: jeopardy.no_points(conn, party_id),
-                "undo": lambda: jeopardy.undo(conn, party_id),
-                "final": lambda: jeopardy.start_final(conn, db, party_id),
-                "final_clue": lambda: jeopardy.show_final_clue(conn, party_id),
-                "final_reveal": lambda: jeopardy.reveal_final(conn, party_id),
-                "final_score": lambda: jeopardy.score_final(conn, party_id, b.team, b.wager, bool(b.right)),
+                "new": lambda: peril.new_game(conn, db, party_id, b.difficulty or peril.DEFAULT_DIFFICULTY),
+                "difficulty": lambda: peril.set_difficulty(conn, db, party_id, b.difficulty),
+                "add_team": lambda: peril.add_team(conn, party_id, b.name),
+                "remove_team": lambda: peril.remove_team(conn, party_id, b.team),
+                "rename_team": lambda: peril.rename_team(conn, party_id, b.team, b.name),
+                "reroll": lambda: peril.reroll(conn, db, party_id, b.col),
+                "start": lambda: peril.start(conn, party_id),
+                "open": lambda: peril.open_clue(conn, party_id, b.clue_id),
+                "buzz": lambda: peril.buzz(conn, party_id, b.team),
+                "dd_wager": lambda: peril.double_trouble_wager(conn, party_id, b.team, b.wager),
+                "clear_buzz": lambda: peril.clear_buzz(conn, party_id),
+                "reveal": lambda: peril.reveal(conn, party_id),
+                "judge": lambda: peril.judge(conn, party_id, bool(b.right)),
+                "no_points": lambda: peril.no_points(conn, party_id),
+                "undo": lambda: peril.undo(conn, party_id),
+                "final": lambda: peril.start_final(conn, db, party_id),
+                "final_clue": lambda: peril.show_final_clue(conn, party_id),
+                "final_reveal": lambda: peril.reveal_final(conn, party_id),
+                "final_score": lambda: peril.score_final(conn, party_id, b.team, b.wager, bool(b.right)),
             }
             if b.action not in actions:
                 return JSONResponse({"error": "bad_action", "message": f"Unknown action {b.action}."}, 400)
@@ -371,11 +371,11 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 elif message.get("type") == "buzzer":
                     # A phone buzzer picked a team (or let go of one): the TV shows who's in.
                     game, team = message.get("game"), message.get("team")
-                    screen.buzzer = (game, team) if game in ("jeopardy", "survey") and isinstance(team, int) else None
+                    screen.buzzer = (game, team) if game in ("peril", "survey") and isinstance(team, int) else None
                     await hub.broadcast(hub.phones())
                 elif message.get("type") == "buzz":
                     # Over the open socket, not HTTP: the fastest path from a phone.
-                    game = survey if message.get("game") == "survey" else jeopardy
+                    game = survey if message.get("game") == "survey" else peril
                     try:
                         if game.buzz(conn, p["id"], message.get("team")):
                             await changed()

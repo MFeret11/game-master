@@ -1,4 +1,4 @@
-"""Jeopardy: two or more teams, one board, buzzers (SPEC §6).
+"""Peril: two or more teams, one board, buzzers (SPEC §6).
 
 The night's other games run by hand this year, so this works on its own: no
 players needed, just teams named at the start. Teams are numbered 1, 2, 3...
@@ -10,7 +10,7 @@ How a clue goes:
     buzzed    one team rang in first and gives ONE answer out loud, with
               ANSWER_SECONDS on the clock (shown only: the laptop still judges)
 
-A Daily Double starts at "wager" instead: the clue stays hidden while the laptop
+A Double Trouble starts at "wager" instead: the clue stays hidden while the laptop
 picks the team that plays it and enters their wager. Then it goes straight to
 "buzzed" for that team (no buzzers), and right or wrong is worth the wager.
     revealed  the correct response is on the TV; the laptop marks it
@@ -36,7 +36,7 @@ MAX_TEAMS = 6                             # six colors, six laptop keys (1-6)
 TEAM_COLORS = ("Blue", "Red", "Green", "Purple", "Orange", "Pink")
 COLUMNS = 6
 ROW_VALUES = (200, 400, 600, 800, 1000)   # what the board shows, whatever it was on air
-WRONG_LOSES_POINTS = True                 # real Jeopardy rule: a wrong answer costs the value
+WRONG_LOSES_POINTS = True                 # the TV rule: a wrong answer costs the value
 NAME_MAX = 16                             # fits a score box on the TV
 FINAL_SECONDS = 30                        # think music length
 READING_WORDS_PER_SECOND = 2              # the room reads the clue before buzzing (a party reads slower than the show)
@@ -44,7 +44,7 @@ BUZZ_SECONDS = 7                          # after reading (the show gives about 
 ANSWER_SECONDS = 8                        # after a buzz (the show gives about 5)
 BUZZ_GRACE_SECONDS = 0.5                  # a phone's buzz can take a moment to arrive
 
-DAILY_DOUBLES = 2                         # per board, in different columns
+DOUBLE_TROUBLES = 2                         # per board, in different columns
 DD_ROW_WEIGHTS = (0, 1, 3, 3, 3)          # how likely each row ($200 ... $1000) is to hide one
 DD_MIN_WAGER = 5
 
@@ -70,18 +70,18 @@ def new_game(conn, clues, party_id: int, difficulty: str = DEFAULT_DIFFICULTY) -
     names = names or [_default_name(n) for n in range(1, MIN_TEAMS + 1)]
     with transaction(conn):
         game_id = conn.execute(
-            "INSERT INTO jeopardy_game (party_id, difficulty) VALUES (?, ?)", (party_id, difficulty)
+            "INSERT INTO peril_game (party_id, difficulty) VALUES (?, ?)", (party_id, difficulty)
         ).lastrowid
         for number, name in enumerate(names, start=1):
             conn.execute(
-                "INSERT INTO jeopardy_team (game_id, team, name) VALUES (?, ?, ?)", (game_id, number, name)
+                "INSERT INTO peril_team (game_id, team, name) VALUES (?, ?, ?)", (game_id, number, name)
             )
         levels = DIFFICULTY_LEVELS[difficulty][:]
         random.shuffle(levels)   # so the harder columns aren't always on the right
         for col, level in enumerate(levels):
             _fill_column(conn, clues, game_id, col, level)
-        _hide_daily_doubles(conn, game_id)
-        _event(conn, party_id, None, "jeopardy_new", "Jeopardy! A new board is ready")
+        _hide_double_troubles(conn, game_id)
+        _event(conn, party_id, None, "peril_new", "Peril! A new board is ready")
     return game_id
 
 
@@ -89,22 +89,22 @@ def reroll(conn, clues, party_id: int, col: int) -> None:
     """Swap one category for another of the same difficulty (setup only)."""
     game = _game(conn, party_id, "setup")
     category = conn.execute(
-        "SELECT * FROM jeopardy_category WHERE game_id = ? AND col = ?", (game["id"], col)
+        "SELECT * FROM peril_category WHERE game_id = ? AND col = ?", (game["id"], col)
     ).fetchone()
     if not category:
         raise ActionError("There's no such column.", "bad_column")
-    # A Daily Double hidden in this column stays in the same square.
+    # A Double Trouble hidden in this column stays in the same square.
     dd_rows = [r["row"] for r in conn.execute(
-        "SELECT row FROM jeopardy_clue WHERE category_id = ? AND daily_double = 1", (category["id"],))]
+        "SELECT row FROM peril_clue WHERE category_id = ? AND double_trouble = 1", (category["id"],))]
     with transaction(conn):
         # skip: deleting the old category frees its key, and we don't want it straight back.
-        conn.execute("DELETE FROM jeopardy_category WHERE id = ?", (category["id"],))
+        conn.execute("DELETE FROM peril_category WHERE id = ?", (category["id"],))
         new_id = _fill_column(conn, clues, game["id"], col, category["level"], skip=category["source_key"])
         for row in dd_rows:
             conn.execute(
-                "UPDATE jeopardy_clue SET daily_double = 1 WHERE category_id = ? AND row = ?", (new_id, row)
+                "UPDATE peril_clue SET double_trouble = 1 WHERE category_id = ? AND row = ?", (new_id, row)
             )
-        _event(conn, party_id, None, "jeopardy_reroll", f"New category: column {col + 1}")
+        _event(conn, party_id, None, "peril_reroll", f"New category: column {col + 1}")
 
 
 def set_difficulty(conn, clues, party_id: int, difficulty: str) -> None:
@@ -128,9 +128,9 @@ def add_team(conn, party_id: int, name: str | None = None) -> None:
     name = _clean_team_name(conn, game["id"], name) if name else _free_default_name(conn, game["id"], number)
     with transaction(conn):
         conn.execute(
-            "INSERT INTO jeopardy_team (game_id, team, name) VALUES (?, ?, ?)", (game["id"], number, name)
+            "INSERT INTO peril_team (game_id, team, name) VALUES (?, ?, ?)", (game["id"], number, name)
         )
-        _event(conn, party_id, None, "jeopardy_team_add", f"Jeopardy: {name} joined")
+        _event(conn, party_id, None, "peril_team_add", f"Peril: {name} joined")
 
 
 def remove_team(conn, party_id: int, team: int) -> None:
@@ -138,25 +138,25 @@ def remove_team(conn, party_id: int, team: int) -> None:
     game = _game(conn, party_id, "setup")
     name = _team_name(conn, game["id"], team)
     if len(teams(conn, game["id"])) <= MIN_TEAMS:
-        raise ActionError(f"Jeopardy needs at least {MIN_TEAMS} teams.", "too_few_teams")
+        raise ActionError(f"Peril needs at least {MIN_TEAMS} teams.", "too_few_teams")
     with transaction(conn):
-        conn.execute("DELETE FROM jeopardy_team WHERE game_id = ? AND team = ?", (game["id"], team))
+        conn.execute("DELETE FROM peril_team WHERE game_id = ? AND team = ?", (game["id"], team))
         # One at a time, lowest first, so UNIQUE (game_id, team) never clashes.
         later = conn.execute(
-            "SELECT id FROM jeopardy_team WHERE game_id = ? AND team > ? ORDER BY team", (game["id"], team)
+            "SELECT id FROM peril_team WHERE game_id = ? AND team > ? ORDER BY team", (game["id"], team)
         ).fetchall()
         for row in later:
-            conn.execute("UPDATE jeopardy_team SET team = team - 1 WHERE id = ?", (row["id"],))
+            conn.execute("UPDATE peril_team SET team = team - 1 WHERE id = ?", (row["id"],))
         # A team still called by its color moved to a new color: rename it to match.
         for t in teams(conn, game["id"]):
             if t["name"] in TEAM_COLORS and t["name"] != _default_name(t["team"]):
                 taken = {x["name"] for x in teams(conn, game["id"])}
                 if _default_name(t["team"]) not in taken:
                     conn.execute(
-                        "UPDATE jeopardy_team SET name = ? WHERE game_id = ? AND team = ?",
+                        "UPDATE peril_team SET name = ? WHERE game_id = ? AND team = ?",
                         (_default_name(t["team"]), game["id"], t["team"]),
                     )
-        _event(conn, party_id, None, "jeopardy_team_remove", f"Jeopardy: {name} left")
+        _event(conn, party_id, None, "peril_team_remove", f"Peril: {name} left")
 
 
 def rename_team(conn, party_id: int, team: int, name: str) -> None:
@@ -166,17 +166,17 @@ def rename_team(conn, party_id: int, team: int, name: str) -> None:
     clean = _clean_team_name(conn, game["id"], name, team)
     with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_team SET name = ? WHERE game_id = ? AND team = ?", (clean, game["id"], team)
+            "UPDATE peril_team SET name = ? WHERE game_id = ? AND team = ?", (clean, game["id"], team)
         )
-        _event(conn, party_id, None, "jeopardy_names", f"Jeopardy: team {team} is now {clean}")
+        _event(conn, party_id, None, "peril_names", f"Peril: team {team} is now {clean}")
 
 
 def start(conn, party_id: int) -> None:
     game = _game(conn, party_id, "setup")
     with transaction(conn):
-        conn.execute("UPDATE jeopardy_game SET status = 'board' WHERE id = ?", (game["id"],))
+        conn.execute("UPDATE peril_game SET status = 'board' WHERE id = ?", (game["id"],))
         names = [t["name"] for t in teams(conn, game["id"])]
-        _event(conn, party_id, None, "jeopardy_start", "Jeopardy: " + " vs ".join(names))
+        _event(conn, party_id, None, "peril_start", "Peril: " + " vs ".join(names))
 
 
 # Playing a clue ---------------------------------------------------------------
@@ -187,8 +187,8 @@ def open_clue(conn, party_id: int, clue_id: int) -> None:
     if game["clue_id"] is not None:
         raise ActionError("Finish the clue on screen first.", "clue_open")
     clue = conn.execute(
-        "SELECT jeopardy_clue.* FROM jeopardy_clue JOIN jeopardy_category c ON c.id = category_id"
-        " WHERE jeopardy_clue.id = ? AND c.game_id = ?",
+        "SELECT peril_clue.* FROM peril_clue JOIN peril_category c ON c.id = category_id"
+        " WHERE peril_clue.id = ? AND c.game_id = ?",
         (clue_id, game["id"]),
     ).fetchone()
     if not clue:
@@ -196,38 +196,38 @@ def open_clue(conn, party_id: int, clue_id: int) -> None:
     if clue["done"]:
         raise ActionError("That clue was already played.", "clue_done")
     with transaction(conn):
-        if clue["daily_double"]:
+        if clue["double_trouble"]:
             conn.execute(
-                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'wager', buzzed_team = NULL,"
+                "UPDATE peril_game SET clue_id = ?, clue_phase = 'wager', buzzed_team = NULL,"
                 " buzzers_opened_at = NULL, buzzed_at = NULL, dd_wager = NULL WHERE id = ?",
                 (clue_id, game["id"]),
             )
-            _event(conn, party_id, None, "jeopardy_daily_double", "Daily Double!")
+            _event(conn, party_id, None, "peril_double_trouble", "Double Trouble!")
         else:
             conn.execute(
-                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'open', buzzed_team = NULL,"
+                "UPDATE peril_game SET clue_id = ?, clue_phase = 'open', buzzed_team = NULL,"
                 " buzzers_opened_at = ?, buzzed_at = NULL WHERE id = ?",
                 (clue_id, now(), game["id"]),
             )
-            _event(conn, party_id, None, "jeopardy_clue", f"Jeopardy: ${clue['value']} clue")
+            _event(conn, party_id, None, "peril_clue", f"Peril: ${clue['value']} clue")
 
 
-def daily_double_wager(conn, party_id: int, team: int, wager: int) -> None:
-    """Pick the team that plays the Daily Double and its wager. Then the clue shows."""
+def double_trouble_wager(conn, party_id: int, team: int, wager: int) -> None:
+    """Pick the team that plays the Double Trouble and its wager. Then the clue shows."""
     game = _game(conn, party_id, "board")
     if game["clue_phase"] != "wager":
-        raise ActionError("There's no Daily Double waiting for a wager.", "wrong_step")
+        raise ActionError("There's no Double Trouble waiting for a wager.", "wrong_step")
     name = _team_name(conn, game["id"], team)
     most = _dd_max_wager(conn, game["id"], team)
     if not isinstance(wager, int) or wager < DD_MIN_WAGER or wager > most:
         raise ActionError(f"{name} can wager ${DD_MIN_WAGER} to ${most:,}.", "bad_wager", most=most)
     with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ?, dd_wager = ?"
+            "UPDATE peril_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ?, dd_wager = ?"
             " WHERE id = ?",
             (team, now(), wager, game["id"]),
         )
-        _event(conn, party_id, None, "jeopardy_dd_wager", f"Daily Double: {name} wagers ${wager:,}")
+        _event(conn, party_id, None, "peril_dd_wager", f"Double Trouble: {name} wagers ${wager:,}")
 
 
 def buzz(conn, party_id: int, team: int) -> bool:
@@ -240,17 +240,17 @@ def buzz(conn, party_id: int, team: int) -> bool:
         if _buzz_seconds_left(conn, game, clamp=False) + BUZZ_GRACE_SECONDS <= 0:
             return False   # too late: the buzz window closed
         conn.execute(
-            "UPDATE jeopardy_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ? WHERE id = ?",
+            "UPDATE peril_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ? WHERE id = ?",
             (team, now(), game["id"]),
         )
-        _event(conn, party_id, None, "jeopardy_buzz", f"{name} buzzed in")
+        _event(conn, party_id, None, "peril_buzz", f"{name} buzzed in")
     return True
 
 
 def clear_buzz(conn, party_id: int) -> None:
     """An accidental buzz: open the buzzers again, with a fresh BUZZ_SECONDS (the clue's been read).
 
-    On a Daily Double it goes back to choosing the team and wager instead.
+    On a Double Trouble it goes back to choosing the team and wager instead.
     """
     game = _game(conn, party_id, "board")
     if game["clue_phase"] != "buzzed":
@@ -258,20 +258,20 @@ def clear_buzz(conn, party_id: int) -> None:
     if game["dd_wager"] is not None:
         with transaction(conn):
             conn.execute(
-                "UPDATE jeopardy_game SET clue_phase = 'wager', buzzed_team = NULL, buzzed_at = NULL,"
+                "UPDATE peril_game SET clue_phase = 'wager', buzzed_team = NULL, buzzed_at = NULL,"
                 " dd_wager = NULL WHERE id = ?",
                 (game["id"],),
             )
-            _event(conn, party_id, None, "jeopardy_dd_change", "Daily Double: changing the team or wager")
+            _event(conn, party_id, None, "peril_dd_change", "Double Trouble: changing the team or wager")
         return
     reading = _reading_seconds(conn, game["clue_id"])
     with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_game SET clue_phase = 'open', buzzed_team = NULL, buzzed_at = NULL,"
+            "UPDATE peril_game SET clue_phase = 'open', buzzed_team = NULL, buzzed_at = NULL,"
             " buzzers_opened_at = ? WHERE id = ?",
             (now() - reading, game["id"]),
         )
-        _event(conn, party_id, None, "jeopardy_unbuzz", "Buzzers open again")
+        _event(conn, party_id, None, "peril_unbuzz", "Buzzers open again")
 
 
 def reveal(conn, party_id: int) -> None:
@@ -279,8 +279,8 @@ def reveal(conn, party_id: int) -> None:
     if game["clue_phase"] not in ("open", "buzzed"):
         raise ActionError("There's no clue to reveal.", "wrong_step")
     with transaction(conn):
-        conn.execute("UPDATE jeopardy_game SET clue_phase = 'revealed' WHERE id = ?", (game["id"],))
-        _event(conn, party_id, None, "jeopardy_reveal", "Jeopardy: the answer is up")
+        conn.execute("UPDATE peril_game SET clue_phase = 'revealed' WHERE id = ?", (game["id"],))
+        _event(conn, party_id, None, "peril_reveal", "Peril: the answer is up")
 
 
 def judge(conn, party_id: int, right: bool) -> None:
@@ -288,19 +288,19 @@ def judge(conn, party_id: int, right: bool) -> None:
     game = _game(conn, party_id, "board")
     if game["clue_phase"] != "revealed" or not game["buzzed_team"]:
         raise ActionError("Reveal the answer first, after someone buzzes.", "wrong_step")
-    clue = conn.execute("SELECT * FROM jeopardy_clue WHERE id = ?", (game["clue_id"],)).fetchone()
+    clue = conn.execute("SELECT * FROM peril_clue WHERE id = ?", (game["clue_id"],)).fetchone()
     team = game["buzzed_team"]
     worth = game["dd_wager"] if game["dd_wager"] is not None else clue["value"]
     delta = worth if right else (-worth if WRONG_LOSES_POINTS else 0)
     with transaction(conn):
         if delta:
             conn.execute(
-                "INSERT INTO jeopardy_score (game_id, team, delta, clue_id) VALUES (?, ?, ?, ?)",
+                "INSERT INTO peril_score (game_id, team, delta, clue_id) VALUES (?, ?, ?, ?)",
                 (game["id"], team, delta, clue["id"]),
             )
         _finish_clue(conn, game["id"], clue["id"])
         sign = "+" if delta >= 0 else "−"
-        _event(conn, party_id, None, "jeopardy_score",
+        _event(conn, party_id, None, "peril_score",
                f"{_team_name(conn, game['id'], team)} {sign}${abs(delta)}")
 
 
@@ -312,14 +312,14 @@ def no_points(conn, party_id: int) -> None:
                           "wrong_step")
     with transaction(conn):
         _finish_clue(conn, game["id"], game["clue_id"])
-        _event(conn, party_id, None, "jeopardy_pass", "Nobody got that one")
+        _event(conn, party_id, None, "peril_pass", "Nobody got that one")
 
 
 def undo(conn, party_id: int) -> None:
-    """Take back the last score: the clue (or Final Jeopardy) comes back to be marked again."""
+    """Take back the last score: the clue (or Final Peril) comes back to be marked again."""
     game = _game(conn, party_id)
     last = conn.execute(
-        "SELECT * FROM jeopardy_score WHERE game_id = ? AND undone = 0 ORDER BY id DESC LIMIT 1",
+        "SELECT * FROM peril_score WHERE game_id = ? AND undone = 0 ORDER BY id DESC LIMIT 1",
         (game["id"],),
     ).fetchone()
     if not last:
@@ -327,44 +327,44 @@ def undo(conn, party_id: int) -> None:
     if last["clue_id"] is not None and (game["status"] != "board" or game["clue_id"] is not None):
         raise ActionError("Undo works from the board, with no clue open.", "wrong_step")
     with transaction(conn):
-        conn.execute("UPDATE jeopardy_score SET undone = 1 WHERE id = ?", (last["id"],))
+        conn.execute("UPDATE peril_score SET undone = 1 WHERE id = ?", (last["id"],))
         if last["clue_id"] is not None:
-            conn.execute("UPDATE jeopardy_clue SET done = 0 WHERE id = ?", (last["clue_id"],))
-            daily_double = conn.execute(
-                "SELECT daily_double FROM jeopardy_clue WHERE id = ?", (last["clue_id"],)).fetchone()[0]
+            conn.execute("UPDATE peril_clue SET done = 0 WHERE id = ?", (last["clue_id"],))
+            double_trouble = conn.execute(
+                "SELECT double_trouble FROM peril_clue WHERE id = ?", (last["clue_id"],)).fetchone()[0]
             conn.execute(
-                "UPDATE jeopardy_game SET clue_id = ?, clue_phase = 'revealed', buzzed_team = ?, dd_wager = ?"
+                "UPDATE peril_game SET clue_id = ?, clue_phase = 'revealed', buzzed_team = ?, dd_wager = ?"
                 " WHERE id = ?",
-                (last["clue_id"], last["team"], abs(last["delta"]) if daily_double else None, game["id"]),
+                (last["clue_id"], last["team"], abs(last["delta"]) if double_trouble else None, game["id"]),
             )
         else:
             conn.execute(
-                "UPDATE jeopardy_game SET status = 'final', final_phase = 'revealed' WHERE id = ?",
+                "UPDATE peril_game SET status = 'final', final_phase = 'revealed' WHERE id = ?",
                 (game["id"],),
             )
-        _event(conn, party_id, None, "jeopardy_undo", f"Undid {_team_name(conn, game['id'], last['team'])}'s last score")
+        _event(conn, party_id, None, "peril_undo", f"Undid {_team_name(conn, game['id'], last['team'])}'s last score")
 
 
-# Final Jeopardy -----------------------------------------------------------------
+# Final Peril -----------------------------------------------------------------
 
 
 def start_final(conn, clues, party_id: int) -> None:
-    """Show the Final Jeopardy category. Allowed any time on the board (parties run late)."""
+    """Show the Final Peril category. Allowed any time on the board (parties run late)."""
     game = _game(conn, party_id, "board")
     if game["clue_id"] is not None:
         raise ActionError("Finish the clue on screen first.", "clue_open")
-    used = {r[0] for r in conn.execute("SELECT final_key FROM jeopardy_game WHERE final_key IS NOT NULL")}
+    used = {r[0] for r in conn.execute("SELECT final_key FROM peril_game WHERE final_key IS NOT NULL")}
     rows = clues.execute("SELECT * FROM final ORDER BY random() LIMIT 20").fetchall()
     final = next((r for r in rows if r["key"] not in used), None)
     if not final:
-        raise ActionError("Couldn't find a Final Jeopardy clue.", "no_final")
+        raise ActionError("Couldn't find a Final Peril clue.", "no_final")
     with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_game SET status = 'final', final_phase = 'category', final_key = ?,"
+            "UPDATE peril_game SET status = 'final', final_phase = 'category', final_key = ?,"
             " final_category = ?, final_text = ?, final_response = ? WHERE id = ?",
             (final["key"], final["category"], final["text"], final["response"], game["id"]),
         )
-        _event(conn, party_id, None, "jeopardy_final", "Final Jeopardy! Write down your wagers")
+        _event(conn, party_id, None, "peril_final", "Final Peril! Write down your wagers")
 
 
 def show_final_clue(conn, party_id: int) -> None:
@@ -373,10 +373,10 @@ def show_final_clue(conn, party_id: int) -> None:
         raise ActionError("The clue is already up.", "wrong_step")
     with transaction(conn):
         conn.execute(
-            "UPDATE jeopardy_game SET final_phase = 'clue', final_clue_at = datetime('now') WHERE id = ?",
+            "UPDATE peril_game SET final_phase = 'clue', final_clue_at = datetime('now') WHERE id = ?",
             (game["id"],),
         )
-        _event(conn, party_id, None, "jeopardy_final_clue", "Final Jeopardy: write your answers")
+        _event(conn, party_id, None, "peril_final_clue", "Final Peril: write your answers")
 
 
 def reveal_final(conn, party_id: int) -> None:
@@ -384,8 +384,8 @@ def reveal_final(conn, party_id: int) -> None:
     if game["final_phase"] != "clue":
         raise ActionError("Show the clue first.", "wrong_step")
     with transaction(conn):
-        conn.execute("UPDATE jeopardy_game SET final_phase = 'revealed' WHERE id = ?", (game["id"],))
-        _event(conn, party_id, None, "jeopardy_final_reveal", "Final Jeopardy: the answer is up")
+        conn.execute("UPDATE peril_game SET final_phase = 'revealed' WHERE id = ?", (game["id"],))
+        _event(conn, party_id, None, "peril_final_reveal", "Final Peril: the answer is up")
 
 
 def score_final(conn, party_id: int, team: int, wager: int, right: bool) -> None:
@@ -402,12 +402,12 @@ def score_final(conn, party_id: int, team: int, wager: int, right: bool) -> None
     delta = wager if right else -wager
     with transaction(conn):
         conn.execute(
-            "INSERT INTO jeopardy_score (game_id, team, delta) VALUES (?, ?, ?)", (game["id"], team, delta)
+            "INSERT INTO peril_score (game_id, team, delta) VALUES (?, ?, ?)", (game["id"], team, delta)
         )
         if all(_final_scored(conn, game["id"], t["team"]) for t in teams(conn, game["id"])):
-            conn.execute("UPDATE jeopardy_game SET status = 'done' WHERE id = ?", (game["id"],))
+            conn.execute("UPDATE peril_game SET status = 'done' WHERE id = ?", (game["id"],))
         sign = "+" if delta >= 0 else "−"
-        _event(conn, party_id, None, "jeopardy_final_score", f"Final Jeopardy: {name} {sign}${abs(delta)}")
+        _event(conn, party_id, None, "peril_final_score", f"Final Peril: {name} {sign}${abs(delta)}")
 
 
 # Reading state ------------------------------------------------------------------
@@ -415,13 +415,13 @@ def score_final(conn, party_id: int, team: int, wager: int, right: bool) -> None
 
 def current_game(conn, party_id: int) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT * FROM jeopardy_game WHERE party_id = ? ORDER BY id DESC LIMIT 1", (party_id,)
+        "SELECT * FROM peril_game WHERE party_id = ? ORDER BY id DESC LIMIT 1", (party_id,)
     ).fetchone()
 
 
 def teams(conn, game_id: int) -> list[sqlite3.Row]:
     return conn.execute(
-        "SELECT team, name FROM jeopardy_team WHERE game_id = ? ORDER BY team", (game_id,)
+        "SELECT team, name FROM peril_team WHERE game_id = ? ORDER BY team", (game_id,)
     ).fetchall()
 
 
@@ -429,7 +429,7 @@ def scores(conn, game_id: int) -> dict[int, int]:
     """Each team's score, by team number."""
     totals = {t["team"]: 0 for t in teams(conn, game_id)}
     for row in conn.execute(
-        "SELECT team, SUM(delta) AS total FROM jeopardy_score WHERE game_id = ? AND undone = 0 GROUP BY team",
+        "SELECT team, SUM(delta) AS total FROM peril_score WHERE game_id = ? AND undone = 0 GROUP BY team",
         (game_id,),
     ):
         totals[row["team"]] = row["total"]
@@ -444,10 +444,10 @@ def view(conn, party_id: int) -> dict | None:
     totals = scores(conn, game["id"])
     categories = []
     for cat in conn.execute(
-        "SELECT * FROM jeopardy_category WHERE game_id = ? ORDER BY col", (game["id"],)
+        "SELECT * FROM peril_category WHERE game_id = ? ORDER BY col", (game["id"],)
     ):
         clues = conn.execute(
-            "SELECT id, row, value, done FROM jeopardy_clue WHERE category_id = ? ORDER BY row", (cat["id"],)
+            "SELECT id, row, value, done FROM peril_clue WHERE category_id = ? ORDER BY row", (cat["id"],)
         ).fetchall()
         categories.append({
             "col": cat["col"], "name": cat["name"], "note": cat["note"],
@@ -456,19 +456,19 @@ def view(conn, party_id: int) -> dict | None:
     clue = None
     if game["clue_id"] is not None:
         row = conn.execute(
-            "SELECT jeopardy_clue.*, c.name AS category, c.note FROM jeopardy_clue"
-            " JOIN jeopardy_category c ON c.id = category_id WHERE jeopardy_clue.id = ?",
+            "SELECT peril_clue.*, c.name AS category, c.note FROM peril_clue"
+            " JOIN peril_category c ON c.id = category_id WHERE peril_clue.id = ?",
             (game["clue_id"],),
         ).fetchone()
         phase = game["clue_phase"]
-        daily_double = bool(row["daily_double"])
-        answer_seconds = ANSWER_SECONDS + (_reading_seconds(conn, row["id"]) if daily_double else 0)
+        double_trouble = bool(row["double_trouble"])
+        answer_seconds = ANSWER_SECONDS + (_reading_seconds(conn, row["id"]) if double_trouble else 0)
         clue = {
             "id": row["id"], "category": row["category"], "note": row["note"], "value": row["value"],
-            # Hidden while a Daily Double's wager is being chosen, like on the show.
+            # Hidden while a Double Trouble's wager is being chosen, like on the show.
             "text": row["text"] if phase != "wager" else None,
             "phase": phase, "buzzed": game["buzzed_team"],
-            "daily_double": daily_double,
+            "double_trouble": double_trouble,
             "wager": game["dd_wager"],
             # Wager limits for each team, and a suggestion: the last team to get one right.
             "wager_limits": [
@@ -498,12 +498,12 @@ def view(conn, party_id: int) -> dict | None:
             "scored": [t for t in totals if _final_scored(conn, game["id"], t)],   # team numbers
         }
     left_to_play = conn.execute(
-        "SELECT COUNT(*) FROM jeopardy_clue JOIN jeopardy_category c ON c.id = category_id"
+        "SELECT COUNT(*) FROM peril_clue JOIN peril_category c ON c.id = category_id"
         " WHERE c.game_id = ? AND done = 0",
         (game["id"],),
     ).fetchone()[0]
     can_undo = conn.execute(
-        "SELECT 1 FROM jeopardy_score WHERE game_id = ? AND undone = 0 LIMIT 1", (game["id"],)
+        "SELECT 1 FROM peril_score WHERE game_id = ? AND undone = 0 LIMIT 1", (game["id"],)
     ).fetchone() is not None
     return {
         "id": game["id"],
@@ -533,20 +533,20 @@ def view(conn, party_id: int) -> dict | None:
 def _game(conn, party_id: int, *statuses: str) -> sqlite3.Row:
     game = current_game(conn, party_id)
     if not game:
-        raise ActionError("Start a Jeopardy board first.", "no_game")
+        raise ActionError("Start a Peril board first.", "no_game")
     if statuses and game["status"] not in statuses:
         raise ActionError("That doesn't work right now.", "wrong_step", status=game["status"])
     return game
 
 
-def _hide_daily_doubles(conn, game_id: int) -> None:
-    """Mark DAILY_DOUBLES clues, in different columns, lower rows more likely."""
+def _hide_double_troubles(conn, game_id: int) -> None:
+    """Mark DOUBLE_TROUBLES clues, in different columns, lower rows more likely."""
     categories = [r["id"] for r in conn.execute(
-        "SELECT id FROM jeopardy_category WHERE game_id = ? ORDER BY col", (game_id,))]
-    for category_id in random.sample(categories, min(DAILY_DOUBLES, len(categories))):
+        "SELECT id FROM peril_category WHERE game_id = ? ORDER BY col", (game_id,))]
+    for category_id in random.sample(categories, min(DOUBLE_TROUBLES, len(categories))):
         row = random.choices(range(1, len(DD_ROW_WEIGHTS) + 1), weights=DD_ROW_WEIGHTS)[0]
         conn.execute(
-            "UPDATE jeopardy_clue SET daily_double = 1 WHERE category_id = ? AND row = ?", (category_id, row)
+            "UPDATE peril_clue SET double_trouble = 1 WHERE category_id = ? AND row = ?", (category_id, row)
         )
 
 
@@ -557,7 +557,7 @@ def _dd_max_wager(conn, game_id: int, team: int) -> int:
 
 def _last_right_team(conn, game_id: int) -> int | None:
     row = conn.execute(
-        "SELECT team FROM jeopardy_score WHERE game_id = ? AND undone = 0 AND delta > 0 AND clue_id IS NOT NULL"
+        "SELECT team FROM peril_score WHERE game_id = ? AND undone = 0 AND delta > 0 AND clue_id IS NOT NULL"
         " ORDER BY id DESC LIMIT 1",
         (game_id,),
     ).fetchone()
@@ -566,11 +566,11 @@ def _last_right_team(conn, game_id: int) -> int | None:
 
 def _fill_column(conn, clues, game_id: int, col: int, level: str, skip: str | None = None) -> int:
     """Copy one random real category (never used before, no repeated name) into the board."""
-    used = {r[0] for r in conn.execute("SELECT source_key FROM jeopardy_category")}
+    used = {r[0] for r in conn.execute("SELECT source_key FROM peril_category")}
     if skip:
         used.add(skip)
     names = {r[0].casefold() for r in conn.execute(
-        "SELECT name FROM jeopardy_category WHERE game_id = ?", (game_id,))}
+        "SELECT name FROM peril_category WHERE game_id = ?", (game_id,))}
     candidates = clues.execute(
         "SELECT * FROM category WHERE level = ? ORDER BY random() LIMIT 50", (level,)
     ).fetchall()
@@ -578,21 +578,21 @@ def _fill_column(conn, clues, game_id: int, col: int, level: str, skip: str | No
     if not pick:
         raise ActionError("Ran out of new categories. Try another difficulty.", "no_categories")
     category_id = conn.execute(
-        "INSERT INTO jeopardy_category (game_id, col, source_key, level, name, note) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO peril_category (game_id, col, source_key, level, name, note) VALUES (?, ?, ?, ?, ?, ?)",
         (game_id, col, pick["key"], level, pick["name"], pick["note"]),
     ).lastrowid
     for clue in clues.execute("SELECT * FROM clue WHERE category_id = ? ORDER BY row", (pick["id"],)):
         conn.execute(
-            "INSERT INTO jeopardy_clue (category_id, row, value, text, response) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO peril_clue (category_id, row, value, text, response) VALUES (?, ?, ?, ?, ?)",
             (category_id, clue["row"], ROW_VALUES[clue["row"] - 1], clue["text"], clue["response"]),
         )
     return category_id
 
 
 def _finish_clue(conn, game_id: int, clue_id: int) -> None:
-    conn.execute("UPDATE jeopardy_clue SET done = 1 WHERE id = ?", (clue_id,))
+    conn.execute("UPDATE peril_clue SET done = 1 WHERE id = ?", (clue_id,))
     conn.execute(
-        "UPDATE jeopardy_game SET clue_id = NULL, clue_phase = NULL, buzzed_team = NULL, dd_wager = NULL"
+        "UPDATE peril_game SET clue_id = NULL, clue_phase = NULL, buzzed_team = NULL, dd_wager = NULL"
         " WHERE id = ?",
         (game_id,),
     )
@@ -600,7 +600,7 @@ def _finish_clue(conn, game_id: int, clue_id: int) -> None:
 
 def _reading_seconds(conn, clue_id: int) -> float:
     """Roughly how long the room takes to read the clue out loud."""
-    text = conn.execute("SELECT text FROM jeopardy_clue WHERE id = ?", (clue_id,)).fetchone()["text"]
+    text = conn.execute("SELECT text FROM peril_clue WHERE id = ?", (clue_id,)).fetchone()["text"]
     return round(len(text.split()) / READING_WORDS_PER_SECOND, 1)
 
 
@@ -622,7 +622,7 @@ def _seconds_left(conn, started_at: str | None) -> int:
 
 def _final_scored(conn, game_id: int, team: int) -> bool:
     return conn.execute(
-        "SELECT 1 FROM jeopardy_score WHERE game_id = ? AND team = ? AND clue_id IS NULL AND undone = 0",
+        "SELECT 1 FROM peril_score WHERE game_id = ? AND team = ? AND clue_id IS NULL AND undone = 0",
         (game_id, team),
     ).fetchone() is not None
 
@@ -630,7 +630,7 @@ def _final_scored(conn, game_id: int, team: int) -> bool:
 def _team_name(conn, game_id: int, team) -> str:
     """The team's name, or an ActionError if this game has no such team."""
     row = conn.execute(
-        "SELECT name FROM jeopardy_team WHERE game_id = ? AND team = ?", (game_id, team)
+        "SELECT name FROM peril_team WHERE game_id = ? AND team = ?", (game_id, team)
     ).fetchone()
     if not row:
         raise ActionError("There's no such team.", "bad_team")

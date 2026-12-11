@@ -1,4 +1,4 @@
-// Survey Showdown on the TV (gamemaster/survey.py). Like Jeopardy, this one
+// Survey Showdown on the TV (gamemaster/survey.py). Like Peril, this one
 // page is both the big screen and the controls.
 //
 // The TV never gets an answer before it's up: the server leaves the words out.

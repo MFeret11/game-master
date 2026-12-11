@@ -14,8 +14,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Jeopardy" "Game Master Survey Showdown")
-OLD_GAMES=("Game Master Trivia")   # earlier names, removed on update
+GAMES=("Game Master Peril" "Game Master Survey Showdown")
+OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy")   # earlier names, removed on update
 THEMES=/userdata/themes
 
 echo "Copying the app..."
@@ -29,7 +29,7 @@ echo "Installing the Python libraries..."
 "$GM_HOME/venv/bin/pip" install -q --disable-pip-version-check fastapi "uvicorn[standard]" segno pyyaml
 
 if [ ! -f "$GM_HOME/app/data/clues.db" ]; then
-  echo "Downloading the Jeopardy clues (about 80 MB)..."
+  echo "Downloading the quiz-show clues (about 80 MB)..."
   (cd "$GM_HOME/app" && GM_DATA="$GM_HOME/app/data" "$GM_HOME/venv/bin/python" -m gamemaster.clues) \
     || echo "Skipped: the first board will download them."
 fi
@@ -49,7 +49,7 @@ grep -q "^gmparty.emulator=" "$CONF" || printf 'gmparty.emulator=sh\ngmparty.cor
 grep -q "^gmparty.bezel=" "$CONF" || echo "gmparty.bezel=none" >> "$CONF"
 mkdir -p "$ROMS/images"
 for game in "${OLD_GAMES[@]}"; do rm -f "$ROMS/$game.sh" "$ROMS/$game.sh.keys"; done
-rm -f "$ROMS/images/trivia.png"
+rm -f "$ROMS/images/trivia.png" "$ROMS"/images/jeopardy-*.png
 for game in "${GAMES[@]}"; do
   cp "$REPO/batocera/launch.sh" "$ROMS/$game.sh"
   chmod +x "$ROMS/$game.sh"

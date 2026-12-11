@@ -1,4 +1,4 @@
-// Jeopardy on the TV (SPEC §6). The laptop is plugged into the TV and mirrored,
+// Peril on the TV (SPEC §6). The laptop is plugged into the TV and mirrored,
 // so this one page is both the big screen and the controls.
 //
 // Nothing here ever holds a response before it's revealed: the server only
@@ -25,13 +25,13 @@ const DIFFICULTIES = [
   ["harder", "Harder", "Late-round clues"],
 ];
 
-let game = null;        // the latest Jeopardy view from the server
+let game = null;        // the latest Peril view from the server
 let drawnKey = "";      // what's on screen, so typing in a box isn't wiped by a redraw
 let busy = false;
 let countdown = null;
 let focusTeam = null;   // a just-added team, so its name box gets the cursor
 let clueJustOpened = false;
-let ddTeam = null;      // the team picked to play the Daily Double on screen
+let ddTeam = null;      // the team picked to play the Double Trouble on screen
 let streak = { team: null, count: 0 };   // right answers in a row by one team
 let lastSquare = { col: 0, row: 0 };       // the last square opened, so the judge's cursor returns near it
 
@@ -42,7 +42,7 @@ async function act(action, extra = {}) {
   busy = action === "new";
   if (busy) showToast("Getting a board… (the first time downloads the clues, about a minute)", 60000);
   try {
-    const res = await fetch("/api/jeopardy", {
+    const res = await fetch("/api/peril", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...extra }),
@@ -84,7 +84,7 @@ function drawScores() {
   $("scores").style.setProperty("--teams", game.teams.length);
   $("scores").classList.toggle("many", game.teams.length > 3);
   $("scores").replaceChildren(
-    h("div", { class: "jp-logo" }, "Jeopardy!"),
+    h("div", { class: "jp-logo" }, "Peril!"),
     ...game.teams.map((t) =>
       h("div", { class: `jp-score ${teamClass(t.team)}${buzzed === t.team ? " lit" : ""}` },
         h("div", { class: "jp-score-name" }, t.name),
@@ -126,8 +126,8 @@ function draw() {
 function drawStart() {
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("h1", { class: "jp-big-title" }, "Jeopardy!"),
-      h("p", { class: "jp-muted" }, "Real clues, six random categories. Two or more teams, buzzers on your phones."),
+      h("h1", { class: "jp-big-title" }, "Peril!"),
+      h("p", { class: "jp-muted" }, "Definitely not a famous quiz show. Real clues, six random categories. Two or more teams, buzzers on your phones."),
       difficultyPicker(game?.difficulty || "mixed", (d) => act("new", { difficulty: d }), "Pick a difficulty to make a board")),
   );
   $("controls").replaceChildren();
@@ -209,7 +209,7 @@ async function loadBuzzUrl() {
 function drawBoard() {
   const cells = [];
   // Back on the board, the judge's controller cursor starts on the square nearest
-  // the one just played (never on Final Jeopardy or New board).
+  // the one just played (never on Final Peril or New board).
   let nearest = null, nearestDistance = Infinity;
   for (const c of game.categories) {
     c.clues.forEach((clue, i) => {
@@ -238,8 +238,8 @@ function drawBoard() {
     h("div", { class: "spacer" }),
     button("New board", async () => (await sure("Throw away this board and the scores?", "Throw it away"))
       && act("new", { difficulty: game.difficulty }), { kind: "ghost" }),
-    button("Final Jeopardy", async () => (game.clues_left === 0
-      || await sure(`Skip the ${game.clues_left} clues left and go to Final Jeopardy?`, "Go to Final Jeopardy")) && act("final"),
+    button("Final Peril", async () => (game.clues_left === 0
+      || await sure(`Skip the ${game.clues_left} clues left and go to Final Peril?`, "Go to Final Peril")) && act("final"),
       { kind: game.clues_left ? "ghost" : "" }),
   );
 }
@@ -247,18 +247,18 @@ function drawBoard() {
 function drawClue() {
   const c = game.clue;
   if (c.phase === "wager") return drawWager();
-  const worth = c.daily_double ? c.wager : c.value;   // what right or wrong is worth
+  const worth = c.double_trouble ? c.wager : c.value;   // what right or wrong is worth
   const status =
     c.phase === "open" ? h("div", { class: "jp-status open" }, "Buzzers open!", h("small", {}, `phones, controllers or keys ${buzzKeys()}`)) :
-    c.phase === "buzzed" && c.daily_double ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` },
-      `${teamName(c.buzzed)}: Daily Double`, h("small", {}, `for ${money(c.wager)}, one answer, out loud`)) :
+    c.phase === "buzzed" && c.double_trouble ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` },
+      `${teamName(c.buzzed)}: Double Trouble`, h("small", {}, `for ${money(c.wager)}, one answer, out loud`)) :
     c.phase === "buzzed" ? h("div", { class: `jp-status buzzed ${teamClass(c.buzzed)}` }, `${teamName(c.buzzed)} buzzed!`, h("small", {}, "one answer, out loud")) :
     h("div", { class: "jp-response" }, h("div", { class: "jp-label" }, "Correct response"), h("div", { class: "jp-response-text" }, c.response));
 
   $("main").replaceChildren(
     h("div", { class: "jp-clue", id: "clue" },
       h("div", { class: "jp-clue-head" }, h("span", {}, c.category),
-        h("span", { class: "jp-clue-value" }, c.daily_double ? `Daily Double: ${money(c.wager)}` : money(c.value))),
+        h("span", { class: "jp-clue-value" }, c.double_trouble ? `Double Trouble: ${money(c.wager)}` : money(c.value))),
       c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
       h("div", { class: `jp-clue-text${c.text.length > 160 ? " long" : ""}` }, c.text),
       status,
@@ -279,7 +279,7 @@ function drawClue() {
   if (c.phase === "open") {
     controls.push(button("Reveal (nobody knows)", () => act("reveal"), { key: KEYS.reveal, kind: "ghost" }));
   } else if (c.phase === "buzzed") {
-    controls.push(button(c.daily_double ? "Change team or wager" : "Cancel buzz", () => act("clear_buzz"),
+    controls.push(button(c.double_trouble ? "Change team or wager" : "Cancel buzz", () => act("clear_buzz"),
       { key: KEYS.clearBuzz, kind: "ghost" }),
       h("div", { class: "spacer" }), button("Reveal", () => act("reveal"), { key: KEYS.reveal, padDefault: true }));
   } else if (c.buzzed) {
@@ -292,7 +292,7 @@ function drawClue() {
   $("controls").replaceChildren(...controls);
 }
 
-// Daily Double: the clue stays hidden while the laptop picks who plays it and their wager.
+// Double Trouble: the clue stays hidden while the laptop picks who plays it and their wager.
 function drawWager() {
   const c = game.clue;
   const limits = Object.fromEntries(c.wager_limits.map((w) => [w.team, w]));
@@ -316,7 +316,7 @@ function drawWager() {
 
   $("main").replaceChildren(
     h("div", { class: "jp-clue jp-dd" },
-      h("div", { class: "jp-dd-title" }, "Daily Double"),
+      h("div", { class: "jp-dd-title" }, "Double Trouble"),
       h("div", { class: "jp-clue-head" }, h("span", {}, c.category), h("span", { class: "jp-clue-value" }, money(c.value))),
       c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
       h("div", { class: "jp-label" }, "Who's playing it?"),
@@ -340,7 +340,7 @@ const sure = (question, yes) => ask(question, [{ label: "Cancel", value: false }
 
 function drawFinal() {
   const f = game.final;
-  const parts = [h("div", { class: "jp-label center" }, "Final Jeopardy"), h("div", { class: "jp-final-cat" }, f.category)];
+  const parts = [h("div", { class: "jp-label center" }, "Final Peril"), h("div", { class: "jp-final-cat" }, f.category)];
   const controls = [];
   if (f.phase === "category") {
     parts.push(h("p", { class: "jp-final-tip" }, "Each team writes a wager on paper, from $0 up to its score."),
@@ -424,14 +424,14 @@ function drawWinner() {
   const ranked = [...game.teams].sort((x, y) => y.score - x.score);
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Jeopardy champions"),
+      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Peril champions"),
       h("h1", { class: `jp-big-title ${tie ? "" : teamClass(winners[0].team)}` }, winners.map((t) => t.name).join(" & ")),
       h("p", { class: "jp-muted big" }, ranked.map((t) => `${t.name} ${money(t.score)}`).join(" · "))),
   );
   // The game is over: the cursor starts on "Play again", and Undo asks first,
-  // so pressing A to move on can't reopen Final Jeopardy by accident.
+  // so pressing A to move on can't reopen Final Peril by accident.
   $("controls").replaceChildren(
-    button("Undo last score", async () => (await sure("Undo the last score? This reopens Final Jeopardy.", "Undo it"))
+    button("Undo last score", async () => (await sure("Undo the last score? This reopens Final Peril.", "Undo it"))
       && act("undo"), { kind: "ghost", disabled: !game.can_undo }),
     h("div", { class: "spacer" }),
     button("Play again (new board)", async () => {
@@ -454,10 +454,10 @@ function playChanges(before, after) {
   if (now?.phase === "open" && !was) clueJustOpened = true;
   if (now?.phase === "wager" && !was) {
     ddTeam = null;
-    sounds.dailyDouble();
-    return fx.dailyDouble();
+    sounds.doubleTrouble();
+    return fx.doubleTrouble();
   }
-  if (now?.phase === "buzzed" && was?.phase === "wager") return;   // the Daily Double team: no buzz
+  if (now?.phase === "buzzed" && was?.phase === "wager") return;   // the Double Trouble team: no buzz
   if (now?.phase === "buzzed" && was?.phase !== "buzzed") {
     sounds.buzz(now.buzzed);
     return fx.buzz(now.buzzed, teamName(now.buzzed));
@@ -545,13 +545,13 @@ const live = new Live({
     if (msg.type === "pads") return setServerPads(msg.pads);
     if (msg.type === "phones") {
       // Someone picked a team on their phone buzzer: say so while setting up.
-      const joined = phonesChanged(msg, "jeopardy");
+      const joined = phonesChanged(msg, "peril");
       if (game?.status === "setup") for (const t of joined) showToast(`A phone joined ${teamName(t)}`);
       return;
     }
     if (msg.type !== "state") return;
     const before = game;
-    game = msg.state.jeopardy;
+    game = msg.state.peril;
     playChanges(before, game);
     draw();
     addPickedTeams();

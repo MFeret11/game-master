@@ -14,7 +14,7 @@ const VOLUME = 0.9;            // everything at once; each sound sets its own le
 // so the room can hear who buzzed: C, D, E, G, A, high C.
 const TEAM_PITCH = [523, 587, 659, 784, 880, 1047];
 
-// Final Jeopardy thinking tune (our own, not the TV show's): a clock ticks
+// Final Peril thinking tune (our own, not the TV show's): a clock ticks
 // every half second under a slow, looping eight-note melody.
 const THINK_MELODY = [392, 523, 392, 330, 392, 523, 587, 523];
 const THINK_STEP = 0.5;        // seconds per tick and per melody note
@@ -235,8 +235,8 @@ export const sounds = {
     tone(440, 0.12, "square", { at: 0.2, volume: 0.1 });
     tone(330, 0.5, "square", { at: 0.4, volume: 0.1 });
   },
-  // A siren, for the Daily Double.
-  dailyDouble: () => [0, 1, 2, 3, 4, 5].forEach((i) =>
+  // A siren, for the Double Trouble.
+  doubleTrouble: () => [0, 1, 2, 3, 4, 5].forEach((i) =>
     tone(i % 2 ? 660 : 880, 0.22, "square", { at: i * 0.22, volume: 0.1 })),
   final: () => {
     run([392, 392, 523], "square", 0.22, 0.4, 0.14);
@@ -258,7 +258,7 @@ export const sounds = {
   },
 };
 
-// Final Jeopardy: the thinking tune plays until the deadline (a time from
+// Final Peril: the thinking tune plays until the deadline (a time from
 // Date.now()). Calling it again for the same deadline keeps it playing.
 let thinking = null;
 

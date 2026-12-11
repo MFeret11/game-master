@@ -176,13 +176,13 @@ def main() -> None:
     fit(trophy(600, 600), 617, 278).save(system / "hardware.png", optimize=True)
     fit(trophy(420, 760), 431, 800).save(system / "character.png", optimize=True)
 
-    # Game Master Jeopardy: the game's picture, logo (marquee) and thumbnail in the list.
+    # Game Master Peril: the game's picture, logo (marquee) and thumbnail in the list.
     games = ART / "games"
     games.mkdir(parents=True, exist_ok=True)
-    title_card(1280, 720, "GAME MASTER", "JEOPARDY!").convert("RGB").save(games / "jeopardy-image.png", optimize=True)
-    fit(stacked(white_text("GAME MASTER", 90), gold_text("JEOPARDY!", 200, glow=16), gap=-30), 800, 300) \
-        .save(games / "jeopardy-marquee.png", optimize=True)
-    title_card(640, 360, "GAME MASTER", "JEOPARDY!").convert("RGB").save(games / "jeopardy-thumb.png", optimize=True)
+    title_card(1280, 720, "GAME MASTER", "PERIL!").convert("RGB").save(games / "peril-image.png", optimize=True)
+    fit(stacked(white_text("GAME MASTER", 90), gold_text("PERIL!", 200, glow=16), gap=-30), 800, 300) \
+        .save(games / "peril-marquee.png", optimize=True)
+    title_card(640, 360, "GAME MASTER", "PERIL!").convert("RGB").save(games / "peril-thumb.png", optimize=True)
 
     # Game Master Survey Showdown: the same three, with the name on two lines.
     survey_words = stacked(gold_text("SURVEY", 230, glow=24), gold_text("SHOWDOWN", 230, glow=24), gap=-50)
@@ -201,7 +201,7 @@ def main() -> None:
     title.mkdir(exist_ok=True)
     sky(1920, 1080, rays=False, embers=0).convert("RGB").save(title / "sky.jpg", quality=88)
     white_text("GAME MASTER", 110).save(title / "game-master.png", optimize=True)
-    gold_text("JEOPARDY!", 260, glow=30).save(title / "jeopardy.png", optimize=True)
+    gold_text("PERIL!", 260, glow=30).save(title / "peril.png", optimize=True)
     stacked(gold_text("SURVEY", 230, glow=30), gold_text("SHOWDOWN", 230, glow=30), gap=-50) \
         .save(title / "survey.png", optimize=True)
     print("art written")

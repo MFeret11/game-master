@@ -1,4 +1,4 @@
-// The title screen, like a console game's: "GAME MASTER / JEOPARDY!" over a
+// The title screen, like a console game's: "GAME MASTER / PERIL!" over a
 // spinning sunburst, with embers drifting up and a drum roll into a big chord.
 // Shown when the TV page opens and after "Play again". Any controller button
 // (gamepad.js), key or click moves on.
@@ -13,8 +13,11 @@ const EMBERS = 28;             // glowing specks rising behind the title
 
 let el = null;
 
-// big: the game's name under GAME MASTER (a picture from tools/make_art.py).
-export function showTitle(big = { src: "/static/title/jeopardy.png", alt: "Jeopardy!" }) {
+// big: the game's name under GAME MASTER (a picture from tools/make_art.py),
+// with an optional tagline under it.
+const PERIL = { src: "/static/title/peril.png", alt: "Peril!", tagline: "Definitely not a famous quiz show" };
+
+export function showTitle(big = PERIL) {
   if (el) return;
   const embers = Array.from({ length: EMBERS }, () => h("i", {
     style: `left:${Math.random() * 100}%;animation-delay:${-Math.random() * 7}s;` +
@@ -27,7 +30,8 @@ export function showTitle(big = { src: "/static/title/jeopardy.png", alt: "Jeopa
       h("img", { class: "title-small", src: "/static/title/game-master.png", alt: "Game Master" }),
       h("div", { class: "title-big" },
         h("img", { src: big.src, alt: big.alt }),
-        h("div", { class: "title-shine" }))),
+        h("div", { class: "title-shine" })),
+      big.tagline ? h("div", { class: "title-tagline" }, big.tagline) : null),
     h("div", { class: "title-flash" }),
     h("div", { class: "title-press" }, "Press any button"));
   document.body.append(el);

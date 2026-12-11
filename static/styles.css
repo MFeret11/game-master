@@ -149,7 +149,7 @@ input.code { text-transform: uppercase; letter-spacing: .3em; font-weight: 700; 
 
 hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
-/* Jeopardy (TV + laptop controls) ------------------------------------------ */
+/* Peril (TV + laptop controls) ------------------------------------------ */
 
 /* Team colors, by team number. --team is the color, --team-ink is text on top of it. */
 .team-1 { --team: var(--sky); }
@@ -219,7 +219,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-status.open { color: var(--mint); animation: pulse 1.2s ease-in-out infinite; }
 .jp-status.buzzed { color: var(--team); }
 .jp-status.closed { color: var(--muted); }
-/* Daily Double wager screen. */
+/* Double Trouble wager screen. */
 .jp-dd { gap: 2.4vh; }
 .jp-dd-title { font-family: var(--display); font-weight: 900; font-size: 11vh; line-height: 1; text-transform: uppercase; color: var(--gold); }
 .jp-dd-teams { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
@@ -487,7 +487,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .ask .btn { font-size: 2.6vh; padding: 1.6vh 2vw; justify-content: center; }
 
 /* Title screen (title.js). Timeline: sky and sunburst fade up, GAME MASTER
-   drops in at 0.2s, JEOPARDY! slams down at 0.7s (with the chord in sounds.js),
+   drops in at 0.2s, PERIL! slams down at 0.7s (with the chord in sounds.js),
    a white flash and a shake, then a shine sweeps across every few seconds. */
 .title-screen {
   position: fixed; inset: 0; z-index: 70; overflow: hidden;
@@ -519,9 +519,14 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   position: absolute; inset: 0; mix-blend-mode: overlay;
   background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .9) 50%, transparent 60%) no-repeat;
   background-size: 300% 100%;
-  -webkit-mask: url(/static/title/jeopardy.png) center / contain no-repeat;
-          mask: url(/static/title/jeopardy.png) center / contain no-repeat;
+  -webkit-mask: url(/static/title/peril.png) center / contain no-repeat;
+          mask: url(/static/title/peril.png) center / contain no-repeat;
   animation: title-shine 4s 1.6s ease-in-out infinite;
+}
+.title-tagline {
+  margin-top: 1vh; font-family: var(--display); font-size: 3vh; font-style: italic;
+  text-align: center; white-space: nowrap;
+  color: #ffe2a8; text-shadow: 0 0 1.5vh #000; animation: title-fade .4s 1.2s both;
 }
 .title-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: title-flash .6s .72s ease-out; }
 .title-press {
@@ -552,7 +557,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 
 /* Survey Showdown (survey.js) ------------------------------------------------------
-   Reuses the Jeopardy frame (scores, controls, takeovers). The board is two
+   Reuses the Peril frame (scores, controls, takeovers). The board is two
    columns of four answer tiles; hidden ones show only their number. */
 
 .sv-logo { font-size: 3.4vh; line-height: 1; }

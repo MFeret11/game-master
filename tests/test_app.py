@@ -150,7 +150,7 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     party mid-game). Only endpoints that never touch the database may be plain."""
     import inspect
 
-    plain_ok = {"/", "/tv", "/jeopardy", "/survey", "/card", "/buzz", "/api/quit", "/api/jeopardy/clues"}
+    plain_ok = {"/", "/tv", "/peril", "/survey", "/card", "/buzz", "/api/quit", "/api/peril/clues"}
     app = create_app(data_dir=tmp_path, port=8765)
     for route in app.routes:
         endpoint = getattr(route, "endpoint", None)
@@ -177,7 +177,7 @@ def test_phone_buzzers_show_up_on_their_team(client):
         assert read_until(tv, "phones")["survey"] == {"2": 1}
         phone.send_json({"type": "buzzer", "game": "survey", "team": None})   # switching teams
         assert read_until(tv, "phones")["survey"] == {}
-        phone.send_json({"type": "buzzer", "game": "jeopardy", "team": 1})
-        assert read_until(tv, "phones")["jeopardy"] == {"1": 1}
+        phone.send_json({"type": "buzzer", "game": "peril", "team": 1})
+        assert read_until(tv, "phones")["peril"] == {"1": 1}
     with client.websocket_connect("/ws") as tv:
-        assert read_until(tv, "phones")["jeopardy"] == {}   # the phone left
+        assert read_until(tv, "phones")["peril"] == {}   # the phone left

@@ -4,13 +4,13 @@
 // first team in and ignores the rest. The phone never sees a clue or an answer.
 // Teams are numbered 1, 2, 3...; the phone remembers the number.
 //
-// /buzz is Jeopardy's; /buzz?game=survey is Survey Showdown's, where only the
+// /buzz is Peril's; /buzz?game=survey is Survey Showdown's, where only the
 // face-off is buzzed (one player from each team at the front).
 
 import { Live, h } from "/static/live.js";
 
 const app = document.getElementById("app");
-const GAME = new URLSearchParams(location.search).get("game") === "survey" ? "survey" : "jeopardy";
+const GAME = new URLSearchParams(location.search).get("game") === "survey" ? "survey" : "peril";
 const TEAM_KEY = GAME === "survey" ? "gm_buzz_team_survey" : "gm_buzz_team";
 
 let game = null;
@@ -51,15 +51,15 @@ function draw() {
 
   let label = "Wait for a clue";
   let state = "idle";
-  if (phase === "wager") { label = "Daily Double! No buzzing"; }
-  else if (phase === "buzzed" && clue.daily_double && mine) { label = "Your Daily Double: answer out loud"; state = "mine"; }
-  else if (phase === "buzzed" && clue.daily_double) { label = `${nameOf(clue.buzzed)}'s Daily Double`; state = "theirs"; }
+  if (phase === "wager") { label = "Double Trouble! No buzzing"; }
+  else if (phase === "buzzed" && clue.double_trouble && mine) { label = "Your Double Trouble: answer out loud"; state = "mine"; }
+  else if (phase === "buzzed" && clue.double_trouble) { label = `${nameOf(clue.buzzed)}'s Double Trouble`; state = "theirs"; }
   else if (phase === "open" && timeUp()) { label = "Time's up"; }
   else if (phase === "open") { label = "BUZZ"; state = "live"; }
   else if (phase === "buzzed" && mine) { label = "You're in! Answer out loud"; state = "mine"; }
   else if (phase === "buzzed") { label = `${nameOf(clue.buzzed)} buzzed first`; state = "theirs"; }
   else if (phase === "revealed") { label = "Answer's up on the TV"; }
-  else if (game?.status === "final") { label = "Final Jeopardy: write it on paper"; }
+  else if (game?.status === "final") { label = "Final Peril: write it on paper"; }
   drawButton(label, state);
 }
 
@@ -105,7 +105,7 @@ function drawPick() {
       ? [h("p", { class: "lede" }, "Which team are you on?"),
          ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
       : [h("p", { class: "lede" }, GAME === "survey" ? "Waiting for the game to be set up on the TV…"
-        : "Waiting for the laptop to set up a Jeopardy board…")]),
+        : "Waiting for the laptop to set up a Peril board…")]),
   );
 }
 
@@ -141,7 +141,7 @@ var live = new Live({
     const hadTeam = Boolean(team && nameOf(team));
     game = msg.state[GAME];
     if (hadTeam !== Boolean(team && nameOf(team))) tellServer();   // the team came or went with a new game
-    if (GAME === "jeopardy") trackWindow();
+    if (GAME === "peril") trackWindow();
     draw();
   },
   onStatus: (status) => document.getElementById("banner").classList.toggle("show", status === "offline"),

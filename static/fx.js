@@ -2,7 +2,7 @@
 //
 // The everyday screens stay plain. These play over them for a second or two
 // when something happens: a buzz, a right or wrong answer, nobody knowing,
-// Final Jeopardy, the champions. They never block a click or a key, and only
+// Final Peril, the champions. They never block a click or a key, and only
 // one plays at a time (a new one replaces the old).
 //
 // With "reduce motion" turned on, they show as a still card with no shaking,
@@ -24,7 +24,7 @@ const WORDS = {
   longStreak: "On fire!",
 };
 
-const TIMING = { strike: 1300, dailyDouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
+const TIMING = { strike: 1300, doubleTrouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
 
 let clearTimer = null;
 function show(kind, team, ms, ...children) {
@@ -67,15 +67,15 @@ export function nobody() {
     h("div", { class: "fx-tumbleweed" }, tumbleweed()));
 }
 
-export function dailyDouble() {
-  show("dd", null, TIMING.dailyDouble, burst(),
-    h("div", { class: "fx-word" }, "Daily", h("br"), "Double!"));
+export function doubleTrouble() {
+  show("dd", null, TIMING.doubleTrouble, burst(),
+    h("div", { class: "fx-word" }, "Double", h("br"), "Trouble!"));
 }
 
-// Two words dropping in letter by letter, e.g. ("Final", "Jeopardy!").
-export function final(first = "Final", second = "Jeopardy!") {
+// Two words dropping in letter by letter, e.g. ("Final", "Peril!").
+export function final(first = "Final", second = "Peril!") {
   // Letters drop in one by one; each word is kept whole (a letter-by-letter
-  // line could wrap mid-word), one word per line like "Daily / Double!".
+  // line could wrap mid-word), one word per line like "Double / Trouble!".
   let n = 0;
   const word = (text) => h("span", { class: "fx-final-word" },
     ...[...text].map((c) => h("span", { style: `animation-delay:${n++ * 55}ms` }, c)));

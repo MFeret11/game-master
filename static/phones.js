@@ -1,7 +1,7 @@
 // Phone buzzers on each team, for the TV's setup screens: a badge next to each
 // team ("2 phones") that pops, with a sound, when someone joins.
 //
-// The server sends {"type": "phones", "jeopardy": {"1": 2}, "survey": {...}}
+// The server sends {"type": "phones", "peril": {"1": 2}, "survey": {...}}
 // whenever a phone picks a team, switches, or drops off (see app.py).
 
 import { h } from "/static/live.js";

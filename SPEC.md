@@ -1,6 +1,6 @@
 # Game Master — Spec
 
-Status: M0 built 2026-10-31 (TV lobby, joining, reconnecting, restart-safe database, game library loader, starter list). Jeopardy (milestone J, §6) built 2026-11-22. M1 not started. Replaces the 2019 AWS CodeStar template that was in this repo.
+Status: M0 built 2026-10-31 (TV lobby, joining, reconnecting, restart-safe database, game library loader, starter list). Peril (milestone J, §6) built 2026-11-22. M1 not started. Replaces the 2019 AWS CodeStar template that was in this repo.
 
 ## 1. The pitch
 
@@ -11,7 +11,7 @@ This app runs the boring parts so the night stays in the room:
 - **The hat.** Draw the next game at random instead of from a real hat.
 - **Teams.** Split the room into teams in seconds.
 - **Score.** The people who played a game report the result themselves. Nobody keeps track of anyone else.
-- **Jeopardy.** Ready-made boards of real Jeopardy clues, so nobody spends an evening hunting for free trivia online (and everyone can play, because nobody has seen the answers).
+- **Peril.** Ready-made boards of real quiz-show clues, so nobody spends an evening hunting for free trivia online (and everyone can play, because nobody has seen the answers).
 
 A laptop plugged into the TV shows the scoreboard. Everyone joins once from their phone with a room code, Jackbox-style, and then mostly puts the phone away. Phones come out to report a result or buzz in, not to play the night on them.
 
@@ -21,7 +21,7 @@ A laptop plugged into the TV shows the scoreboard. Everyone joins once from thei
 - Phones stay in pockets most of the night. Every phone screen is one glance and one or two taps.
 - Several games can run at the same time (two 1v1s in different rooms while a team game goes on), and the TV keeps them straight.
 - Nothing is lost if someone refreshes, a phone locks, the Wi-Fi drops, or the laptop restarts.
-- Runs on a MacBook Air on the house Wi-Fi (or a phone hotspot). Starts with a double-click. Internet is only needed the first time, to set up and download the Jeopardy clues.
+- Runs on a MacBook Air on the house Wi-Fi (or a phone hotspot). Starts with a double-click. Internet is only needed the first time, to set up and download the quiz-show clues.
 - Ends with exactly one individual winner, even though most games are team games: points qualify you for a winner-takes-all final showdown.
 
 **Non-goals (v1)**
@@ -43,7 +43,7 @@ A laptop plugged into the TV shows the scoreboard. Everyone joins once from thei
    - **The app fills the round.** It draws games from the hat until everyone else has a game, and the TV shows the plan, e.g. *"Round 4: 3v3 Charades · 2v2 Cornhole · 1v1 Pencil Sharpening · Free-for-all Balloon Pop"*. Anyone can re-roll a slot or swap players, then taps **Go**.
    - Phones buzz with each player's game. Everyone plays, several games at once.
    - Players report results on their phones (§5.5). When every game in the round is settled, the scoreboard updates and the next round starts.
-7. **Jeopardy.** At some point, a full Jeopardy round, two or more teams, with buzzers (§6).
+7. **Peril.** At some point, a full Peril round, two or more teams, with buzzers (§6).
 8. **Final showdown.** Everyone still within reach of first faces off; winner takes all (§5.7).
 9. **The end.** The TV crowns the Game Master. Trophy, ocean.
 
@@ -51,14 +51,14 @@ A laptop plugged into the TV shows the scoreboard. Everyone joins once from thei
 
 | Screen | Where | What it shows |
 |---|---|---|
-| **TV** (`/tv`) | Laptop browser, full screen on the TV | Lobby with QR code, teams, scoreboard, games in progress, hat reveals, Jeopardy board. Display only, no buttons needed. |
+| **TV** (`/tv`) | Laptop browser, full screen on the TV | Lobby with QR code, teams, scoreboard, games in progress, hat reveals, Peril board. Display only, no buttons needed. |
 | **Phone** (`/`) | Each player's phone | Join, "you're up", report a result, your score and team. Mostly a calm waiting screen. |
-| **Party controls** | Every phone, plus the laptop keyboard | Draw, set up teams, start/cancel games, fix scores, settle disputes, run Jeopardy. |
+| **Party controls** | Every phone, plus the laptop keyboard | Draw, set up teams, start/cancel games, fix scores, settle disputes, run Peril. |
 
 The night is communal, so there's no single host: **everyone** gets the party controls, tucked behind a "Party" tab so the main phone screen stays simple. That's safe because:
 - Every action shows on the TV for a moment ("Sam drew Charades", "Jordan fixed a score"), so nothing happens behind anyone's back.
 - Anything can be undone, from any phone.
-- No phone ever shows a Jeopardy answer. Answers appear only on the TV, after someone taps Reveal.
+- No phone ever shows a Peril answer. Answers appear only on the TV, after someone taps Reveal.
 
 ## 5. Features
 
@@ -157,7 +157,7 @@ The TV during the draft:
   | 6 | 🌙 small | |
   | 7 | 🔥 big | |
   | 8 | ⚡ small | |
-  | 9 | 🌙 big | A good spot for Jeopardy |
+  | 9 | 🌙 big | A good spot for Peril |
   | 10 | 🔥 big | Last regular round, then the showdown |
 
 - A game can be **pinned** to a round (flip cup to round 1). Pinned games skip the draw.
@@ -176,7 +176,7 @@ The TV during the draft:
   5. **Showcase**, if the round has judged games: everyone gathers, entries are performed, the room votes (§5.6).
   6. **Round over** when every game is settled. The TV shows the round's results and the new standings, then opens the next challenge window.
 - A game can be cancelled (equipment broke, nobody can find the pencil). Its players get a quick re-draw or join another game.
-- **Jeopardy counts as a round:** everyone plays it, by team.
+- **Peril counts as a round:** everyone plays it, by team.
 
 ### 5.5 Games in progress and reporting results
 
@@ -256,20 +256,20 @@ Confirmed 2026-10-31:
 - Sound only after someone turns it on, never automatically.
 - **Later (M3):** the Mario Party look. Points move each player's piece along a board path instead of filling a table.
 
-## 6. Jeopardy
+## 6. Peril
 
-Jeopardy is the first thing to build (decided 2026-11-22). The rest of the night can run by hand this year; the trivia is the part that's hard to do without the app. So Jeopardy works on its own, without the teams, draft and scoring from M1.
+Peril is the first thing to build (decided 2026-11-22). The rest of the night can run by hand this year; the trivia is the part that's hard to do without the app. So Peril works on its own, without the teams, draft and scoring from M1.
 
 ### 6.1 Where the clues come from
 
-- A public dataset of real Jeopardy clues ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset), about 554,000 clues, 1984–2026). Every clue is an open question with a real category and dollar value, already cleaned of clues that need pictures or audio.
+- A public dataset of real quiz-show clues ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset), about 554,000 clues, 1984–2026). Every clue is an open question with a real category and dollar value, already cleaned of clues that need pictures or audio.
 - The app downloads the file the first time it's needed and keeps it in `data/` (gitignored). No clues are ever committed to the repo.
 - Multiple-choice trivia sites (Open Trivia DB, The Trivia API) were tried and rejected: their questions are written for multiple choice, and the ones left after filtering were often ambiguous or obscure.
 - The public demo (M4) uses a small sample board written for the repo, not dataset clues.
 
 ### 6.2 Making a board
 
-- **New board** picks 6 categories, each a full set of 5 clues from one real episode. Defaults: seasons from 2015 on, Single Jeopardy clues (easier). Options: Double Jeopardy (harder), or Kids/Teen tournament clues.
+- **New board** picks 6 categories, each a full set of 5 clues from one real episode. Defaults: seasons from 2015 on, Single Peril clues (easier). Options: Double Peril (harder), or Kids/Teen tournament clues.
 - Values are shown as $200–$1000 whatever they were on air.
 - Before play, the board setup shows **category names only**, never clues, and any category can be re-rolled. Whoever sets it up can still play.
 - The board is saved in the database when play starts, so a refresh or restart never loses it.
@@ -285,9 +285,9 @@ Jeopardy is the first thing to build (decided 2026-11-22). The rest of the night
 - The team that buzzed gives **one** answer out loud, with an 8-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
 - Keys: `1`–`6` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
 - **Undo** for the last scoring click.
-- **Daily Doubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The laptop picks the team that plays it (we don't track who picks clues; the last team to get one right is suggested) and its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers, and right or wrong is worth the wager. Esc goes back to change the team or wager.
-- **Final Jeopardy** (from the same dataset): each team writes a wager and an answer on paper; the laptop enters both after the reveal.
-- Later: Daily Double.
+- **Double Troubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The laptop picks the team that plays it (we don't track who picks clues; the last team to get one right is suggested) and its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers, and right or wrong is worth the wager. Esc goes back to change the team or wager.
+- **Final Peril** (from the same dataset): each team writes a wager and an answer on paper; the laptop enters both after the reveal.
+- Later: Double Trouble.
 
 ## 7. Tech
 
@@ -340,10 +340,10 @@ SQLite, one file on the laptop (`data/gamemaster.db`, gitignored). Schema change
 
 | # | What | Done when |
 |---|---|---|
-| **J** | Jeopardy first (§6): clue download, board maker with re-roll, two to six teams, TV board, laptop controls, phone and key buzzers with lockout, Final Jeopardy. | A full board plays end to end on the TV with two phone buzzers. |
+| **J** | Peril first (§6): clue download, board maker with re-roll, two to six teams, TV board, laptop controls, phone and key buzzers with lockout, Final Peril. | A full board plays end to end on the TV with two phone buzzers. |
 | **M0** | Skeleton: server, TV lobby with QR code, phones join, reconnect after refresh, state survives a restart. `start.command` works on the Mac. | You can join from your phone, refresh, restart the laptop, and still be in. |
 | **M1** | The core night: draft, flag ceremony, setlist and rounds (challenges, fill, review), final showdown, hat, teams, games at the same time, phone reporting with disputes, voting on judged games, going to bed, scoring, TV scoreboard, party controls, the final crown. | A full fake party (§8) runs clean, and a short real test with a few phones works. |
-| **M2** | Jeopardy extras: Daily Double, tying Jeopardy into the M1 teams and per-player points. | A Jeopardy round counts toward the night's scores. |
+| **M2** | Peril extras: Double Trouble, tying Peril into the M1 teams and per-player points. | A Peril round counts toward the night's scores. |
 | **M3** | Polish: picks and the Best guesser board, Mario Party board look for the scoreboard, theme colors, sounds. | It looks like a party, not a spreadsheet. |
 | **M4** | Showcase: README with screenshots, a demo mode with simulated players for mferet.com, CI. | Anyone can see it working without a party. |
 | **Later** | Other trivia formats, a bracket for 1v1 tournaments. | |
@@ -372,4 +372,4 @@ Settled 2026-10-31:
 - **Party date:** not known yet.
 
 Settled 2026-11-22:
-- **Jeopardy first**, standalone: two to six teams, laptop runs the board, open questions (no multiple choice) from the real-clue dataset, phone + key buzzers. The rest of this year's night runs by hand.
+- **Peril first**, standalone: two to six teams, laptop runs the board, open questions (no multiple choice) from the real-clue dataset, phone + key buzzers. The rest of this year's night runs by hand.
