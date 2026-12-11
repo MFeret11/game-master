@@ -1,4 +1,4 @@
-// The judge's card for Survey Showdown: a phone page with every answer on the
+// The judge's card for Household Quarrel: a phone page with every answer on the
 // board, like a game-show host's cards. Only the judge looks at it.
 //
 // Tap an answer to put it up on the TV. The other buttons (strike, who plays,

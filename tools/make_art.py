@@ -1,15 +1,22 @@
 """Draws Game Master's artwork for Batocera's menu and the TV title screen.
 
-Run after changing a title or color:  uv run --with pillow --with numpy python tools/make_art.py
-Writes into batocera/art/ (menu art) and static/ (the title screen).
-Everything is drawn from code and the Bungee font (batocera/art/, SIL Open Font License),
-so there is no outside artwork to license.
+Run after changing a title or color:
+    uv run --with pillow --with numpy --with fonttools python tools/make_art.py
+Writes into batocera/art/ (menu art) and static/title/ (the title screen).
+
+Everything is drawn from code with three free fonts in batocera/art/fonts/
+(SIL Open Font License), so there is no outside artwork to license:
+  Orbitron      GAME MASTER, pressed silver on black (matches the boot splash)
+  Archivo Black Peril!: white letters with a deep blue edge, over a board of clue squares
+  Alfa Slab One Household Quarrel!: gold slab letters bursting out of an oval, over a survey board
+Each game is its own parody look; the shapes and lettering are our own.
 """
 
 from __future__ import annotations
 
-import math
+import io
 import random
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -17,130 +24,75 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "batocera" / "art"
-FONT = str(ART / "Bungee-Regular.ttf")
+FONTS = ART / "fonts"
+ORBITRON = FONTS / "Orbitron[wght].ttf"   # variable font; drawn at its heaviest weight
+ARCHIVO = str(FONTS / "ArchivoBlack-Regular.ttf")
+SLAB = str(FONTS / "AlfaSlabOne-Regular.ttf")
 
-# The look: deep purple night, gold metal letters, orange glow (same as the boot splash).
-GOLD_STOPS = [(0.00, (255, 250, 210)), (0.30, (255, 214, 90)), (0.50, (196, 120, 20)),
-              (0.53, (120, 60, 10)), (0.70, (240, 170, 40)), (1.00, (255, 236, 150))]
-OUTLINE = (40, 14, 0, 255)
-GLOW = (255, 120, 20, 255)
-SKY_INNER, SKY_OUTER = (70, 20, 60), (6, 3, 12)
+PERIL_TAGLINE = "THE FAMOUS QUIZ GAME"
+QUARREL_TAGLINE = "THE FAMOUS SURVEY GAME"
+
+NAVY = (6, 10, 60)
+GOLD_TEXT = (255, 214, 90)
+COOL = (150, 190, 255)   # the blue-white glow around the silver
 
 
-def gradient(height: int, top: int, bottom: int, stops) -> np.ndarray:
-    """A vertical color ramp, one row per pixel, following the color stops."""
-    rows = np.zeros((height, 3), dtype=np.float32)
-    for y in range(height):
-        p = min(max((y - top) / max(bottom - top, 1), 0), 1)
+# ---------- shared helpers ----------
+
+@lru_cache(maxsize=None)
+def orbitron_black() -> bytes:
+    """Orbitron at weight 900. Pillow ignores a variable font's weight, so make a fixed one in memory."""
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib.instancer import instantiateVariableFont
+
+    font = instantiateVariableFont(TTFont(ORBITRON), {"wght": 900})
+    buf = io.BytesIO()
+    font.save(buf)
+    return buf.getvalue()
+
+
+def font(name: str, size: int) -> ImageFont.FreeTypeFont:
+    if name == "orbitron":
+        return ImageFont.truetype(io.BytesIO(orbitron_black()), size)
+    return ImageFont.truetype(name, size)
+
+
+def text_mask(text: str, face: str, size: int, pad: int = 60) -> Image.Image:
+    f = font(face, size)
+    l, t, r, b = f.getbbox(text)
+    m = Image.new("L", (r - l + pad * 2, b - t + pad * 2), 0)
+    ImageDraw.Draw(m).text((pad - l, pad - t), text, font=f, fill=255)
+    return m
+
+
+def blur(a: np.ndarray, radius: float) -> np.ndarray:
+    img = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+    return np.asarray(img.filter(ImageFilter.GaussianBlur(radius)), np.float32) / 255
+
+
+def vertical_fill(size: tuple[int, int], stops) -> Image.Image:
+    """A top-to-bottom color ramp following (position, rgb) stops."""
+    w, h = size
+    rows = np.zeros((h, 3), np.float32)
+    for y in range(h):
+        p = y / max(h - 1, 1)
         for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
             if p0 <= p <= p1:
-                k = (p - p0) / (p1 - p0)
+                k = (p - p0) / max(p1 - p0, 1e-6)
                 rows[y] = [c0[i] + (c1[i] - c0[i]) * k for i in range(3)]
                 break
-    return rows
+    return Image.fromarray(np.repeat(rows[:, None], w, 1).astype(np.uint8), "RGB")
 
 
-def metal(mask: Image.Image, top: int, bottom: int, outline_px: int, glow_px: int) -> Image.Image:
-    """Gold metal fill, dark outline, top-edge shine and glow for any white-on-black mask."""
-    w, h = mask.size
-    fill = Image.fromarray(np.repeat(gradient(h, top, bottom, GOLD_STOPS)[:, None, :], w, axis=1).astype(np.uint8))
-    outline = mask.filter(ImageFilter.MaxFilter(outline_px * 2 + 1)) if outline_px else mask
-    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    if glow_px:
-        layer.paste(GLOW, (0, 0), outline.filter(ImageFilter.GaussianBlur(glow_px)).point(lambda v: int(v * 0.85)))
-    layer.paste(OUTLINE, (0, 0), outline)
-    layer.paste(fill, (0, 0), mask)
-    edge = ImageChops.subtract(mask, ImageChops.offset(mask, 0, max(2, outline_px // 2)))
-    layer.paste((255, 255, 235, 255), (0, 0), edge.point(lambda v: int(v * 0.8)))
-    return layer
-
-
-def gold_text(text: str, size: int, glow: int = 24) -> Image.Image:
-    font = ImageFont.truetype(FONT, size)
-    l, t, r, b = font.getbbox(text)
-    pad = glow * 2 + size // 10
-    mask = Image.new("L", (r - l + pad * 2, b - t + pad * 2), 0)
-    ImageDraw.Draw(mask).text((pad - l, pad - t), text, font=font, fill=255)
-    return metal(mask, pad, pad + b - t, max(4, size // 18), glow)
-
-
-def white_text(text: str, size: int) -> Image.Image:
-    font = ImageFont.truetype(FONT, size)
-    stroke = max(3, size // 15)
-    l, t, r, b = font.getbbox(text, stroke_width=stroke)
-    pad = size // 3
-    layer = Image.new("RGBA", (r - l + pad * 2, b - t + pad * 2), (0, 0, 0, 0))
-    ImageDraw.Draw(layer).text((pad - l, pad - t), text, font=font, fill=(240, 240, 255, 255),
-                               stroke_width=stroke, stroke_fill=(20, 10, 40, 255))
-    out = Image.new("RGBA", layer.size, (0, 0, 0, 0))
-    out.paste((120, 160, 255, 255), (0, 0), layer.split()[3].filter(ImageFilter.GaussianBlur(size // 6)).point(lambda v: int(v * 0.7)))
-    out.alpha_composite(layer)
-    return out
-
-
-def sky(w: int, h: int, rays: bool = True, embers: int = 60) -> Image.Image:
-    """Purple night with a sunburst and a few rising embers."""
+def vignette(img: Image.Image, strength: float, floor: float, cy: float = 0.5) -> Image.Image:
+    """Darken toward the edges."""
+    w, h = img.size
     yy, xx = np.mgrid[0:h, 0:w]
-    r = np.sqrt(((xx - w / 2) / w) ** 2 + ((yy - h * 0.55) / h) ** 2)
-    k = np.clip(1 - r * 1.6, 0, 1)[..., None]
-    inner, outer = np.array(SKY_INNER, np.float32), np.array(SKY_OUTER, np.float32)
-    img = Image.fromarray((outer + (inner - outer) * k).astype(np.uint8)).convert("RGBA")
-    if rays:
-        size = int(max(w, h) * 1.3)
-        ray = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-        d = ImageDraw.Draw(ray)
-        c = size / 2
-        for i in range(18):
-            a0 = i / 18 * 2 * math.pi
-            a1 = a0 + math.pi / 18 * 0.8
-            d.polygon([(c, c), (c + c * 1.5 * math.cos(a0), c + c * 1.5 * math.sin(a0)),
-                       (c + c * 1.5 * math.cos(a1), c + c * 1.5 * math.sin(a1))], fill=(255, 150, 40, 46))
-        ry, rx = np.mgrid[0:size, 0:size]
-        fall = np.clip(1.15 - np.sqrt((rx - c) ** 2 + (ry - c) ** 2) / c, 0, 1) ** 1.4
-        ray.putalpha(Image.fromarray((np.array(ray.split()[3], np.float32) * fall).astype(np.uint8)))
-        img.alpha_composite(ray.filter(ImageFilter.GaussianBlur(3)), ((w - size) // 2, int(h * 0.55) - size // 2))
-    rnd = random.Random(7)
-    d = ImageDraw.Draw(img)
-    for _ in range(embers):
-        x, y, rr = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(1.2, 3.5) * w / 1920
-        d.ellipse([x - rr, y - rr, x + rr, y + rr], fill=(255, rnd.randint(150, 220), 40, rnd.randint(120, 220)))
-    return img
-
-
-def trophy(w: int, h: int) -> Image.Image:
-    """A gold trophy cup with "GM" on it: the Game Master's prize."""
-    mask = Image.new("L", (w, h), 0)
-    d = ImageDraw.Draw(mask)
-    cx = w / 2
-    cup_top, cup_w = h * 0.08, w * 0.56
-    cup_bottom = h * 0.52
-    # cup: a bowl tapering to the stem
-    d.polygon([(cx - cup_w / 2, cup_top), (cx + cup_w / 2, cup_top),
-               (cx + cup_w * 0.34, cup_bottom), (cx - cup_w * 0.34, cup_bottom)], fill=255)
-    d.ellipse([cx - cup_w * 0.34, cup_bottom - h * 0.08, cx + cup_w * 0.34, cup_bottom + h * 0.06], fill=255)
-    # handles
-    hw = max(6, int(w * 0.045))
-    for side in (-1, 1):
-        # A half ring centered just inside the cup's rim, so both ends join the cup.
-        x0 = cx + side * (cup_w / 2 - w * 0.04)
-        box = [x0 - w * 0.15, cup_top + h * 0.03, x0 + w * 0.15, cup_top + h * 0.29]
-        d.arc(box, start=270 if side > 0 else 90, end=90 if side > 0 else 270, fill=255, width=hw)
-    # stem, knot and two-step base
-    d.rectangle([cx - w * 0.05, cup_bottom, cx + w * 0.05, h * 0.74], fill=255)
-    d.ellipse([cx - w * 0.1, h * 0.62, cx + w * 0.1, h * 0.69], fill=255)
-    d.rectangle([cx - w * 0.22, h * 0.74, cx + w * 0.22, h * 0.83], fill=255)
-    d.rectangle([cx - w * 0.3, h * 0.83, cx + w * 0.3, h * 0.94], fill=255)
-    pad = int(w * 0.06)
-    big = Image.new("L", (w + pad * 2, h + pad * 2), 0)
-    big.paste(mask, (pad, pad))
-    cup = metal(big, pad + int(cup_top), pad + int(h * 0.94), max(4, w // 70), max(8, w // 30))
-    # "GM" engraved on the cup
-    font = ImageFont.truetype(FONT, int(cup_w * 0.32))
-    text = Image.new("RGBA", cup.size, (0, 0, 0, 0))
-    ImageDraw.Draw(text).text((pad + cx, pad + (cup_top + cup_bottom) / 2 - h * 0.02), "GM", font=font,
-                              fill=(120, 60, 10, 230), anchor="mm")
-    cup.alpha_composite(text)
-    return cup
+    r = np.sqrt(((xx - w / 2) / w) ** 2 + ((yy - h * cy) / h) ** 2)
+    k = np.clip(1.05 - r * strength, floor, 1)
+    a = np.asarray(img.convert("RGBA"), np.float32)
+    a[..., :3] *= k[..., None]
+    return Image.fromarray(a.astype(np.uint8), "RGBA")
 
 
 def fit(img: Image.Image, w: int, h: int) -> Image.Image:
@@ -152,58 +104,286 @@ def fit(img: Image.Image, w: int, h: int) -> Image.Image:
     return out
 
 
-def stacked(top: Image.Image, bottom: Image.Image, gap: int = 0) -> Image.Image:
-    w = max(top.width, bottom.width)
-    out = Image.new("RGBA", (w, top.height + bottom.height + gap), (0, 0, 0, 0))
-    out.alpha_composite(top, ((w - top.width) // 2, 0))
-    out.alpha_composite(bottom, ((w - bottom.width) // 2, top.height + gap))
+def place(img: Image.Image, layer: Image.Image, box_w: float, box_h: float, cx: float, cy: float) -> None:
+    """Scale layer to fit a box and center it on (cx, cy)."""
+    k = min(box_w / layer.width, box_h / layer.height)
+    layer = layer.resize((max(1, int(layer.width * k)), max(1, int(layer.height * k))), Image.LANCZOS)
+    img.alpha_composite(layer, (int(cx - layer.width / 2), int(cy - layer.height / 2)))
+
+
+def flat_text(text: str, face: str, size: int, rgb, outline=NAVY, outline_px: int = 3) -> Image.Image:
+    """Plain lettering with a thin outline, for taglines."""
+    m = text_mask(text, face, size, pad=20)
+    layer = Image.new("RGBA", m.size, (0, 0, 0, 0))
+    layer.paste(outline + (255,), (0, 0), m.filter(ImageFilter.MaxFilter(outline_px * 2 + 1)))
+    layer.paste(rgb + (255,), (0, 0), m)
+    return layer.crop(layer.getbbox())
+
+
+# ---------- Game Master: pressed silver on black ----------
+
+def pressed_silver(mask: Image.Image, glow: bool = True) -> Image.Image:
+    """Metal that looks pressed out from behind: a rounded bulge, lit from the top left."""
+    m = np.asarray(mask, np.float32) / 255
+    w, h = mask.size
+    k = max(h / 400, 0.4)   # bulge scales with the shape
+    height = blur(m, 3 * k) * 0.5 + blur(m, 8 * k) * 0.8 + blur(m, 18 * k)
+    gy, gx = np.gradient(height)
+    nx, ny, nz = -gx * 14 / k, -gy * 14 / k, np.ones_like(height)
+    n = np.sqrt(nx ** 2 + ny ** 2 + nz ** 2)
+    nx, ny, nz = nx / n, ny / n, nz / n
+    light = np.array([-0.5, -0.7, 0.6])
+    light /= np.linalg.norm(light)
+    diffuse = np.clip(nx * light[0] + ny * light[1] + nz * light[2], 0, 1)
+    half = light + np.array([0, 0, 1.0])
+    half /= np.linalg.norm(half)
+    spec = np.clip(nx * half[0] + ny * half[1] + nz * half[2], 0, 1) ** 60
+    falloff = 1.12 - 0.3 * np.linspace(0, 1, h)[:, None]
+    tone = 0.78 * (0.30 + 0.95 * diffuse) * falloff
+    rgb = np.stack([tone * 0.95, tone * 0.98, tone * 1.05], -1) + spec[..., None]
+
+    inside = np.asarray(mask.filter(ImageFilter.MaxFilter(5)), np.float32) / 255
+    alpha = inside
+    color = rgb * inside[..., None]
+    if glow:
+        g = blur(m, 30 * min(k, 1.0)) * 0.9   # a fixed-size glow, so big shapes don't glow past their edges
+        alpha = np.maximum(inside, g * 0.85)
+        color = color + (np.array(COOL, np.float32) / 255 * 0.55) * (1 - inside[..., None])
+    rgba = np.dstack([np.clip(color, 0, 1) * 255, alpha * 255]).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA")
+
+
+def silver_text(text: str, size: int, glow: bool = True) -> Image.Image:
+    return pressed_silver(text_mask(text, "orbitron", size, pad=size // 2), glow)
+
+
+def night(w: int, h: int) -> Image.Image:
+    """Black with a cool haze and a faint light streak, like the boot splash."""
+    img = vignette(Image.new("RGB", (w, h), (26, 30, 42)), 1.5, 0.02)
+    streak = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(streak)
+    d.ellipse([w * 0.02, h / 2 - h * 0.012, w * 0.98, h / 2 + h * 0.012], fill=255)
+    streak = streak.filter(ImageFilter.GaussianBlur(h * 0.02)).point(lambda v: int(v * 0.6))
+    img.paste(COOL + (255,), (0, 0), streak)
+    rnd = random.Random(7)
+    d = ImageDraw.Draw(img)
+    for _ in range(int(w * h / 30000)):
+        x, y, r = rnd.uniform(0, w), rnd.uniform(0, h), rnd.uniform(0.8, 2.2) * w / 1920
+        d.ellipse([x - r, y - r, x + r, y + r], fill=(200, 215, 255, rnd.randint(60, 170)))
+    return img
+
+
+def trophy_mask(w: int, h: int) -> Image.Image:
+    """The Game Master's prize: a cup on a stem and a two-step base, with "GM" cut into it."""
+    mask = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(mask)
+    cx = w / 2
+    cup_top, cup_w, cup_bottom = h * 0.08, w * 0.56, h * 0.52
+    d.polygon([(cx - cup_w / 2, cup_top), (cx + cup_w / 2, cup_top),
+               (cx + cup_w * 0.34, cup_bottom), (cx - cup_w * 0.34, cup_bottom)], fill=255)
+    d.ellipse([cx - cup_w * 0.34, cup_bottom - h * 0.08, cx + cup_w * 0.34, cup_bottom + h * 0.06], fill=255)
+    hw = max(6, int(w * 0.05))
+    for side in (-1, 1):
+        # a half ring centered just inside the rim, so both ends join the cup
+        x0 = cx + side * (cup_w / 2 - w * 0.04)
+        box = [x0 - w * 0.15, cup_top + h * 0.03, x0 + w * 0.15, cup_top + h * 0.29]
+        d.arc(box, start=270 if side > 0 else 90, end=90 if side > 0 else 270, fill=255, width=hw)
+    d.rectangle([cx - w * 0.05, cup_bottom, cx + w * 0.05, h * 0.74], fill=255)
+    d.ellipse([cx - w * 0.1, h * 0.62, cx + w * 0.1, h * 0.69], fill=255)
+    d.rectangle([cx - w * 0.22, h * 0.74, cx + w * 0.22, h * 0.83], fill=255)
+    d.rectangle([cx - w * 0.3, h * 0.83, cx + w * 0.3, h * 0.94], fill=255)
+    d.text((cx, (cup_top + cup_bottom) / 2 - h * 0.02), "GM", font=font("orbitron", int(cup_w * 0.3)),
+           fill=60, anchor="mm")   # a shallow dip: the bulge drops there, so it reads as engraved
+    pad = int(w * 0.18)   # room for the glow
+    out = Image.new("L", (w + pad * 2, h + pad * 2), 0)
+    out.paste(mask, (pad, pad))
     return out
 
 
-def title_card(w: int, h: int, small: str, big: str) -> Image.Image:
-    img = sky(w, h)
-    words = stacked(white_text(small, 110), gold_text(big, 260, glow=30), gap=-40)
-    img.alpha_composite(fit(words, int(w * 0.86), int(h * 0.7)), (int(w * 0.07), int(h * 0.15)))
+# ---------- Peril!: a quiz-show board ----------
+
+def clue_board(w: int, h: int) -> Image.Image:
+    """Six columns of blue clue squares, softly out of focus, lit in the middle."""
+    img = Image.new("RGBA", (w, h), (2, 4, 30, 255))
+    d = ImageDraw.Draw(img)
+    cols, rows = 6, 5
+    gap = max(4, w // 128)
+    cw, ch = (w - gap * (cols + 1)) / cols, (h - gap * (rows + 1)) / rows
+    for c in range(cols):
+        for r in range(rows):
+            x0, y0 = gap + c * (cw + gap), gap + r * (ch + gap)
+            d.rectangle([x0, y0, x0 + cw, y0 + ch], fill=(16, 30, 150, 255))
+            d.rectangle([x0 + gap * 0.4, y0 + gap * 0.4, x0 + cw - gap * 0.4, y0 + ch * 0.45], fill=(30, 50, 180, 255))
+    img = img.filter(ImageFilter.GaussianBlur(w / 256))
+    return vignette(img, 1.5, 0.25)
+
+
+def shear(img: Image.Image, amount: float) -> Image.Image:
+    """Lean the letters forward."""
+    w, h = img.size
+    extra = int(abs(amount) * h)
+    return img.transform((w + extra, h), Image.AFFINE, (1, amount, -extra if amount > 0 else 0, 0, 1, 0),
+                         resample=Image.BICUBIC)
+
+
+def extruded(mask: Image.Image, face_stops, outline_rgb, outline_px: int, side_front, side_back,
+             depth: int, dx: int, dy: int) -> Image.Image:
+    """Letters with a solid 3D side going down (and right), an outline, and a gradient face."""
+    pad = depth + outline_px + 40
+    w, h = mask.size[0] + pad * 2, mask.size[1] + pad * 2
+    m = Image.new("L", (w, h), 0)
+    m.paste(mask, (pad, pad))
+    ol = m.filter(ImageFilter.MaxFilter(outline_px * 2 + 1))
+    layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    shadow = ImageChops.offset(ol, dx * depth + 10, dy * depth + 14).filter(ImageFilter.GaussianBlur(14))
+    layer.paste((0, 0, 0, 255), (0, 0), shadow.point(lambda v: int(v * 0.6)))
+    for i in range(depth, 0, -1):   # back to front, darker at the back
+        k = i / depth
+        col = tuple(int(side_front[j] * (1 - k) + side_back[j] * k) for j in range(3))
+        layer.paste(col + (255,), (0, 0), ImageChops.offset(ol, dx * i, dy * i))
+    layer.paste(outline_rgb + (255,), (0, 0), ol)
+    layer.paste(vertical_fill((w, h), face_stops), (0, 0), m)
+    edge = ImageChops.subtract(m, ImageChops.offset(m, 0, max(2, outline_px // 2)))
+    layer.paste((255, 255, 255, 255), (0, 0), edge.point(lambda v: int(v * 0.7)))
+    return layer.crop(layer.getbbox())
+
+
+def peril_logo() -> Image.Image:
+    face = [(0, (255, 255, 255)), (0.55, (225, 235, 255)), (1, (160, 185, 245))]
+    return extruded(shear(text_mask("PERIL!", ARCHIVO, 260), -0.12), face, NAVY, 6,
+                    (40, 70, 200), (6, 12, 70), 18, 1, 1)
+
+
+# ---------- Household Quarrel!: a survey-show board ----------
+
+def answer_board(w: int, h: int) -> Image.Image:
+    """Two columns of numbered answer bars in gold frames, softly out of focus."""
+    img = Image.new("RGBA", (w, h), (4, 12, 50, 255))
+    d = ImageDraw.Draw(img)
+    rows = 4
+    mx, my, gx, gy = w * 0.06, h * 0.08, w * 0.03, h * 0.035
+    bw, bh = (w - 2 * mx - gx) / 2, (h - 2 * my - gy * (rows - 1)) / rows
+    frame = max(3, w // 320)
+    for col in range(2):
+        for row in range(rows):
+            x0, y0 = mx + col * (bw + gx), my + row * (bh + gy)
+            d.rounded_rectangle([x0, y0, x0 + bw, y0 + bh], radius=bh * 0.12, fill=(230, 170, 40, 255))
+            d.rounded_rectangle([x0 + frame, y0 + frame, x0 + bw - frame, y0 + bh - frame], radius=bh * 0.1,
+                                fill=(20, 60, 170, 255))
+            cx, cy, r = x0 + bw / 2, y0 + bh / 2, bh * 0.32
+            d.ellipse([cx - r * 1.5, cy - r, cx + r * 1.5, cy + r], fill=(10, 30, 110, 255),
+                      outline=(255, 255, 255, 255), width=max(2, frame - 1))
+            d.text((cx, cy), str(col * rows + row + 1), font=font(ARCHIVO, int(bh * 0.45)),
+                   fill=(255, 255, 255, 255), anchor="mm")
+    img = img.filter(ImageFilter.GaussianBlur(w / 210))
+    return vignette(img, 1.4, 0.3)
+
+
+def arch(mask: Image.Image, bend: int) -> Image.Image:
+    """Bend lettering into an arch: the middle rises, the ends stay put."""
+    a = np.asarray(mask)
+    h, w = a.shape
+    out = np.zeros((h + bend, w), a.dtype)
+    for x in range(w):
+        dy = int(bend * (1 - (2 * x / w - 1) ** 2))
+        out[bend - dy:bend - dy + h, x] = a[:, x]
+    return Image.fromarray(out, "L")
+
+
+def quarrel_logo() -> Image.Image:
+    """HOUSEHOLD over a big arched QUARREL! in gold slab letters, spilling out of a gold-rimmed oval."""
+    gold = [(0, (255, 248, 200)), (0.4, (255, 210, 50)), (1, (235, 125, 10))]
+    red_edge = dict(outline_rgb=(150, 10, 10), side_front=(200, 30, 20), side_back=(90, 0, 0))
+    big = extruded(arch(text_mask("QUARREL!", SLAB, 230), 26), gold, outline_px=8, depth=14, dx=0, dy=1, **red_edge)
+    small = extruded(arch(text_mask("HOUSEHOLD", SLAB, 120), 14), gold, outline_px=5, depth=8, dx=0, dy=1, **red_edge)
+
+    bw, bh = int(big.width * 0.86), int(big.width * 0.5)   # the letters run past the oval's sides
+    w, h = big.width + 40, bh + 60
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ox, oy = (w - bw) // 2, 30
+    rim = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(rim).ellipse([ox, oy, ox + bw, oy + bh], fill=255)
+    out.paste((0, 0, 20, 255), (0, 0), ImageChops.offset(rim, 0, 16).filter(ImageFilter.GaussianBlur(18))
+              .point(lambda v: int(v * 0.6)))
+    out.paste(vertical_fill((w, h), [(0, (255, 236, 150)), (0.5, (220, 140, 20)), (1, (255, 220, 110))]),
+              (0, 0), rim)
+    inner = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(inner).ellipse([ox + 22, oy + 22, ox + bw - 22, oy + bh - 22], fill=255)
+    out.paste(vertical_fill((w, h), [(0, (14, 30, 90)), (1, (3, 8, 34))]), (0, 0), inner)
+    # a warm glow behind the words
+    glow = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(glow).ellipse([w * 0.25, h * 0.3, w * 0.75, h * 0.75], fill=255)
+    glow = ImageChops.multiply(glow.filter(ImageFilter.GaussianBlur(h * 0.12)), inner)
+    out.paste((255, 200, 110, 255), (0, 0), glow.point(lambda v: int(v * 0.45)))
+
+    place(out, small, bw * 0.62, bh * 0.24, w / 2, oy + bh * 0.3)
+    place(out, big, w, bh * 0.48, w / 2, oy + bh * 0.6)
+    return out
+
+
+# ---------- whole cards for the menu ----------
+
+def peril_card(w: int, h: int) -> Image.Image:
+    img = clue_board(w, h)
+    place(img, silver_text("GAME MASTER", 120), w * 0.42, h * 0.16, w / 2, h * 0.17)
+    place(img, peril_logo(), w * 0.82, h * 0.5, w / 2, h * 0.52)
+    place(img, flat_text(PERIL_TAGLINE, ARCHIVO, 60, GOLD_TEXT), w * 0.42, h * 0.06, w / 2, h * 0.84)
     return img
+
+
+def quarrel_card(w: int, h: int) -> Image.Image:
+    img = answer_board(w, h)
+    place(img, silver_text("GAME MASTER", 120), w * 0.36, h * 0.13, w / 2, h * 0.1)
+    place(img, quarrel_logo(), w * 0.86, h * 0.7, w / 2, h * 0.52)
+    place(img, flat_text(QUARREL_TAGLINE, ARCHIVO, 60, GOLD_TEXT), w * 0.42, h * 0.055, w / 2, h * 0.92)
+    return img
+
+
+def marquee(logo: Image.Image) -> Image.Image:
+    """The game's logo for the menu: GAME MASTER above the game's own logo, on clear."""
+    gm = silver_text("GAME MASTER", 120)
+    gm = gm.resize((int(logo.width * 0.5), int(gm.height * logo.width * 0.5 / gm.width)), Image.LANCZOS)
+    gm = gm.crop(gm.getbbox())
+    gap = logo.height // 12
+    out = Image.new("RGBA", (logo.width, gm.height + gap + logo.height), (0, 0, 0, 0))
+    out.alpha_composite(gm, ((out.width - gm.width) // 2, 0))
+    out.alpha_composite(logo, (0, gm.height + gap))
+    return fit(out, 800, 300)
 
 
 def main() -> None:
     # The system in Batocera's menu ("Game Master"), sized like the theme's Ports art.
     system = ART / "system"
     system.mkdir(parents=True, exist_ok=True)
-    sky(1280, 720).convert("RGB").save(system / "fanart.jpg", quality=90)
-    fit(gold_text("GAME MASTER", 220, glow=20), 989, 360).save(system / "logo.png", optimize=True)
-    fit(trophy(600, 600), 617, 278).save(system / "hardware.png", optimize=True)
-    fit(trophy(420, 760), 431, 800).save(system / "character.png", optimize=True)
+    night(1280, 720).convert("RGB").save(system / "fanart.jpg", quality=90)
+    fit(silver_text("GAME MASTER", 220), 989, 360).save(system / "logo.png", optimize=True)
+    cup = pressed_silver(trophy_mask(600, 600))
+    fit(cup, 617, 278).save(system / "hardware.png", optimize=True)
+    fit(pressed_silver(trophy_mask(420, 760)), 431, 800).save(system / "character.png", optimize=True)
 
-    # Game Master Peril: the game's picture, logo (marquee) and thumbnail in the list.
+    # Each game: its picture, logo (marquee) and thumbnail in the menu's list.
     games = ART / "games"
     games.mkdir(parents=True, exist_ok=True)
-    title_card(1280, 720, "GAME MASTER", "PERIL!").convert("RGB").save(games / "peril-image.png", optimize=True)
-    fit(stacked(white_text("GAME MASTER", 90), gold_text("PERIL!", 200, glow=16), gap=-30), 800, 300) \
-        .save(games / "peril-marquee.png", optimize=True)
-    title_card(640, 360, "GAME MASTER", "PERIL!").convert("RGB").save(games / "peril-thumb.png", optimize=True)
+    for old in games.glob("survey-*.png"):
+        old.unlink()
+    peril_card(1280, 720).convert("RGB").save(games / "peril-image.png", optimize=True)
+    peril_card(640, 360).convert("RGB").save(games / "peril-thumb.png", optimize=True)
+    marquee(peril_logo()).save(games / "peril-marquee.png", optimize=True)
+    quarrel_card(1280, 720).convert("RGB").save(games / "quarrel-image.png", optimize=True)
+    quarrel_card(640, 360).convert("RGB").save(games / "quarrel-thumb.png", optimize=True)
+    marquee(quarrel_logo()).save(games / "quarrel-marquee.png", optimize=True)
 
-    # Game Master Survey Showdown: the same three, with the name on two lines.
-    survey_words = stacked(gold_text("SURVEY", 230, glow=24), gold_text("SHOWDOWN", 230, glow=24), gap=-50)
-    for name, (w, h) in (("survey-image", (1280, 720)), ("survey-thumb", (640, 360))):
-        card = sky(w, h)
-        words = stacked(white_text("GAME MASTER", 110), survey_words, gap=-20)
-        card.alpha_composite(fit(words, int(w * 0.86), int(h * 0.78)), (int(w * 0.07), int(h * 0.11)))
-        card.convert("RGB").save(games / f"{name}.png", optimize=True)
-    fit(stacked(white_text("GAME MASTER", 90), survey_words, gap=-20), 800, 300) \
-        .save(games / "survey-marquee.png", optimize=True)
-
-    # The title screen the TV shows before "Grab a controller", in layers that
-    # static/title.js animates: the night sky, then each line of the title.
-    # (The spinning sunburst and the embers are drawn by the page itself.)
+    # The title screens the TV shows before "Grab a controller", in layers that
+    # static/title.js animates: each game's backdrop, GAME MASTER, then the game's logo.
     title = ROOT / "static" / "title"
     title.mkdir(exist_ok=True)
-    sky(1920, 1080, rays=False, embers=0).convert("RGB").save(title / "sky.jpg", quality=88)
-    white_text("GAME MASTER", 110).save(title / "game-master.png", optimize=True)
-    gold_text("PERIL!", 260, glow=30).save(title / "peril.png", optimize=True)
-    stacked(gold_text("SURVEY", 230, glow=30), gold_text("SHOWDOWN", 230, glow=30), gap=-50) \
-        .save(title / "survey.png", optimize=True)
+    for old in ("sky.jpg", "survey.png"):
+        (title / old).unlink(missing_ok=True)
+    silver_text("GAME MASTER", 110).save(title / "game-master.png", optimize=True)
+    clue_board(1920, 1080).convert("RGB").save(title / "peril-bg.jpg", quality=88)
+    peril_logo().save(title / "peril.png", optimize=True)
+    answer_board(1920, 1080).convert("RGB").save(title / "quarrel-bg.jpg", quality=88)
+    quarrel_logo().save(title / "quarrel.png", optimize=True)
     print("art written")
 
 

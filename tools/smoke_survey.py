@@ -1,4 +1,4 @@
-"""Browser smoke test for Survey Showdown: a whole game, the way people play it.
+"""Browser smoke test for Household Quarrel: a whole game, the way people play it.
 
 Opens the TV page, the judge's card (a phone) and a player's phone buzzer in
 headless Chromium, then plays: the phone joins Red (the TV shows it), buzzes
@@ -98,7 +98,7 @@ def play(browser: Browser, base: str) -> None:
     tv = Page(browser, f"{base}/survey", 1920, 1080, mobile=False)
     tv.wait_text("Press any button")
     tv.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")
-    tv.wait_text("Survey Showdown")
+    tv.wait_text("Household Quarrel")
     tv.tap("New game")
     tv.wait_text("Phone buzzers", "Judge's card", "no phones yet")
     tv.tap("3", exact=True)                                    # three rounds
@@ -155,7 +155,7 @@ def play(browser: Browser, base: str) -> None:
             wait_for(lambda: sum(a["up"] for a in state(base)["round"]["answers"]) == up, f"answer {up} up")
     tv.wait_text("Triple points")
     judge.tap("Final scores")
-    tv.wait_text("Survey Showdown champions", "Bonus round: Blue")
+    tv.wait_text("Household Quarrel champions", "Bonus round: Blue")
     ok("three rounds, last one triple, final scores")
 
     # The bonus round: answers tapped on the card during the clock, covered on the TV.

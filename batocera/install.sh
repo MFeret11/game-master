@@ -14,8 +14,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Peril" "Game Master Survey Showdown")
-OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy")   # earlier names, removed on update
+GAMES=("Game Master Peril" "Game Master Household Quarrel")
+OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown")   # earlier names, removed on update
 THEMES=/userdata/themes
 
 echo "Copying the app..."
@@ -49,7 +49,7 @@ grep -q "^gmparty.emulator=" "$CONF" || printf 'gmparty.emulator=sh\ngmparty.cor
 grep -q "^gmparty.bezel=" "$CONF" || echo "gmparty.bezel=none" >> "$CONF"
 mkdir -p "$ROMS/images"
 for game in "${OLD_GAMES[@]}"; do rm -f "$ROMS/$game.sh" "$ROMS/$game.sh.keys"; done
-rm -f "$ROMS/images/trivia.png" "$ROMS"/images/jeopardy-*.png
+rm -f "$ROMS/images/trivia.png" "$ROMS"/images/jeopardy-*.png "$ROMS"/images/survey-*.png
 for game in "${GAMES[@]}"; do
   cp "$REPO/batocera/launch.sh" "$ROMS/$game.sh"
   chmod +x "$ROMS/$game.sh"

@@ -1,4 +1,4 @@
-// Survey Showdown on the TV (gamemaster/survey.py). Like Peril, this one
+// Household Quarrel on the TV (gamemaster/survey.py). Like Peril, this one
 // page is both the big screen and the controls.
 //
 // The TV never gets an answer before it's up: the server leaves the words out.
@@ -13,17 +13,17 @@ import { Live, h } from "/static/live.js";
 import * as fx from "/static/fx.js";
 import { setupGamepads, setServerPads } from "/static/gamepad.js";
 import { ask, dialogOpen } from "/static/ask.js";
-import { showTitle } from "/static/title.js";
+import { showTitle, TITLES } from "/static/title.js";
 import { phoneBadge, phonesChanged } from "/static/phones.js";
 import { sounds, thinkUntil, stopThinking } from "/static/sounds.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { strike: "x", undo: "u", reveal: " " };
-const TITLE = { src: "/static/title/survey.png", alt: "Survey Showdown" };
+const TITLE = TITLES.quarrel;
 const BOARD_SLOTS = 8;            // two columns of four, like survey.MAX_ANSWERS
 const MULTIPLIER_NAMES = { 2: "Double points", 3: "Triple points" };
 
-let game = null;        // the latest Survey Showdown view from the server
+let game = null;        // the latest Household Quarrel view from the server
 let drawnKey = "";
 let busy = false;
 let countdown = null;
@@ -109,7 +109,7 @@ function draw() {
 function drawStart() {
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("h1", { class: "jp-big-title" }, "Survey Showdown"),
+      h("h1", { class: "jp-big-title" }, "Household Quarrel!"),
       h("p", { class: "jp-muted big" }, "Two teams. Guess what most people said."),
       button("New game", () => act("new"), { padDefault: true })));
   $("controls").replaceChildren();
@@ -260,7 +260,7 @@ function drawWinner() {
   const tie = winners.length > 1;
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Survey Showdown champions"),
+      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Household Quarrel champions"),
       h("h1", { class: `jp-big-title ${tie ? "" : teamClass(winners[0].team)}` }, winners.map((t) => t.name).join(" & ")),
       h("p", { class: "jp-muted big" }, game.teams.map((t) => `${t.name} ${t.score}`).join(" · ")),
       h("p", { class: "jp-muted" }, `Bonus round: two players, five questions, ${game.bonus?.target ?? 200} points to win.`)));

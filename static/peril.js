@@ -127,7 +127,7 @@ function drawStart() {
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
       h("h1", { class: "jp-big-title" }, "Peril!"),
-      h("p", { class: "jp-muted" }, "Definitely not a famous quiz show. Real clues, six random categories. Two or more teams, buzzers on your phones."),
+      h("p", { class: "jp-muted" }, "The famous quiz game. Real clues, six random categories. Two or more teams, buzzers on your phones."),
       difficultyPicker(game?.difficulty || "mixed", (d) => act("new", { difficulty: d }), "Pick a difficulty to make a board")),
   );
   $("controls").replaceChildren();

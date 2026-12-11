@@ -82,7 +82,7 @@ export function final(first = "Final", second = "Peril!") {
   show("final", null, TIMING.final, h("div", { class: "fx-word" }, word(first), h("br"), word(second)));
 }
 
-// Survey Showdown: a wrong guess. Big red X's, one per strike so far (1 to 3).
+// Household Quarrel: a wrong guess. Big red X's, one per strike so far (1 to 3).
 export function strike(count = 1) {
   show("strike", null, TIMING.strike,
     h("div", { class: "fx-xs" }, ...Array.from({ length: Math.max(1, Math.min(count, 3)) }, (_, i) =>

@@ -1,6 +1,6 @@
 # Game Master
 
-Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, a trivia game that is definitely not a famous quiz show, with real clues and phone buzzers.
+Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, our take on the famous quiz game, with real clues and phone buzzers.
 
 The full plan is in [SPEC.md](SPEC.md).
 
@@ -8,7 +8,7 @@ The full plan is in [SPEC.md](SPEC.md).
 
 **Peril is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Double Troubles, the laptop running the board, and Final Peril with wagers. The rest of the night runs by hand this year.
 
-**Survey Showdown is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and a bonus round. The judge reads the answers off a phone.
+**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and a bonus round. The judge reads the answers off a phone.
 
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
@@ -32,9 +32,9 @@ uv run python -m gamemaster.clues
 
 Categories never repeat from one board to the next.
 
-## Playing Survey Showdown
+## Playing Household Quarrel
 
-Open `/survey` (on a console: **Game Master Survey Showdown** in the menu).
+Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 
 1. Name the two teams and pick 3 to 6 rounds. The judge scans the **judge's card** QR code: a phone page with every answer, for the judge's eyes only.
 2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, or keys **1** and **2**) answers. The judge taps matching answers on the card to put them up (or **Miss**), then picks the team that plays.
@@ -76,7 +76,7 @@ The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app
 - **Teams only buzz,** with any face button. Phones still join as buzzers by QR code, and can rename their team.
 - **Quitting:** the Judge menu, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
 
-The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) with the Bungee font (SIL Open Font License); the sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)).
+The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) with three free fonts, Orbitron, Archivo Black and Titan One (SIL Open Font License, in [`batocera/art/fonts/`](batocera/art/fonts/)); the sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)).
 
 ## Your own games
 
@@ -94,7 +94,7 @@ GM_PORT=8765 uv run python -m gamemaster  # run (Peril at /peril, buzzers at /bu
 uv run pytest                             # unit + API + WebSocket tests
 uv run python tools/smoke.py              # two phones in headless Chromium
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
-uv run python tools/smoke_survey.py       # a whole Survey Showdown game: TV, judge's card, phone buzzer
+uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/render_sounds.py out/ # the jingles as WAV files, to listen to
 ```
 

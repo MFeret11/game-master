@@ -218,7 +218,7 @@ export const sounds = {
     [[392, 0], [370, 0.32], [349, 0.64]].forEach(([f, at]) => tone(f, 0.3, "sawtooth", { at, volume: 0.1 }));
     tone(330, 1.1, "sawtooth", { at: 0.96, volume: 0.1, wobble: 9 });
   },
-  // Survey Showdown: an answer flips up (a bright two-note ding), and a strike (a harsh low buzz).
+  // Household Quarrel: an answer flips up (a bright two-note ding), and a strike (a harsh low buzz).
   ding: () => {
     tone(1319, 0.5, "sine", { volume: 0.2 });
     tone(1760, 0.7, "sine", { at: 0.09, volume: 0.18 });

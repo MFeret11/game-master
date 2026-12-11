@@ -3,7 +3,7 @@
   <game>
     <path>./Game Master Peril.sh</path>
     <name>Game Master Peril</name>
-    <desc>Definitely not a famous quiz show. Real quiz-show clues for 2 to 6 teams. Each controller picks a team or the one Judge: team controllers buzz in, the Judge runs the board. Phones can join as buzzers too. Scores save as you play, so a relaunch picks up where you left off.</desc>
+    <desc>The famous quiz game. Real quiz-show clues for 2 to 6 teams. Each controller picks a team or the one Judge: team controllers buzz in, the Judge runs the board. Phones can join as buzzers too. Scores save as you play, so a relaunch picks up where you left off.</desc>
     <image>./images/peril-image.png</image>
     <marquee>./images/peril-marquee.png</marquee>
     <thumbnail>./images/peril-thumb.png</thumbnail>
@@ -14,12 +14,12 @@
     <releasedate>20261209T000000</releasedate>
   </game>
   <game>
-    <path>./Game Master Survey Showdown.sh</path>
-    <name>Game Master Survey Showdown</name>
-    <desc>Two teams guess the most popular answers to survey questions: a face-off on the buzzers, three strikes and the other team can steal, and a bonus round for the winners. The judge reads the answers off a phone (scan the code on the TV). Questions are written best guesses, not a real survey.</desc>
-    <image>./images/survey-image.png</image>
-    <marquee>./images/survey-marquee.png</marquee>
-    <thumbnail>./images/survey-thumb.png</thumbnail>
+    <path>./Game Master Household Quarrel.sh</path>
+    <name>Game Master Household Quarrel</name>
+    <desc>The famous survey game. Two teams guess the most popular answers to survey questions: a face-off on the buzzers, three strikes and the other team can steal, and a bonus round for the winners. The judge reads the answers off a phone (scan the code on the TV). Questions are written best guesses, not a real survey.</desc>
+    <image>./images/quarrel-image.png</image>
+    <marquee>./images/quarrel-marquee.png</marquee>
+    <thumbnail>./images/quarrel-thumb.png</thumbnail>
     <developer>Game Master</developer>
     <publisher>Game Master</publisher>
     <genre>Party / Trivia</genre>

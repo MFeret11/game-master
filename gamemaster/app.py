@@ -127,7 +127,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     version = static_version()   # read once: an update means a restart
     clue_db: dict = {}               # opened on first use; may download the clues first
     clue_lock = asyncio.Lock()
-    # The Survey Showdown questions, read once (a bad file stops the server with the reason).
+    # The Household Quarrel questions, read once (a bad file stops the server with the reason).
     question_bank = survey.load_bank(survey.bank_path(data_dir))
 
     # On a console (batocera/launch.sh sets GM_GAMEPADS=1) the server reads the
@@ -280,7 +280,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.post("/api/survey")
     async def survey_action(body: SurveyBody):
-        """Every Survey Showdown control, from the TV or the judge's card, goes through here."""
+        """Every Household Quarrel control, from the TV or the judge's card, goes through here."""
         party_id = the_party()["id"]
         b = body
         actions = {

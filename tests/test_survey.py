@@ -1,4 +1,4 @@
-"""Survey Showdown: the question file, the round rules, undo, the bonus round, and the HTTP API."""
+"""Household Quarrel: the question file, the round rules, undo, the bonus round, and the HTTP API."""
 
 import pytest
 import yaml

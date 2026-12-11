@@ -4,7 +4,7 @@
 // first team in and ignores the rest. The phone never sees a clue or an answer.
 // Teams are numbered 1, 2, 3...; the phone remembers the number.
 //
-// /buzz is Peril's; /buzz?game=survey is Survey Showdown's, where only the
+// /buzz is Peril's; /buzz?game=survey is Household Quarrel's, where only the
 // face-off is buzzed (one player from each team at the front).
 
 import { Live, h } from "/static/live.js";
@@ -63,7 +63,7 @@ function draw() {
   drawButton(label, state);
 }
 
-// Survey Showdown: live only on a face-off nobody has buzzed yet.
+// Household Quarrel: live only on a face-off nobody has buzzed yet.
 function surveyState() {
   const r = game?.status === "rounds" ? game.round : null;
   if (game?.status === "bonus") return ["Bonus round!", "idle"];

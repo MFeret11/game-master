@@ -1,4 +1,4 @@
-"""Survey Showdown: two teams guess the most popular answers to a survey question.
+"""Household Quarrel: two teams guess the most popular answers to a survey question.
 
 The questions are written best guesses (games/survey.yaml), not a real survey.
 
@@ -183,7 +183,7 @@ def new_game(conn, party_id: int, rounds: int | None = None) -> int:
         ).lastrowid
         for number, name in enumerate(names, start=1):
             conn.execute("INSERT INTO survey_team (game_id, team, name) VALUES (?, ?, ?)", (game_id, number, name))
-        _event(conn, party_id, None, "survey_new", "Survey Showdown: a new game")
+        _event(conn, party_id, None, "survey_new", "Household Quarrel: a new game")
     return game_id
 
 
@@ -192,7 +192,7 @@ def set_rounds(conn, party_id: int, rounds: int) -> None:
     _check_rounds(rounds)
     with transaction(conn):
         conn.execute("UPDATE survey_game SET rounds = ? WHERE id = ?", (rounds, game["id"]))
-        _event(conn, party_id, None, "survey_rounds", f"Survey Showdown: {rounds} rounds")
+        _event(conn, party_id, None, "survey_rounds", f"Household Quarrel: {rounds} rounds")
 
 
 def rename_team(conn, party_id: int, team: int, name: str) -> None:
@@ -208,7 +208,7 @@ def rename_team(conn, party_id: int, team: int, name: str) -> None:
         raise ActionError("The other team already has that name.", "bad_name")
     with transaction(conn):
         conn.execute("UPDATE survey_team SET name = ? WHERE game_id = ? AND team = ?", (clean, game["id"], team))
-        _event(conn, party_id, None, "survey_names", f"Survey Showdown: team {team} is now {clean}")
+        _event(conn, party_id, None, "survey_names", f"Household Quarrel: team {team} is now {clean}")
 
 
 def start(conn, bank: list[Question], party_id: int) -> None:
@@ -217,7 +217,7 @@ def start(conn, bank: list[Question], party_id: int) -> None:
         conn.execute("UPDATE survey_game SET status = 'rounds' WHERE id = ?", (game["id"],))
         _add_rounds(conn, bank, game, "main", [1])
         names = [t["name"] for t in teams(conn, game["id"])]
-        _event(conn, party_id, None, "survey_start", "Survey Showdown: " + " vs ".join(names))
+        _event(conn, party_id, None, "survey_start", "Household Quarrel: " + " vs ".join(names))
 
 
 # Playing a round ------------------------------------------------------------------------
@@ -306,10 +306,10 @@ def next_round(conn, bank: list[Question], party_id: int) -> None:
     with transaction(conn):
         if rnd["number"] >= game["rounds"]:
             conn.execute("UPDATE survey_game SET status = 'done' WHERE id = ?", (game["id"],))
-            _event(conn, party_id, None, "survey_done", "Survey Showdown: final scores")
+            _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
         else:
             _add_rounds(conn, bank, game, "main", [rnd["number"] + 1])
-            _event(conn, party_id, None, "survey_round", f"Survey Showdown: round {rnd['number'] + 1}")
+            _event(conn, party_id, None, "survey_round", f"Household Quarrel: round {rnd['number'] + 1}")
 
 
 def finish_early(conn, party_id: int) -> None:
@@ -320,7 +320,7 @@ def finish_early(conn, party_id: int) -> None:
     with transaction(conn):
         # The number of rounds stays as set: the next game starts with it again.
         conn.execute("UPDATE survey_game SET status = 'done' WHERE id = ?", (game["id"],))
-        _event(conn, party_id, None, "survey_done", "Survey Showdown: final scores")
+        _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
 
 
 # The bonus round ---------------------------------------------------------------------------
@@ -702,7 +702,7 @@ def _bonus_view(conn, game, secret: bool) -> dict:
 def _game(conn, party_id: int, *statuses: str) -> sqlite3.Row:
     game = current_game(conn, party_id)
     if not game:
-        raise ActionError("Start a Survey Showdown game first.", "no_game")
+        raise ActionError("Start a Household Quarrel game first.", "no_game")
     if statuses and game["status"] not in statuses:
         raise ActionError("That doesn't work right now.", "wrong_step", status=game["status"])
     return game
