@@ -66,7 +66,6 @@ function draw() {
 // Household Quarrel: live only on a face-off nobody has buzzed yet.
 function surveyState() {
   const r = game?.status === "rounds" ? game.round : null;
-  if (game?.status === "bonus") return ["Bonus round!", "idle"];
   if (game?.status === "done") return ["Final scores are up", "idle"];
   if (!r) return ["Wait for the face-off", "idle"];
   if (r.phase === "faceoff" && !r.buzzed) return ["BUZZ", "live"];

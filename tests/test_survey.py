@@ -1,4 +1,4 @@
-"""Household Quarrel: the question file, the round rules, undo, the bonus round, and the HTTP API."""
+"""Household Quarrel: the question file, the round rules, undo, sudden death, and the HTTP API."""
 
 import pytest
 import yaml
@@ -35,6 +35,13 @@ def started(conn, party_id, rounds=4):
 
 def rnd(conn, party_id):
     return survey.view(conn, party_id)["round"]
+
+
+def plays(conn, party_id, team):
+    """Win the face-off with the #1 answer (40, in the bank) and play the board."""
+    survey.buzz(conn, party_id, team)
+    survey.reveal(conn, party_id, 1)
+    survey.take_control(conn, party_id, team)
 
 
 # The question file ------------------------------------------------------------------
@@ -114,6 +121,9 @@ def test_faceoff_then_play_until_the_board_is_cleared(conn, party_id):
     assert survey.buzz(conn, party_id, 2)
     assert not survey.buzz(conn, party_id, 1)          # too late
     survey.reveal(conn, party_id, 2)                    # 30, on the face-off: in the bank
+    survey.strike(conn, party_id)                       # team 1 can't beat it
+    r = rnd(conn, party_id)
+    assert r["phase"] == "choose" and r["faceoff_winner"] == 2
     survey.take_control(conn, party_id, 2)
     for rank in (1, 3, 4):
         survey.reveal(conn, party_id, rank)
@@ -124,24 +134,23 @@ def test_faceoff_then_play_until_the_board_is_cleared(conn, party_id):
 
 def test_three_strikes_then_a_steal_takes_the_bank(conn, party_id):
     started(conn, party_id)
-    survey.take_control(conn, party_id, 1)
-    survey.reveal(conn, party_id, 1)                    # 40
+    plays(conn, party_id, 1)                            # 40
     for _ in range(3):
         survey.strike(conn, party_id)
     assert rnd(conn, party_id)["phase"] == "steal"
     survey.reveal(conn, party_id, 4)                    # the other team: 10
     r = rnd(conn, party_id)
-    assert r["phase"] == "over" and r["winner"] == 2 and r["stolen"] and r["bank"] == 50
+    assert r["phase"] == "over" and r["winner"] == 2 and r["stolen"] and r["bank"] == 40   # the steal answer adds nothing
     # The rest go up for show, for no points.
     survey.reveal_rest(conn, party_id)
     r = rnd(conn, party_id)
-    assert all(a["up"] for a in r["answers"]) and r["bank"] == 50
+    assert all(a["up"] for a in r["answers"]) and r["bank"] == 40
     assert [a["scored"] for a in r["answers"]] == [True, False, False, True]
 
 
 def test_a_missed_steal_leaves_the_bank_with_the_team_that_played(conn, party_id):
     started(conn, party_id)
-    survey.take_control(conn, party_id, 1)
+    plays(conn, party_id, 1)
     survey.reveal(conn, party_id, 3)
     for _ in range(4):
         survey.strike(conn, party_id)                   # three, then the steal misses
@@ -155,23 +164,90 @@ def test_faceoff_misses_are_not_strikes(conn, party_id):
     started(conn, party_id)
     survey.buzz(conn, party_id, 1)
     survey.strike(conn, party_id)
-    survey.strike(conn, party_id)
-    survey.take_control(conn, party_id, 2)
+    survey.strike(conn, party_id)                       # both missed: the next pair buzzes
+    plays(conn, party_id, 2)
     r = rnd(conn, party_id)
     assert r["faceoff_misses"] == 2 and r["strikes"] == 0 and r["phase"] == "play"
+
+
+def test_the_top_answer_wins_the_faceoff_on_the_spot(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    survey.reveal(conn, party_id, 1)
+    r = rnd(conn, party_id)
+    assert r["phase"] == "choose" and r["faceoff_winner"] == 1 and r["bank"] == 40
+
+
+def test_the_other_player_wins_with_a_higher_answer(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    survey.reveal(conn, party_id, 3)                    # 20: not the top, so team 2 answers
+    r = rnd(conn, party_id)
+    assert r["phase"] == "faceoff" and r["answering"] == 2 and r["to_beat"] == 3
+    survey.reveal(conn, party_id, 2)                    # 30 beats 20
+    r = rnd(conn, party_id)
+    assert r["faceoff_winner"] == 2 and r["bank"] == 50
+
+
+def test_a_lower_answer_loses_the_faceoff(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 2)
+    survey.reveal(conn, party_id, 2)
+    survey.reveal(conn, party_id, 4)                    # team 1's 10 doesn't beat 30
+    assert rnd(conn, party_id)["faceoff_winner"] == 2
+
+
+def test_after_a_miss_any_answer_on_the_board_wins(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    survey.strike(conn, party_id)
+    r = rnd(conn, party_id)
+    assert r["answering"] == 2 and r["second_answer"] and r["to_beat"] is None
+    survey.reveal(conn, party_id, 4)
+    assert rnd(conn, party_id)["faceoff_winner"] == 2
+
+
+def test_both_miss_and_the_next_pair_buzzes(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    survey.strike(conn, party_id)
+    survey.strike(conn, party_id)
+    r = rnd(conn, party_id)
+    assert r["phase"] == "faceoff" and r["buzzed"] is None and r["answering"] is None
+    assert survey.buzz(conn, party_id, 2)
+
+
+def test_faceoff_answers_wait_for_a_buzz(conn, party_id):
+    started(conn, party_id)
+    with pytest.raises(ActionError, match="buzzed"):
+        survey.reveal(conn, party_id, 1)
+    with pytest.raises(ActionError, match="buzzed"):
+        survey.strike(conn, party_id)
+
+
+def test_the_winner_plays_or_passes(conn, party_id):
+    started(conn, party_id)
+    with pytest.raises(ActionError):
+        survey.take_control(conn, party_id, 1)          # nobody has won the face-off yet
+    survey.buzz(conn, party_id, 1)
+    survey.reveal(conn, party_id, 1)
+    with pytest.raises(ActionError, match="play or pass"):
+        survey.reveal(conn, party_id, 2)
+    survey.take_control(conn, party_id, 2)              # team 1 passes
+    r = rnd(conn, party_id)
+    assert r["phase"] == "play" and r["control"] == 2
 
 
 def test_later_rounds_multiply_and_the_game_ends_after_the_last(conn, party_id):
     started(conn, party_id, rounds=3)
     for n in range(3):
-        survey.take_control(conn, party_id, 1)
-        survey.reveal(conn, party_id, 4)                # 10
+        plays(conn, party_id, 1)                        # 40
         for _ in range(4):
             survey.strike(conn, party_id)
         survey.next_round(conn, BANK, party_id)
     view = survey.view(conn, party_id)
     assert view["status"] == "done"
-    assert view["teams"][0]["score"] == 10 * (1 + 2 + 3)
+    assert view["teams"][0]["score"] == 40 * (1 + 2 + 3)
     assert view["winners"] == [1]
 
 
@@ -181,8 +257,8 @@ def test_next_round_waits_for_the_round_to_end_and_questions_dont_repeat(conn, p
         survey.next_round(conn, BANK, party_id)
     seen = {rnd(conn, party_id)["question"]}
     for _ in range(3):
-        survey.take_control(conn, party_id, 1)
-        for rank in (1, 2, 3, 4):
+        plays(conn, party_id, 1)
+        for rank in (2, 3, 4):
             survey.reveal(conn, party_id, rank)
         survey.next_round(conn, BANK, party_id)
         seen.add(rnd(conn, party_id)["question"])
@@ -201,16 +277,17 @@ def test_swap_only_before_anyone_answers(conn, party_id):
 
 def test_finish_early(conn, party_id):
     started(conn, party_id, rounds=6)
-    survey.take_control(conn, party_id, 2)
-    for rank in (1, 2, 3, 4):
+    plays(conn, party_id, 2)
+    for rank in (2, 3, 4):
         survey.reveal(conn, party_id, rank)
-    survey.finish_early(conn, party_id)
+    survey.finish_early(conn, BANK, party_id)
     view = survey.view(conn, party_id)
     assert view["status"] == "done" and view["winners"] == [2]
 
 
 def test_the_judges_card_shows_every_answer(conn, party_id):
     started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
     survey.reveal(conn, party_id, 2)
     card = survey.card(conn, party_id)["round"]
     assert all(a["text"] and a["points"] for a in card["answers"])
@@ -222,8 +299,8 @@ def test_the_judges_card_shows_every_answer(conn, party_id):
 
 def test_undo_steps_back_through_moves_and_rounds(conn, party_id):
     started(conn, party_id)
-    survey.take_control(conn, party_id, 1)
-    for rank in (1, 2, 3, 4):
+    plays(conn, party_id, 1)
+    for rank in (2, 3, 4):
         survey.reveal(conn, party_id, rank)
     assert survey.view(conn, party_id)["teams"][0]["score"] == 100
     survey.undo(conn, party_id)                          # the last reveal
@@ -240,10 +317,10 @@ def test_undo_steps_back_through_moves_and_rounds(conn, party_id):
 
 def test_undo_from_the_final_scores_goes_back_to_the_last_round(conn, party_id):
     started(conn, party_id, rounds=3)
-    survey.take_control(conn, party_id, 1)
-    for rank in (1, 2, 3, 4):
+    plays(conn, party_id, 1)
+    for rank in (2, 3, 4):
         survey.reveal(conn, party_id, rank)
-    survey.finish_early(conn, party_id)
+    survey.finish_early(conn, BANK, party_id)
     survey.undo(conn, party_id)
     assert survey.view(conn, party_id)["status"] == "rounds"
 
@@ -254,178 +331,81 @@ def test_nothing_to_undo_at_the_start(conn, party_id):
         survey.undo(conn, party_id)
 
 
-# The bonus round ------------------------------------------------------------------------------
+# Sudden death ---------------------------------------------------------------------------------
 
 
 def finished(conn, party_id):
     started(conn, party_id, rounds=3)
-    survey.take_control(conn, party_id, 1)
-    for rank in (1, 2, 3, 4):
+    plays(conn, party_id, 1)
+    for rank in (2, 3, 4):
         survey.reveal(conn, party_id, rank)
-    survey.finish_early(conn, party_id)
+    survey.finish_early(conn, BANK, party_id)
 
 
-@pytest.fixture
-def clock(monkeypatch):
-    t = [1000.0]
-    monkeypatch.setattr(survey, "now", lambda: t[0])
-    return t
+def clear_board(conn, party_id, team):
+    plays(conn, party_id, team)
+    for rank in (2, 3, 4):
+        survey.reveal(conn, party_id, rank)
 
 
-def bonus(conn, party_id):
-    return survey.view(conn, party_id)["bonus"]
+def tied(conn, party_id):
+    """Three rounds (x1, x2, x3) that end 300 to 300."""
+    started(conn, party_id, rounds=3)
+    clear_board(conn, party_id, 1)                      # 100
+    survey.next_round(conn, BANK, party_id)
+    clear_board(conn, party_id, 1)                      # 200
+    survey.next_round(conn, BANK, party_id)
+    clear_board(conn, party_id, 2)                      # 300
+    survey.next_round(conn, BANK, party_id)
 
 
-def card_bonus(conn, party_id):
-    return survey.card(conn, party_id)["bonus"]
-
-
-def test_bonus_round_picks_during_the_clock_then_reveals(conn, party_id, clock):
-    finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 1)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "ready1" and len(b["questions"]) == survey.BONUS_QUESTIONS
-    assert all(q["answers"] is None for q in b["questions"])        # the TV shows no answers
-    assert all(q["answers"] for q in card_bonus(conn, party_id)["questions"])   # the judge's card does
-
-    survey.bonus_clock(conn, party_id)
-    clock[0] += 5
-    assert bonus(conn, party_id)["seconds_left"] == survey.BONUS_SECONDS[1] - 5
-    survey.bonus_pick(conn, party_id, 1)                # the judge taps answers as they're said
-    survey.bonus_pick(conn, party_id, 2)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "clock1" and b["answering"] == 3
-    # On the TV: answers are in, but covered, and no points.
-    assert b["questions"][0]["said"][1] == {"rank": None, "text": None, "points": None} and b["total"] == 0
-    assert card_bonus(conn, party_id)["questions"][0]["said"][1]["points"] == 40
-
-    survey.bonus_stop(conn, party_id)                   # time's up after two answers
-    survey.bonus_reveal(conn, party_id)                 # 40
-    b = bonus(conn, party_id)
-    assert b["scoring"] == 2 and b["total"] == 40 and b["questions"][0]["said"][1]["text"]
-    assert b["questions"][1]["said"][1]["text"] is None  # not revealed yet
-    survey.bonus_reveal(conn, party_id)                 # 30
-    with pytest.raises(ActionError, match="pick what they said"):
-        survey.bonus_reveal(conn, party_id)             # question 3: no answer in time
-    assert bonus(conn, party_id)["questions"][2]["answers"]   # so the TV offers the choices
-    for _ in range(3):
-        survey.bonus_pick(conn, party_id, None)         # each shows at once
-    b = bonus(conn, party_id)
-    assert b["phase"] == "judge1" and b["scoring"] is None and b["total"] == 70   # player 1's total, all up
-    survey.bonus_next(conn, party_id)
-    assert bonus(conn, party_id)["phase"] == "ready2"
-
-
-def test_bonus_round_player_two_covers_player_one_and_cant_repeat(conn, party_id, clock):
-    finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 1)
-    survey.bonus_clock(conn, party_id)
-    for _ in range(5):
-        survey.bonus_pick(conn, party_id, 1)            # 40 each: 200
-    assert bonus(conn, party_id)["phase"] == "judge1"   # all five in: the clock stops by itself
-    for _ in range(5):
-        survey.bonus_reveal(conn, party_id)
-    with pytest.raises(ActionError):
-        survey.bonus_reveal(conn, party_id)             # nothing left to reveal
-    survey.bonus_next(conn, party_id)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "ready2" and b["total"] == 200
-    assert all(q["said"][1]["text"] is None for q in b["questions"])   # covered for player 2
-    assert b["total"] == 200                            # but the total stays on screen
-
-    survey.bonus_clock(conn, party_id)
-    with pytest.raises(ActionError, match="already said"):
-        survey.bonus_pick(conn, party_id, 1)
-    for _ in range(5):
-        survey.bonus_pick(conn, party_id, None)
-    for _ in range(5):
-        survey.bonus_reveal(conn, party_id)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "over" and b["total"] == 200 and b["won"]
-    assert b["questions"][0]["said"][1]["text"]           # uncovered again
-
-
-def test_bonus_round_under_the_target_doesnt_win(conn, party_id, clock):
-    finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 2)
-    for rank in (4, None):                              # player 1: 10 each; player 2: nothing
-        survey.bonus_clock(conn, party_id)
-        survey.bonus_stop(conn, party_id)
-        for _ in range(5):
-            survey.bonus_pick(conn, party_id, rank)
-        if rank:
-            survey.bonus_next(conn, party_id)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "over" and b["total"] == 50
-    assert not b["won"]
-
-
-def test_bonus_undo_walks_back(conn, party_id, clock):
-    finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 2)
-    survey.bonus_clock(conn, party_id)
-    survey.undo(conn, party_id)                          # the clock started by mistake
-    assert bonus(conn, party_id)["phase"] == "ready1"
-    survey.bonus_clock(conn, party_id)
-    survey.bonus_pick(conn, party_id, 2)
-    survey.bonus_pick(conn, party_id, 3)
-    survey.undo(conn, party_id)                          # a mistap during the clock
-    assert bonus(conn, party_id)["answering"] == 2
-    survey.bonus_pick(conn, party_id, 1)
-    survey.bonus_stop(conn, party_id)
-    survey.bonus_reveal(conn, party_id)
-    survey.undo(conn, party_id)                          # the reveal
-    assert bonus(conn, party_id)["scoring"] == 1
-    survey.undo(conn, party_id)                          # back to the finished clock, picks kept
-    b = bonus(conn, party_id)
-    assert b["phase"] == "clock1" and b["answering"] == 3
-    survey.undo(conn, party_id)
-    survey.undo(conn, party_id)                          # both picks gone
-    survey.undo(conn, party_id)                          # the clock
-    assert bonus(conn, party_id)["phase"] == "ready1"
-    survey.undo(conn, party_id)                          # no bonus round after all
+def test_a_tie_goes_to_sudden_death(conn, party_id):
+    tied(conn, party_id)
     view = survey.view(conn, party_id)
-    assert view["status"] == "done" and view["bonus"] is None
+    r = view["round"]
+    assert view["status"] == "rounds" and [t["score"] for t in view["teams"]] == [300, 300]
+    assert r["sudden_death"] and r["number"] == 4 and r["multiplier"] == survey.SUDDEN_DEATH_MULTIPLIER
+    assert [a["rank"] for a in r["answers"]] == [1]     # only the top answer is on the board
+    survey.buzz(conn, party_id, 2)
+    with pytest.raises(ActionError, match="only the #1"):
+        survey.reveal(conn, party_id, 2)
+    survey.strike(conn, party_id)                       # team 2 misses: team 1's turn
+    survey.reveal(conn, party_id, 1)
+    r = rnd(conn, party_id)
+    assert r["phase"] == "over" and r["winner"] == 1 and r["pot"] == 40 * 3
+    survey.next_round(conn, BANK, party_id)
+    view = survey.view(conn, party_id)
+    assert view["status"] == "done" and view["winners"] == [1]
 
 
-def test_bonus_undo_from_the_end_and_between_players(conn, party_id, clock):
+def test_sudden_death_rebuzzes_when_both_miss(conn, party_id):
+    tied(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    survey.strike(conn, party_id)
+    survey.strike(conn, party_id)
+    r = rnd(conn, party_id)
+    assert r["phase"] == "faceoff" and r["buzzed"] is None
+    survey.buzz(conn, party_id, 2)
+    survey.reveal(conn, party_id, 1)
+    assert rnd(conn, party_id)["winner"] == 2
+
+
+def test_ending_early_on_a_tie_goes_to_sudden_death(conn, party_id):
+    started(conn, party_id, rounds=6)
+    clear_board(conn, party_id, 1)
+    survey.next_round(conn, BANK, party_id)
+    clear_board(conn, party_id, 2)
+    survey.finish_early(conn, BANK, party_id)
+    r = rnd(conn, party_id)
+    assert r["sudden_death"] and r["number"] == 3
+    survey.undo(conn, party_id)                         # back to round 2, finished
+    r = rnd(conn, party_id)
+    assert r["number"] == 2 and r["phase"] == "over" and not r["sudden_death"]
+
+
+def test_no_sudden_death_without_a_tie(conn, party_id):
     finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 1)
-    for _player in (1, 2):
-        survey.bonus_clock(conn, party_id)
-        for rank in (1, 2, 3, 4, 4):
-            survey.bonus_pick(conn, party_id, rank if _player == 1 else None)
-        for _ in range(5):
-            survey.bonus_reveal(conn, party_id)
-        if _player == 1:
-            with pytest.raises(ActionError):
-                survey.bonus_clock(conn, party_id)      # player 2 waits for bonus_next
-            survey.bonus_next(conn, party_id)
-            survey.undo(conn, party_id)                 # back to player 1's total
-            assert bonus(conn, party_id)["phase"] == "judge1"
-            survey.bonus_next(conn, party_id)
-    assert bonus(conn, party_id)["phase"] == "over"
-    survey.undo(conn, party_id)
-    b = bonus(conn, party_id)
-    assert b["phase"] == "judge2" and b["scoring"] == 5
-    survey.bonus_reveal(conn, party_id)
-    assert bonus(conn, party_id)["phase"] == "over"
-
-
-def test_bonus_actions_refused_at_the_wrong_time(conn, party_id, clock):
-    finished(conn, party_id)
-    survey.start_bonus(conn, BANK, party_id, 1)
-    with pytest.raises(ActionError):
-        survey.bonus_pick(conn, party_id, 1)            # before the clock
-    with pytest.raises(ActionError):
-        survey.bonus_reveal(conn, party_id)
-    with pytest.raises(ActionError):
-        survey.bonus_stop(conn, party_id)
-    survey.bonus_clock(conn, party_id)
-    with pytest.raises(ActionError):
-        survey.bonus_clock(conn, party_id)
-    with pytest.raises(ActionError):
-        survey.bonus_pick(conn, party_id, 99)
+    assert survey.view(conn, party_id)["status"] == "done"
 
 
 # Over HTTP --------------------------------------------------------------------------------------
@@ -469,10 +449,9 @@ def test_phones_buzz_the_faceoff_over_the_socket(tmp_path):
         assert client.get("/qr.svg?to=survey-buzz").status_code == 200
 
 
-def test_play_again_after_ending_early_and_the_bonus_round(conn, party_id):
+def test_play_again_after_ending_early(conn, party_id):
     finished(conn, party_id)                            # 3 rounds set, ended after round 1
     assert survey.view(conn, party_id)["rounds"] == 3
-    survey.start_bonus(conn, BANK, party_id, 1)
     survey.new_game(conn, party_id)
     view = survey.view(conn, party_id)
     assert view["status"] == "setup" and view["rounds"] == 3

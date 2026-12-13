@@ -16,7 +16,7 @@
   <game>
     <path>./Game Master Household Quarrel.sh</path>
     <name>Game Master Household Quarrel</name>
-    <desc>The famous survey game. Two teams guess the most popular answers to survey questions: a face-off on the buzzers, three strikes and the other team can steal, and a bonus round for the winners. The judge reads the answers off a phone (scan the code on the TV). Questions are written best guesses, not a real survey.</desc>
+    <desc>The famous survey game. Two teams guess the most popular answers to survey questions: a face-off on the buzzers, three strikes and the other team can steal, and sudden death on a tie. The judge reads the answers off a phone (scan the code on the TV). Questions are written best guesses, not a real survey.</desc>
     <image>./images/quarrel-image.png</image>
     <marquee>./images/quarrel-marquee.png</marquee>
     <thumbnail>./images/quarrel-thumb.png</thumbnail>

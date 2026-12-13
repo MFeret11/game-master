@@ -295,13 +295,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             "control": lambda: survey.take_control(conn, party_id, b.team),
             "swap": lambda: survey.swap_question(conn, question_bank, party_id),
             "next": lambda: survey.next_round(conn, question_bank, party_id),
-            "finish": lambda: survey.finish_early(conn, party_id),
-            "bonus": lambda: survey.start_bonus(conn, question_bank, party_id, b.team),
-            "bonus_clock": lambda: survey.bonus_clock(conn, party_id),
-            "bonus_stop": lambda: survey.bonus_stop(conn, party_id),
-            "bonus_pick": lambda: survey.bonus_pick(conn, party_id, b.rank),
-            "bonus_reveal": lambda: survey.bonus_reveal(conn, party_id),
-            "bonus_next": lambda: survey.bonus_next(conn, party_id),
+            "finish": lambda: survey.finish_early(conn, question_bank, party_id),
             "undo": lambda: survey.undo(conn, party_id),
         }
         if b.action not in actions:

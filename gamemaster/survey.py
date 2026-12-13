@@ -2,25 +2,28 @@
 
 The questions are written best guesses (games/survey.yaml), not a real survey.
 
-A game is a few rounds, one question each, then an optional bonus round:
+A game is a few rounds, one question each:
 
     face-off   one player from each team at the front; the question is read,
-               the first to buzz answers. The judge puts up any answers given
-               (or a strike for a miss), then picks the team that plays.
+               the first to buzz answers. The #1 answer wins the face-off on
+               the spot; anything else, and the other player answers: the
+               higher answer on the board wins. Both miss, and the next pair
+               comes up to buzz. The judge puts up each answer (or a miss);
+               the app decides who won.
+    choose     the face-off winner plays the board or passes it to the other team.
     play       that team guesses one at a time. Each right answer goes up and
                its points go in the bank; a wrong one is a strike.
     steal      after STRIKES_TO_STEAL strikes the other team talks it over and
-               gets ONE guess: on the board, they take the bank; a miss, and
-               the team that played keeps it.
+               gets ONE guess: on the board, they take the bank (the steal
+               answer itself adds nothing); a miss, and the team that played
+               keeps it.
     over       the bank (times the round's multiplier) goes to the winner. The
                judge can still put up the answers nobody got, for no points.
 
 The last rounds count double and triple (MULTIPLIERS). After the last round the
-team with the most points wins, and can go for the bonus round: two players
-from that team each answer BONUS_QUESTIONS questions against the clock (the
-second one out of the room while the first plays), and together they need
-BONUS_TARGET points. The judge taps each answer on the judge's card as it's
-said; the TV reveals them one at a time after the clock.
+team with the most points wins. A tie goes to sudden death: one more question,
+a face-off only, where just the #1 answer counts; the team that says it takes
+its points times SUDDEN_DEATH_MULTIPLIER.
 
 Nothing about a round is stored but its moves (survey_move): the state is
 replayed from them, so undo is deleting the last move. Every action is one
@@ -33,7 +36,6 @@ from __future__ import annotations
 import random
 import sqlite3
 import sys
-import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -50,11 +52,8 @@ DEFAULT_ROUNDS = 4
 MULTIPLIERS = (3, 2)                   # the last round counts triple, the one before double
 STRIKES_TO_STEAL = 3
 MIN_ANSWERS, MAX_ANSWERS = 4, 8        # the board has 8 slots
-BONUS_QUESTIONS = 5
-BONUS_SECONDS = {1: 20, 2: 25}         # the second player gets longer (they can't repeat answers)
-BONUS_TARGET = 200
+SUDDEN_DEATH_MULTIPLIER = 3
 
-now = time.time                        # swapped out in tests
 
 ROOT = Path(__file__).resolve().parent.parent
 BANK_FILE = ROOT / "games" / "survey.yaml"
@@ -98,8 +97,9 @@ def load_bank(path: str | Path) -> list[Question]:
             raise ValueError(f"{path}: question {n} is a repeat: {q.question}")
         seen.add(key)
         bank.append(q)
-    if len(bank) < DEFAULT_ROUNDS + BONUS_QUESTIONS:
-        raise ValueError(f"{path}: needs at least {DEFAULT_ROUNDS + BONUS_QUESTIONS} questions")
+    enough = max(ROUND_CHOICES) + 1                 # the longest game, plus a sudden-death question
+    if len(bank) < enough:
+        raise ValueError(f"{path}: needs at least {enough} questions")
     return bank
 
 
@@ -114,8 +114,11 @@ def bank_path(data_dir: str | Path) -> Path:
 
 @dataclass
 class Round:
-    phase: str = "faceoff"                 # faceoff, play, steal, over
+    phase: str = "faceoff"                 # faceoff, choose, play, steal, over
     buzzed: int | None = None              # first team to buzz on the face-off
+    answering: int | None = None           # face-off: the team whose player answers now
+    first_answer: tuple | None = None      # face-off: (team, rank) the first player gave; rank None = a miss
+    faceoff_winner: int | None = None      # won the face-off: plays or passes
     control: int | None = None             # the team playing the board
     strikes: int = 0
     faceoff_misses: int = 0
@@ -126,29 +129,38 @@ class Round:
     steal_missed: bool = False
 
 
-def replay(points: dict[int, int], moves) -> Round:
-    """The round's state after these moves. points: rank -> points for every answer."""
+def replay(points: dict[int, int], moves, sudden_death: bool = False) -> Round:
+    """The round's state after these moves. points: rank -> points for every answer.
+
+    In sudden death the face-off is the whole round: the #1 answer wins it, and
+    the judge marks anything else as a miss.
+    """
     r = Round()
     for m in moves:
         kind = m["kind"]
         if kind == "buzz":
-            r.buzzed = m["team"]
+            r.buzzed = r.answering = m["team"]
         elif kind == "control":
             r.control, r.phase = m["team"], "play"
             if len(r.revealed) == len(points):
                 r.winner, r.phase = r.control, "over"
         elif kind == "reveal":
-            scores = r.phase != "over"
-            r.revealed[m["rank"]] = scores
-            if scores:
+            r.revealed[m["rank"]] = r.phase != "over"       # after the round: shown, not scored
+            if r.phase in ("faceoff", "play"):            # a steal answer wins the bank, adds nothing
                 r.bank += points[m["rank"]]
-            if r.phase == "steal":
+            if r.phase == "faceoff":
+                _faceoff_answer(r, m["rank"], top=min(points))
+                if sudden_death and r.phase == "choose":
+                    r.winner = r.control = r.faceoff_winner
+                    r.phase = "over"
+            elif r.phase == "steal":
                 r.winner, r.phase, r.stolen = _other(r.control), "over", True
             elif r.phase == "play" and len(r.revealed) == len(points):
                 r.winner, r.phase = r.control, "over"
         elif kind == "strike":
             if r.phase == "faceoff":
                 r.faceoff_misses += 1
+                _faceoff_answer(r, None, top=min(points))
             elif r.phase == "play":
                 r.strikes += 1
                 if r.strikes >= STRIKES_TO_STEAL:
@@ -156,6 +168,28 @@ def replay(points: dict[int, int], moves) -> Round:
             elif r.phase == "steal":
                 r.winner, r.phase, r.steal_missed = r.control, "over", True
     return r
+
+
+def _faceoff_answer(r: Round, rank: int | None, top: int) -> None:
+    """The answering face-off player gave this answer (rank None: not on the board)."""
+    team = r.answering
+    if r.first_answer is None:
+        if rank == top:
+            return _won_faceoff(r, team)          # the #1 answer wins on the spot
+        r.first_answer = (team, rank)
+        r.answering = _other(team)                # the other player gets a go
+        return
+    first_team, first_rank = r.first_answer
+    if rank is not None and (first_rank is None or rank < first_rank):
+        _won_faceoff(r, team)                     # a higher answer (a lower rank number)
+    elif first_rank is not None:
+        _won_faceoff(r, first_team)
+    else:
+        r.buzzed = r.answering = r.first_answer = None   # both missed: the next pair buzzes
+
+
+def _won_faceoff(r: Round, team: int) -> None:
+    r.faceoff_winner, r.answering, r.phase = team, None, "choose"
 
 
 def multiplier(number: int, rounds: int) -> int:
@@ -215,7 +249,7 @@ def start(conn, bank: list[Question], party_id: int) -> None:
     game = _game(conn, party_id, "setup")
     with transaction(conn):
         conn.execute("UPDATE survey_game SET status = 'rounds' WHERE id = ?", (game["id"],))
-        _add_rounds(conn, bank, game, "main", [1])
+        _add_round(conn, bank, game, 1)
         names = [t["name"] for t in teams(conn, game["id"])]
         _event(conn, party_id, None, "survey_start", "Household Quarrel: " + " vs ".join(names))
 
@@ -231,7 +265,7 @@ def buzz(conn, party_id: int, team: int) -> bool:
             return False
         name = _team_name(conn, game["id"], team)
         rnd = _current_round(conn, game["id"])
-        state = _state(conn, rnd["id"])
+        state = _state(conn, rnd)
         if state.phase != "faceoff" or state.buzzed is not None:
             return False
         _move(conn, rnd["id"], "buzz", team=team)
@@ -249,6 +283,9 @@ def reveal(conn, party_id: int, rank: int) -> None:
         raise ActionError("There's no such answer on the board.", "bad_answer")
     if rank in state.revealed:
         raise ActionError("That answer is already up.", "already_up")
+    _check_answer_turn(state)
+    if rnd["sudden_death"] and rank != 1 and state.phase != "over":
+        raise ActionError("Sudden death: only the #1 answer counts. Anything else is a miss.", "sudden_death")
     with transaction(conn):
         _move(conn, rnd["id"], "reveal", rank=rank)
         _event(conn, party_id, None, "survey_reveal", f"#{rank}: {answer['text']}")
@@ -270,20 +307,33 @@ def strike(conn, party_id: int) -> None:
     game, rnd, state = _playing(conn, party_id)
     if state.phase == "over":
         raise ActionError("The round is over.", "wrong_step")
+    _check_answer_turn(state)
     with transaction(conn):
         _move(conn, rnd["id"], "strike")
         _event(conn, party_id, None, "survey_strike", "Strike")
 
 
+def _check_answer_turn(state: Round) -> None:
+    """Answers and misses go to someone: on the face-off, a player has to have buzzed."""
+    if state.phase == "faceoff" and state.answering is None:
+        raise ActionError("Nobody's buzzed yet: who was first?", "no_buzz")
+    if state.phase == "choose":
+        raise ActionError("The face-off is won: play or pass first.", "wrong_step")
+
+
 def take_control(conn, party_id: int, team: int) -> None:
-    """The face-off is decided: this team plays the board."""
+    """The face-off winner's call: this team plays the board (the winner, or the other team on a pass)."""
     game, rnd, state = _playing(conn, party_id)
     name = _team_name(conn, game["id"], team)
-    if state.phase != "faceoff":
+    if state.phase == "faceoff":
+        raise ActionError("Finish the face-off first.", "wrong_step")
+    if state.phase != "choose":
         raise ActionError("A team is already playing this one.", "wrong_step")
+    winner = _team_name(conn, game["id"], state.faceoff_winner)
+    said = f"{name} plays" if team == state.faceoff_winner else f"{winner} passes to {name}"
     with transaction(conn):
         _move(conn, rnd["id"], "control", team=team)
-        _event(conn, party_id, None, "survey_control", f"{name} plays")
+        _event(conn, party_id, None, "survey_control", said)
 
 
 def swap_question(conn, bank: list[Question], party_id: int) -> None:
@@ -294,167 +344,42 @@ def swap_question(conn, bank: list[Question], party_id: int) -> None:
     with transaction(conn):
         old = rnd["question"]
         conn.execute("DELETE FROM survey_round WHERE id = ?", (rnd["id"],))
-        _add_rounds(conn, bank, game, "main", [rnd["number"]], skip={old.casefold()})
+        _add_round(conn, bank, game, rnd["number"], sudden_death=bool(rnd["sudden_death"]), skip={old.casefold()})
         _event(conn, party_id, None, "survey_swap", "New question")
 
 
 def next_round(conn, bank: list[Question], party_id: int) -> None:
-    """On to the next question, or the final scores after the last one."""
+    """On to the next question, or the final scores after the last one (sudden death on a tie)."""
     game, rnd, state = _playing(conn, party_id)
     if state.phase != "over":
         raise ActionError("Finish this round first.", "wrong_step")
     with transaction(conn):
-        if rnd["number"] >= game["rounds"]:
-            conn.execute("UPDATE survey_game SET status = 'done' WHERE id = ?", (game["id"],))
-            _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
+        if rnd["number"] >= game["rounds"] or rnd["sudden_death"]:
+            _end_game(conn, bank, game, party_id, rnd)
         else:
-            _add_rounds(conn, bank, game, "main", [rnd["number"] + 1])
+            _add_round(conn, bank, game, rnd["number"] + 1)
             _event(conn, party_id, None, "survey_round", f"Household Quarrel: round {rnd['number'] + 1}")
 
 
-def finish_early(conn, party_id: int) -> None:
-    """Parties run late: final scores now, after a finished round."""
+def finish_early(conn, bank: list[Question], party_id: int) -> None:
+    """Parties run late: final scores now, after a finished round (sudden death on a tie)."""
     game, rnd, state = _playing(conn, party_id)
     if state.phase != "over":
         raise ActionError("Finish this round first.", "wrong_step")
     with transaction(conn):
         # The number of rounds stays as set: the next game starts with it again.
-        conn.execute("UPDATE survey_game SET status = 'done' WHERE id = ?", (game["id"],))
-        _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
+        _end_game(conn, bank, game, party_id, rnd)
 
 
-# The bonus round ---------------------------------------------------------------------------
-#
-# For each player:
-#   readyN   the TV says who's up (player 2 waits out of the room during player 1)
-#   clockN   the clock runs; the judge reads each question out loud and taps
-#            what the player said on the judge's card (or "Not on the board").
-#            The TV only shows which question they're on, never the answers.
-#            All five in, and it moves on by itself.
-#   judgeN   the answers are revealed one at a time (bonus_shown counts them).
-#            A question with no answer recorded (the clock ran out) is scored
-#            right there instead. After player 1's last, the TV stays on their
-#            total until the judge brings in player 2 (bonus_next).
-
-
-def start_bonus(conn, bank: list[Question], party_id: int, team: int) -> None:
-    game = _game(conn, party_id, "done")
-    name = _team_name(conn, game["id"], team)
-    with transaction(conn):
-        conn.execute("DELETE FROM survey_round WHERE game_id = ? AND kind = 'bonus'", (game["id"],))
-        _add_rounds(conn, bank, game, "bonus", list(range(1, BONUS_QUESTIONS + 1)))
-        conn.execute(
-            "UPDATE survey_game SET status = 'bonus', bonus_team = ?, bonus_phase = 'ready1', bonus_clock_at = NULL,"
-            " bonus_shown = 0 WHERE id = ?",
-            (team, game["id"]),
-        )
-        _event(conn, party_id, None, "survey_bonus", f"Bonus round: {name}")
-
-
-def bonus_clock(conn, party_id: int) -> None:
-    """Start the player's clock."""
-    game = _game(conn, party_id, "bonus")
-    nxt = {"ready1": "clock1", "ready2": "clock2"}.get(game["bonus_phase"])
-    if not nxt:
-        raise ActionError("The clock is already going.", "wrong_step")
-    with transaction(conn):
-        conn.execute("UPDATE survey_game SET bonus_phase = ?, bonus_clock_at = ? WHERE id = ?", (nxt, now(), game["id"]))
-        _event(conn, party_id, None, "survey_bonus_clock", f"Bonus round: player {nxt[-1]}, go!")
-
-
-def bonus_stop(conn, party_id: int) -> None:
-    """Time's up (or they're done early): on to revealing their answers."""
-    game = _game(conn, party_id, "bonus")
-    phase = game["bonus_phase"]
-    if phase not in ("clock1", "clock2"):
-        raise ActionError("The clock isn't running.", "wrong_step")
-    with transaction(conn):
-        _set_bonus(conn, game["id"], f"judge{phase[-1]}", shown=0)
-        _event(conn, party_id, None, "survey_bonus_judge", "Bonus round: let's see the answers")
-
-
-def bonus_pick(conn, party_id: int, rank: int | None) -> None:
-    """What the player said for the question they're on: this answer (rank), or nothing on the board (None).
-
-    During the clock it's the next question without an answer; after it, the
-    next one to reveal (if no answer was recorded in time), and it shows at once.
-    """
-    game = _game(conn, party_id, "bonus")
-    phase = game["bonus_phase"]
-    if phase not in ("clock1", "clock2", "judge1", "judge2"):
-        raise ActionError("Start the clock first.", "wrong_step")
-    player = int(phase[-1])
-    picks = _bonus_picks(conn, game["id"])
-    rounds = _rounds(conn, game["id"], "bonus")
-    if phase.startswith("clock"):
-        rnd = next((r for r in rounds if (r["id"], player) not in picks), None)
-    else:
-        rnd = rounds[game["bonus_shown"]] if game["bonus_shown"] < len(rounds) else None
-        if rnd is not None and (rnd["id"], player) in picks:
-            raise ActionError("That one's answer is in: reveal it.", "already_picked")
-    if rnd is None:
-        raise ActionError("Every answer is in.", "wrong_step")
-    answer = None
-    if rank is not None:
-        answer = conn.execute(
-            "SELECT * FROM survey_answer WHERE round_id = ? AND rank = ?", (rnd["id"], rank)
-        ).fetchone()
-        if not answer:
-            raise ActionError("There's no such answer.", "bad_answer")
-        if player == 2 and picks.get((rnd["id"], 1), "none") == rank:
-            raise ActionError("Player 1 already said that one.", "repeat_answer")
-    with transaction(conn):
-        _move(conn, rnd["id"], "pick", rank=rank, player=player)
-        if phase.startswith("clock"):
-            if sum((r["id"], player) in picks for r in rounds) + 1 == len(rounds):
-                _set_bonus(conn, game["id"], f"judge{player}", shown=0)   # all five in: stop the clock
-            _event(conn, party_id, None, "survey_bonus_pick", f"Bonus round: player {player} answered")
-        else:
-            _show_next(conn, game, player)
-            said = f"{answer['text']}, {answer['points']}" if answer else "not on the board"
-            _event(conn, party_id, None, "survey_bonus_pick", f"Bonus round: {said}")
-
-
-def bonus_reveal(conn, party_id: int) -> None:
-    """Reveal the next answer the judge recorded during the clock."""
-    game = _game(conn, party_id, "bonus")
-    phase = game["bonus_phase"]
-    if phase not in ("judge1", "judge2"):
-        raise ActionError("Reveal after the clock.", "wrong_step")
-    player = int(phase[-1])
-    rounds = _rounds(conn, game["id"], "bonus")
-    if game["bonus_shown"] >= len(rounds):
-        raise ActionError("They're all up.", "wrong_step")
-    rnd = rounds[game["bonus_shown"]]
-    if (rnd["id"], player) not in _bonus_picks(conn, game["id"]):
-        raise ActionError("No answer for this one yet: pick what they said.", "no_answer")
-    with transaction(conn):
-        _show_next(conn, game, player)
-        _event(conn, party_id, None, "survey_bonus_reveal", f"Bonus round: answer {rnd['number']}")
-
-
-def bonus_next(conn, party_id: int) -> None:
-    """Player 1's answers are all up: on to player 2 (their answers get covered)."""
-    game = _game(conn, party_id, "bonus")
-    if game["bonus_phase"] != "judge1" or game["bonus_shown"] < BONUS_QUESTIONS:
-        raise ActionError("Reveal all of player 1's answers first.", "wrong_step")
-    with transaction(conn):
-        _set_bonus(conn, game["id"], "ready2", shown=0)
-        _event(conn, party_id, None, "survey_bonus_next", "Bonus round: player 2")
-
-
-def _show_next(conn, game, player: int) -> None:
-    """One more answer revealed. After player 1's last, the TV stays on their total
-    until bonus_next; after player 2's last, the round is over."""
-    shown = game["bonus_shown"] + 1
-    if shown >= BONUS_QUESTIONS and player == 2:
-        _set_bonus(conn, game["id"], "over", shown=0)
-    else:
-        _set_bonus(conn, game["id"], game["bonus_phase"], shown=shown)
-
-
-def _set_bonus(conn, game_id: int, phase: str, shown: int) -> None:
-    conn.execute("UPDATE survey_game SET bonus_phase = ?, bonus_shown = ? WHERE id = ?", (phase, shown, game_id))
+def _end_game(conn, bank: list[Question], game, party_id: int, rnd) -> None:
+    """Final scores, or a sudden-death round if the top teams are tied."""
+    totals = scores(conn, game["id"])
+    if list(totals.values()).count(max(totals.values())) > 1:
+        _add_round(conn, bank, game, rnd["number"] + 1, sudden_death=True)
+        _event(conn, party_id, None, "survey_sudden_death", "Household Quarrel: it's a tie! Sudden death")
+        return
+    conn.execute("UPDATE survey_game SET status = 'done' WHERE id = ?", (game["id"],))
+    _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
 
 
 # Undo ----------------------------------------------------------------------------------------
@@ -464,7 +389,7 @@ def undo(conn, party_id: int) -> None:
     """Take back the last thing the judge did."""
     game = _game(conn, party_id)
     with transaction(conn):
-        text = _undo_bonus(conn, game) if game["bonus_phase"] else _undo_rounds(conn, game)
+        text = _undo_rounds(conn, game)
         _event(conn, party_id, None, "survey_undo", f"Undo: {text}")
 
 
@@ -488,47 +413,6 @@ def _undo_rounds(conn, game) -> str:
     return "back to the last round"
 
 
-def _undo_bonus(conn, game) -> str:
-    """Bonus round undo, one step at a time back through reveals, picks and clocks."""
-    phase, shown, game_id = game["bonus_phase"], game["bonus_shown"], game["id"]
-
-    def last_pick(player: int):
-        return conn.execute(
-            "SELECT m.* FROM survey_move m JOIN survey_round r ON r.id = m.round_id"
-            " WHERE r.game_id = ? AND m.kind = 'pick' AND m.player = ? ORDER BY m.id DESC LIMIT 1",
-            (game_id, player),
-        ).fetchone()
-
-    if phase == "ready1":
-        conn.execute("DELETE FROM survey_round WHERE game_id = ? AND kind = 'bonus'", (game_id,))
-        conn.execute(
-            "UPDATE survey_game SET status = 'done', bonus_team = NULL, bonus_phase = NULL, bonus_clock_at = NULL,"
-            " bonus_shown = 0 WHERE id = ?",
-            (game_id,),
-        )
-        return "no bonus round"
-    if phase in ("ready2", "over"):
-        # Back to the last reveal of the player before.
-        if phase == "ready2":
-            _set_bonus(conn, game_id, "judge1", shown=BONUS_QUESTIONS)      # player 1's total, all up
-        else:
-            _set_bonus(conn, game_id, "judge2", shown=BONUS_QUESTIONS - 1)
-        return "last reveal"
-    player = int(phase[-1])
-    if phase.startswith("judge") and shown > 0:
-        _set_bonus(conn, game_id, phase, shown=shown - 1)
-        return "last reveal"
-    if phase.startswith("judge"):
-        _set_bonus(conn, game_id, f"clock{player}", shown=0)   # back to the (finished) clock
-        return "back to the clock"
-    pick = last_pick(player)
-    if pick:
-        conn.execute("DELETE FROM survey_move WHERE id = ?", (pick["id"],))
-        return "last answer"
-    conn.execute("UPDATE survey_game SET bonus_phase = ?, bonus_clock_at = NULL WHERE id = ?", (f"ready{player}", game_id))
-    return "clock reset"
-
-
 # Reading state -------------------------------------------------------------------------------
 
 
@@ -545,8 +429,8 @@ def teams(conn, game_id: int) -> list[sqlite3.Row]:
 def scores(conn, game_id: int) -> dict[int, int]:
     """Each team's points: every finished round's bank, times its multiplier, to its winner."""
     totals = {t["team"]: 0 for t in teams(conn, game_id)}
-    for rnd in _rounds(conn, game_id, "main"):
-        state = _state(conn, rnd["id"])
+    for rnd in conn.execute("SELECT * FROM survey_round WHERE game_id = ? ORDER BY number", (game_id,)):
+        state = _state(conn, rnd)
         if state.winner:
             totals[state.winner] += state.bank * rnd["multiplier"]
     return totals
@@ -565,18 +449,15 @@ def view(conn, party_id: int) -> dict | None:
         "round_choices": list(ROUND_CHOICES),
         "teams": [{"team": t["team"], "name": t["name"], "score": totals[t["team"]]} for t in teams(conn, game["id"])],
         "round": None,
-        "bonus": None,
         "winners": [],
         "can_undo": _can_undo(conn, game),
     }
-    if game["status"] in ("rounds", "done", "bonus"):
+    if game["status"] in ("rounds", "done"):
         rnd = _current_round(conn, game["id"])
         out["round"] = _round_view(conn, rnd, game["rounds"], secret=True) if rnd else None
-    if game["status"] in ("done", "bonus"):
+    if game["status"] == "done":
         top = max(totals.values())
         out["winners"] = [t for t, s in totals.items() if s == top]
-    if game["status"] == "bonus":
-        out["bonus"] = _bonus_view(conn, game, secret=True)
     return out
 
 
@@ -585,22 +466,26 @@ def card(conn, party_id: int) -> dict | None:
     game = current_game(conn, party_id)
     if not game:
         return None
-    if game["status"] == "bonus":
-        return {"kind": "bonus", "bonus": _bonus_view(conn, game, secret=False)}
     rnd = _current_round(conn, game["id"]) if game["status"] == "rounds" else None
     return {"kind": "round", "round": _round_view(conn, rnd, game["rounds"], secret=False)} if rnd else None
 
 
 def _round_view(conn, rnd, rounds: int, secret: bool) -> dict:
     answers = _answers(conn, rnd["id"])
-    state = _state(conn, rnd["id"], answers)
+    state = _state(conn, rnd, answers)
     return {
         "number": rnd["number"],
         "of": rounds,
         "multiplier": rnd["multiplier"],
+        "sudden_death": bool(rnd["sudden_death"]),
         "question": rnd["question"],
         "phase": state.phase,
         "buzzed": state.buzzed,
+        "answering": state.answering,
+        # On the face-off's second answer: the rank to beat (None: the first player missed).
+        "to_beat": state.first_answer[1] if state.first_answer else None,
+        "second_answer": state.first_answer is not None,
+        "faceoff_winner": state.faceoff_winner,
         "control": state.control,
         "strikes": state.strikes,
         "faceoff_misses": state.faceoff_misses,
@@ -619,80 +504,9 @@ def _round_view(conn, rnd, rounds: int, secret: bool) -> dict:
                 "text": a["text"] if not secret or a["rank"] in state.revealed else None,
                 "points": a["points"] if not secret or a["rank"] in state.revealed else None,
             }
-            for a in answers
+            # Sudden death: the board has only the top answer.
+            for a in answers if not rnd["sudden_death"] or a["rank"] == 1
         ],
-    }
-
-
-def _bonus_view(conn, game, secret: bool) -> dict:
-    """The bonus round. On the TV (secret), an answer shows only once it's revealed:
-    player 1's are covered while player 2 plays, and the player's own stay covered
-    during the clock and until each one's reveal."""
-    phase, shown = game["bonus_phase"], game["bonus_shown"]
-    picks = _bonus_picks(conn, game["id"])
-    player = int(phase[-1]) if phase[-1].isdigit() else None
-    rounds = _rounds(conn, game["id"], "bonus")
-
-    def visible(p: int, number: int) -> bool:
-        if not secret or phase == "over":
-            return True
-        if p == 1 and phase in ("ready2", "clock2"):
-            return False
-        if p == player and phase.startswith("clock"):
-            return False
-        if p == player and phase.startswith("judge"):
-            return number <= shown
-        return True
-
-    # The question being answered (during the clock) or revealed next (after it).
-    answering = next((r["number"] for r in rounds if (r["id"], player) not in picks), None) \
-        if phase.startswith("clock") else None
-    scoring = shown + 1 if phase.startswith("judge") and shown < len(rounds) else None
-
-    questions, total = [], 0
-    for rnd in rounds:
-        answers = _answers(conn, rnd["id"])
-        by_rank = {a["rank"]: a for a in answers}
-        said = {}
-        for p in (1, 2):
-            if (rnd["id"], p) not in picks:
-                said[p] = None
-                continue
-            a = by_rank.get(picks[(rnd["id"], p)])
-            pts = a["points"] if a else 0
-            # Player 1's points still count on screen while their answers are covered.
-            if visible(p, rnd["number"]) or (p == 1 and phase in ("ready2", "clock2")):
-                total += pts
-            if visible(p, rnd["number"]):
-                said[p] = {"rank": a["rank"] if a else None, "text": a["text"] if a else None, "points": pts}
-            else:
-                said[p] = {"rank": None, "text": None, "points": None}   # an answer is in, covered
-        picked_now = player is not None and (rnd["id"], player) in picks
-        # Answer choices: always on the judge's card; on the TV only to score a
-        # question nobody answered in time (the clock is over by then).
-        show_answers = not secret or (scoring == rnd["number"] and not picked_now)
-        questions.append({
-            "number": rnd["number"],
-            "question": rnd["question"],
-            "said": said,
-            "picked": picked_now,
-            "answers": [{"rank": a["rank"], "text": a["text"], "points": a["points"]} for a in answers]
-            if show_answers else None,
-        })
-    clock_player = player if phase.startswith("clock") else None
-    return {
-        "team": game["bonus_team"],
-        "phase": phase,
-        "target": BONUS_TARGET,
-        "questions": questions,
-        "answering": answering,
-        "scoring": scoring,
-        "player": player,
-        "total": total,
-        "won": phase == "over" and total >= BONUS_TARGET,
-        "seconds": BONUS_SECONDS,
-        "seconds_left": max(BONUS_SECONDS[clock_player] - (now() - game["bonus_clock_at"]), 0)
-        if clock_player else None,
     }
 
 
@@ -712,19 +526,13 @@ def _playing(conn, party_id: int):
     """The game, its round on the board and that round's state, or an ActionError."""
     game = _game(conn, party_id, "rounds")
     rnd = _current_round(conn, game["id"])
-    return game, rnd, _state(conn, rnd["id"])
+    return game, rnd, _state(conn, rnd)
 
 
 def _current_round(conn, game_id: int) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT * FROM survey_round WHERE game_id = ? AND kind = 'main' ORDER BY number DESC LIMIT 1", (game_id,)
+        "SELECT * FROM survey_round WHERE game_id = ? ORDER BY number DESC LIMIT 1", (game_id,)
     ).fetchone()
-
-
-def _rounds(conn, game_id: int, kind: str) -> list[sqlite3.Row]:
-    return conn.execute(
-        "SELECT * FROM survey_round WHERE game_id = ? AND kind = ? ORDER BY number", (game_id, kind)
-    ).fetchall()
 
 
 def _answers(conn, round_id: int) -> list[sqlite3.Row]:
@@ -735,51 +543,38 @@ def _moves(conn, round_id: int) -> list[sqlite3.Row]:
     return conn.execute("SELECT * FROM survey_move WHERE round_id = ? ORDER BY id", (round_id,)).fetchall()
 
 
-def _state(conn, round_id: int, answers=None) -> Round:
-    answers = answers if answers is not None else _answers(conn, round_id)
-    return replay({a["rank"]: a["points"] for a in answers}, _moves(conn, round_id))
+def _state(conn, rnd: sqlite3.Row, answers=None) -> Round:
+    answers = answers if answers is not None else _answers(conn, rnd["id"])
+    return replay({a["rank"]: a["points"] for a in answers}, _moves(conn, rnd["id"]), bool(rnd["sudden_death"]))
 
 
-def _move(conn, round_id: int, kind: str, team: int | None = None, rank: int | None = None,
-          player: int | None = None) -> None:
-    conn.execute(
-        "INSERT INTO survey_move (round_id, kind, team, rank, player) VALUES (?, ?, ?, ?, ?)",
-        (round_id, kind, team, rank, player),
-    )
+def _move(conn, round_id: int, kind: str, team: int | None = None, rank: int | None = None) -> None:
+    conn.execute("INSERT INTO survey_move (round_id, kind, team, rank) VALUES (?, ?, ?, ?)", (round_id, kind, team, rank))
 
 
-def _bonus_picks(conn, game_id: int) -> dict[tuple[int, int], int | None]:
-    """(round id, player) -> the rank they matched, or None for nothing on the board."""
-    rows = conn.execute(
-        "SELECT m.round_id, m.player, m.rank FROM survey_move m JOIN survey_round r ON r.id = m.round_id"
-        " WHERE r.game_id = ? AND m.kind = 'pick'",
-        (game_id,),
-    )
-    return {(r["round_id"], r["player"]): r["rank"] for r in rows}
-
-
-def _add_rounds(conn, bank: list[Question], game, kind: str, numbers: list[int], skip: set[str] = frozenset()) -> None:
-    """Copy fresh questions into the game: ones never played at this party if possible."""
+def _add_round(conn, bank: list[Question], game, number: int, sudden_death: bool = False,
+               skip: set[str] = frozenset()) -> None:
+    """Copy a fresh question into the game: one never played at this party if possible."""
     everything = {r[0].casefold() for r in conn.execute("SELECT question FROM survey_round")}
     this_game = {r[0].casefold() for r in conn.execute(
         "SELECT question FROM survey_round WHERE game_id = ?", (game["id"],))}
     fresh = [q for q in bank if q.question.casefold() not in everything | skip]
-    if len(fresh) < len(numbers):
+    if not fresh:
         # Every question has been played: repeats are fine, just not in the same game.
         fresh = [q for q in bank if q.question.casefold() not in this_game | skip]
-    if len(fresh) < len(numbers):
+    if not fresh:
         raise ActionError("Ran out of questions. Add some to the question file.", "no_questions")
-    for number, q in zip(numbers, random.sample(fresh, len(numbers))):
-        mult = multiplier(number, game["rounds"]) if kind == "main" else 1
-        round_id = conn.execute(
-            "INSERT INTO survey_round (game_id, kind, number, multiplier, question) VALUES (?, ?, ?, ?, ?)",
-            (game["id"], kind, number, mult, q.question),
-        ).lastrowid
-        for rank, (text, points) in enumerate(q.answers.items(), start=1):
-            conn.execute(
-                "INSERT INTO survey_answer (round_id, rank, text, points) VALUES (?, ?, ?, ?)",
-                (round_id, rank, text, points),
-            )
+    q = random.choice(fresh)
+    mult = SUDDEN_DEATH_MULTIPLIER if sudden_death else multiplier(number, game["rounds"])
+    round_id = conn.execute(
+        "INSERT INTO survey_round (game_id, number, multiplier, question, sudden_death) VALUES (?, ?, ?, ?, ?)",
+        (game["id"], number, mult, q.question, int(sudden_death)),
+    ).lastrowid
+    for rank, (text, points) in enumerate(q.answers.items(), start=1):
+        conn.execute(
+            "INSERT INTO survey_answer (round_id, rank, text, points) VALUES (?, ?, ?, ?)",
+            (round_id, rank, text, points),
+        )
 
 
 def _can_undo(conn, game) -> bool:

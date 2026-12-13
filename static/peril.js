@@ -207,7 +207,9 @@ async function loadBuzzUrl() {
   try {
     const info = await (await fetch("/api/info", { cache: "no-store" })).json();
     const el = $("buzz-url");
-    if (el) el.textContent = info.buzz_url.replace(/^https?:\/\//, "");
+    // The whole address, http:// included: typed in without it, some phone
+    // browsers (Samsung Internet) try https:// and can't connect.
+    if (el) el.textContent = info.buzz_url;
   } catch {}
 }
 

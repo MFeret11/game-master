@@ -8,7 +8,7 @@ The full plan is in [SPEC.md](SPEC.md).
 
 **Peril is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Double Troubles, the laptop running the board, and Final Peril with wagers. The rest of the night runs by hand this year.
 
-**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and a bonus round. The judge reads the answers off a phone.
+**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge reads the answers off a phone.
 
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
@@ -37,10 +37,10 @@ Categories never repeat from one board to the next.
 Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 
 1. Name the two teams and pick 3 to 6 rounds. The judge scans the **judge's card** QR code: a phone page with every answer, for the judge's eyes only.
-2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, or keys **1** and **2**) answers. The judge taps matching answers on the card to put them up (or **Miss**), then picks the team that plays.
-3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike** (X). After three, the other team gets one guess to steal the whole bank.
+2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, a phone, keys **1** and **2**, or the judge's **Red first** / **Blue first**) answers. The judge taps the answer on the card (or **Not on the board**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
+3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike** (X). After three, the other team gets one guess to steal the bank (the steal answer itself adds nothing).
 4. The last round counts triple and the one before double. **Undo** (U) takes back any step.
-5. After the final scores, the winners can play the **bonus round**: player 2 leaves the room, player 1 gets 20 seconds for five questions. The judge reads each question and taps what the player says on the judge's card; the TV keeps it covered, then **Reveal** (Space) flips each answer up. Player 2 comes back in (player 1's answers get covered), gets 25 seconds, and can't repeat player 1. 200 points together wins.
+5. Tied at the end (or when you end the game early)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
 6. Players can also buzz from their phones: scan the **Phone buzzers** code and pick a team. The setup screen shows how many phones are on each team. The judge's Start menu has **New game**.
 
 The questions in `games/survey.yaml` are written best guesses at what most people would say, not a real survey. Put your own in `data/survey.yaml` (never committed) and check them with `uv run python -m gamemaster.survey check data/survey.yaml`. Questions don't repeat until every one has been played.

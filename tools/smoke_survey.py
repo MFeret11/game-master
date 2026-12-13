@@ -2,9 +2,8 @@
 
 Opens the TV page, the judge's card (a phone) and a player's phone buzzer in
 headless Chromium, then plays: the phone joins Red (the TV shows it), buzzes
-the face-off, the judge taps answers and strikes on the card, the steal, every
-round to the final scores, and the bonus round with answers tapped during the
-clock and revealed on the TV one at a time. Fails on any JavaScript error.
+the face-off, the judge taps answers and strikes on the card, play or pass, the
+steal, and every round to the final scores. Fails on any JavaScript error.
 
 Usage:  uv run python tools/smoke_survey.py [path/to/chromium]
 Not part of `pytest` (it needs Chromium).
@@ -115,8 +114,10 @@ def play(browser: Browser, base: str) -> None:
     judge.wait_text("Face-off")
     # The TV never has the answers; the judge's card does.
     words = [a["text"] for a in state(base)["round"]["answers"]]
-    tv_text = tv.text()
-    assert not any(w.upper() in tv_text.upper() for w in words), "an answer is on the TV before it's up"
+    # (Only the board's tiles: a short answer like "Red" can also be a team name or button.)
+    tiles = tv.js("[...document.querySelectorAll('.sv-tile')].map((t) => t.innerText).join(' | ')") or ""
+    assert tiles.strip(" |"), "the board's tiles should be on the TV"
+    assert not any(w.upper() in tiles.upper() for w in words), "an answer is on the TV before it's up"
 
     phone.wait_text("BUZZ")
     phone.js("document.querySelector('.buzz-button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
@@ -128,6 +129,7 @@ def play(browser: Browser, base: str) -> None:
     # The judge taps the top answer on the card; it flips up on the TV.
     judge.js("document.querySelector('.card-answer').click()")
     tv.wait_text(words[0].upper())
+    tv.wait_text("Red wins the face-off!")              # the #1 answer wins it on the spot
     judge.tap("Red plays")
     tv.wait_text("Red playing")
     for n in range(1, 4):
@@ -143,10 +145,21 @@ def play(browser: Browser, base: str) -> None:
     for number in (2, 3):                                      # Blue clears the board
         judge.tap("Next round")
         judge.wait_text(f"Round {number} of 3")
+        if number == 2:
+            # Nobody buzzed on a phone: the judge says who was first. Red misses,
+            # so anything on the board wins it for Blue.
+            judge.tap("Red first")
+            judge.tap("Not on the board")
+            tv.wait_text("Blue: your turn")
+        else:
+            judge.tap("Blue first")
+        wait_for(lambda: judge.js("!!document.querySelector('.card-answer:not(:disabled)')"), "answers to open")
+        judge.js("document.querySelector('.card-answer').click()")
+        judge.wait_text("play or pass")
         judge.tap("Blue plays")
         judge.wait_text("Blue playing")
         count = len(state(base)["round"]["answers"])
-        for up in range(1, count + 1):
+        for up in range(2, count + 1):
             # The card has redrawn with the last answer greyed out, as the judge would see it.
             wait_for(lambda: judge.js("document.querySelectorAll('.card-answer:disabled').length") == up - 1,
                      "the card to catch up")
@@ -155,44 +168,11 @@ def play(browser: Browser, base: str) -> None:
             wait_for(lambda: sum(a["up"] for a in state(base)["round"]["answers"]) == up, f"answer {up} up")
     tv.wait_text("Triple points")
     judge.tap("Final scores")
-    tv.wait_text("Household Quarrel champions", "Bonus round: Blue")
-    ok("three rounds, last one triple, final scores")
-
-    # The bonus round: answers tapped on the card during the clock, covered on the TV.
-    tv.tap("Bonus round: Blue")
-    judge.tap("Start player 1")
-    tv.wait_text("Time's up")
-    judge.wait_text("question 1 of 5")
-    judge.js("document.querySelector('.card-answer').click()")     # question 1: the top answer
-    judge.wait_text("question 2 of 5")
-    assert tv.js("document.querySelectorAll('.sv-said.covered').length") == 1, "the answer should be covered"
-    for n in range(2, 6):
-        judge.tap("Not on the board")
-        wait_for(lambda: state(base)["bonus"]["answering"] != n, f"question {n} answered")
-    tv.wait_text("Answer 1 of 5")                              # all five in: the clock stopped
-    first = state(base)["bonus"]["questions"][0]["answers"][0]["text"]
-    tv.tap("Reveal")
-    tv.wait_text(first.upper())
-    for n in range(2, 6):
-        judge.tap("Reveal on the TV")
-        wait_for(lambda: state(base)["bonus"]["scoring"] != n, f"answer {n} revealed")
-    tv.wait_text("Player 1:", "Bring in player 2")
-    tv.tap("Bring in player 2")
-    tv.wait_text("Bring player 2 back in!")
-    assert first.upper() not in tv.text().upper(), "player 1's answers should be covered for player 2"
-    ok("bonus player 1: tapped during the clock, covered on the TV, revealed one at a time")
-
-    judge.tap("Start player 2")
-    wait_for(lambda: judge.js("[...document.querySelectorAll('.card-answer')][0]?.disabled") is True,
-             "player 1's answer greyed out for player 2")
-    judge.tap("Time's up")
-    for n in range(1, 6):
-        judge.tap("Not on the board")                          # nothing in time: scored after
-        wait_for(lambda: state(base)["bonus"]["scoring"] != n, f"answer {n} scored")
-    tv.wait_text("So close")
-    ok("bonus player 2: can't repeat player 1, scored after the clock, round over")
+    tv.wait_text("Household Quarrel champions", "Blue")
+    ok("three rounds (face-offs: a miss, then the other side's answer wins), last one triple, final scores")
 
     tv.tap("Play again")
+    tv.tap("New game")                                         # the "are you sure?" box
     tv.wait_text("Press any button")
     for page, name in ((tv, "TV"), (judge, "judge's card"), (phone, "phone")):
         assert not page.errors(), f"JavaScript errors on the {name}: {page.errors()}"

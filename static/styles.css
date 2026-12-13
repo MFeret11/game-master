@@ -593,33 +593,6 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .sv-strikes span.on { color: #fff; background: var(--coral); border-color: var(--coral); }
 .sv .jp-status { font-size: 4.4vh; }
 
-/* Bonus round */
-.sv-bonus { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
-.sv-bonus-head { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--display); font-weight: 800; font-size: 4.6vh; text-transform: uppercase; }
-.sv-bonus-head .team-1, .sv-bonus-head .team-2 { color: var(--team); }
-.sv-bonus-total { color: var(--gold); font-size: 7vh; font-variant-numeric: tabular-nums; }
-.sv-bonus-total small { color: var(--muted); font-size: 3.6vh; }
-.sv-bonus-rows { display: flex; flex-direction: column; gap: .9vh; }
-.sv-bonus-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); gap: 1vw; align-items: stretch; }
-.sv-bonus-q { font-size: 2.6vh; font-weight: 700; display: flex; align-items: center; color: var(--muted); }
-.sv-bonus-row.now .sv-bonus-q { color: var(--text); }
-.sv-said {
-  display: flex; align-items: center; justify-content: space-between; gap: 1vw; padding: 1vh 1vw; min-height: 6vh;
-  border-radius: 1vh; background: var(--text); color: var(--bg); font-size: 2.8vh; font-weight: 800; text-transform: uppercase;
-}
-.sv-said b { font-family: var(--display); background: var(--gold); color: #1d1400; padding: 0 .8vw; border-radius: .6vh; }
-.sv-said.zero { background: var(--surface-2); color: var(--muted); }
-.sv-said.zero b { background: var(--coral); color: #fff; }
-.sv-said.empty { background: transparent; outline: 1px solid var(--line); outline-offset: -1px; }
-.sv-said.covered { background: var(--cell); }
-.sv-said.flip { animation: sv-flip .45s cubic-bezier(.2, 1.3, .4, 1) both; }
-.sv-bonus-call { text-align: center; font-family: var(--display); font-weight: 800; font-size: 5vh; display: flex; flex-direction: column; gap: 1vh; }
-.sv-bonus-call small { font-family: var(--font); font-size: 2.6vh; font-weight: 600; color: var(--muted); }
-.sv-bonus-call.won { color: var(--gold); font-size: 9vh; }
-.sv-bonus-timer { align-self: center; }
-.sv-bonus-pick { display: flex; flex-direction: column; gap: 1.4vh; align-items: center; }
-.sv-pick-list { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 1vw; }
-.sv .sv-pick-list .btn { font-size: 2.6vh; }
 
 /* Strike takeover (fx.js) */
 .fx-strike { background: rgba(10, 4, 8, .55); }
@@ -648,13 +621,9 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .card-answer b { color: var(--gold); }
 .card-row { display: flex; gap: 10px; }
 .card-row .btn { flex: 1; }
-.card-bonus-list { display: flex; flex-direction: column; gap: 10px; }
-.card-bonus-q { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--surface); font-size: 16px; }
-.card-bonus-q.now { outline: 2px solid var(--gold); }
-.card-bonus-q small { color: var(--muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .sv-tile.flip, .sv-said.flip, .fx-xs span { animation: none; }
+  .sv-tile.flip, .fx-xs span { animation: none; }
 }
 
 /* Phone buzzers on a team (phones.js): a badge in the setup screens' team boxes. */
@@ -666,4 +635,9 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .sv-rules, .sv .jp-setup-side { min-height: 0; }
 .sv .jp-setup-side { display: flex; flex-direction: column; }
 .sv-join-bottom { margin-top: auto; }
+.sv-join-title { font-family: var(--display); font-weight: 800; font-size: 3.6vh; text-transform: uppercase; line-height: 1.1; margin-bottom: .6vh; }
+/* The judge's card code: gold frame and heading, so no player scans it by mistake. */
+.sv-join.judge { border: .5vh solid var(--gold); border-radius: 2vh; padding: 1.6vh; background: color-mix(in srgb, var(--gold) 10%, transparent); }
+.sv-join.judge .sv-join-title { color: var(--gold); }
+.sv-join.judge .jp-muted { color: var(--text); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }
