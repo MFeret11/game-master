@@ -34,6 +34,11 @@ let clueJustOpened = false;
 let ddTeam = null;      // the team picked to play the Double Trouble on screen
 let streak = { team: null, count: 0 };   // right answers in a row by one team
 let lastSquare = { col: 0, row: 0 };       // the last square opened, so the judge's cursor returns near it
+let boardShownAt = 0;   // when the board last appeared (see BOARD_PAUSE_MS)
+
+// After the board comes back, squares ignore presses this long, so a quick
+// double press on Right/Wrong can't open the next clue.
+const BOARD_PAUSE_MS = 800;
 
 // Server calls -----------------------------------------------------------------
 
@@ -226,12 +231,18 @@ function drawBoard() {
         : h("button", { class: "jp-cell value", style: `grid-column:${c.col + 1};grid-row:${i + 2}`,
             "data-pad-default": clue.id === nearest,
             onclick: () => {
+              // The board is drawn under the right/wrong takeover with the cursor
+              // already on a square: a press then only waves the takeover away,
+              // so nobody opens the next clue without seeing the board.
+              if (fx.showing()) return fx.dismiss();
+              if (performance.now() - boardShownAt < BOARD_PAUSE_MS) return;
               lastSquare = { col: c.col, row: i };
               act("open", { clue_id: clue.id });
             } }, money(clue.value)));
     });
   }
   $("main").replaceChildren(h("div", { class: "jp-board" }, ...cells));
+  boardShownAt = performance.now();
   $("controls").replaceChildren(
     button("Undo last score", () => act("undo"), { key: KEYS.undo, kind: "ghost", disabled: !game.can_undo }),
     h("div", { class: "jp-hint" }, game.clues_left ? `${game.clues_left} clues left · click one` : "Board cleared!"),

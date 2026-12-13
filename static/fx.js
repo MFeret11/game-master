@@ -3,7 +3,8 @@
 // The everyday screens stay plain. These play over them for a second or two
 // when something happens: a buzz, a right or wrong answer, nobody knowing,
 // Final Peril, the champions. They never block a click or a key, and only
-// one plays at a time (a new one replaces the old).
+// one plays at a time (a new one replaces the old). Pages can ask showing()
+// to ignore presses meant to wave one away, and dismiss() ends one early.
 //
 // With "reduce motion" turned on, they show as a still card with no shaking,
 // spinning or confetti.
@@ -35,6 +36,15 @@ function show(kind, team, ms, ...children) {
     card.classList.add("out");
     clearTimer = setTimeout(() => card.remove(), 260);
   }, ms - 260);
+}
+
+export function showing() {
+  return !!layer.querySelector(".fx:not(.out)");
+}
+
+export function dismiss() {
+  clearTimeout(clearTimer);
+  layer.replaceChildren();
 }
 
 // The rotating sunburst behind cheers, in two tones.

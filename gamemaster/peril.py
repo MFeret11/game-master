@@ -40,8 +40,8 @@ WRONG_LOSES_POINTS = True                 # the TV rule: a wrong answer costs th
 NAME_MAX = 16                             # fits a score box on the TV
 FINAL_SECONDS = 30                        # think music length
 READING_WORDS_PER_SECOND = 2              # the room reads the clue before buzzing (a party reads slower than the show)
-BUZZ_SECONDS = 7                          # after reading (the show gives about 5)
-ANSWER_SECONDS = 8                        # after a buzz (the show gives about 5)
+BUZZ_SECONDS = 10                         # after reading (the show gives about 5; friends asked for more)
+ANSWER_SECONDS = 11                       # after a buzz (the show gives about 5; friends asked for more)
 BUZZ_GRACE_SECONDS = 0.5                  # a phone's buzz can take a moment to arrive
 
 DOUBLE_TROUBLES = 2                         # per board, in different columns

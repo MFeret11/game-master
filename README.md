@@ -19,7 +19,7 @@ The laptop is plugged into the TV with the screen mirrored, so the Peril page is
 1. Open `/peril` (start.command opens it for you). Pick a difficulty: **Easier** (early-round clues), **Mixed** (the default: half early, half late) or **Harder**.
 2. The setup screen shows the six category names only, never clues, so whoever sets up can still play. **Swap** any category nobody would enjoy. Name the teams (two to start; **+ Add a team** for up to six).
 3. Each team scans the QR code to open the buzzer on their phones and picks their team (or uses the laptop keys **1–6**, by team number). **Start the game.**
-4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 7 seconds. The first team in gets **one** answer, out loud, with an 8-second clock.
+4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 10 seconds. The first team in gets **one** answer, out loud, with an 11-second clock.
    Two squares hide a **Double Trouble**: no buzzers. Pick the team that plays it (the last team to get one right is pre-picked) and type their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
 5. **Reveal** (Space) shows the correct response. Then **Right** (R, +value) or **Wrong** (W, −value). If nobody buzzed, **No points** (N). **Esc** cancels an accidental buzz; **U** undoes the last score.
 6. **Final Peril** whenever you like (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then enter each team's wager and whether they got it.

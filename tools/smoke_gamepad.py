@@ -213,6 +213,11 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
         if tv.js("!!document.activeElement?.classList.contains('value')"):
             break
         press(0, UP)
+    # A press right as the board appears does nothing (BOARD_PAUSE_MS in peril.js).
+    press(0, A)
+    time.sleep(0.3)
+    assert tv.js("!document.querySelector('.jp-clue')"), "A right as the board appeared opened a clue"
+    time.sleep(0.8)
     press(0, A)
     text = wait_for(lambda: tv.js("!!document.querySelector('.jp-clue')") and tv.text(), "a clue to open")
     if "Double Trouble" in text:
@@ -236,6 +241,15 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     press(0, A)
     wait_for(lambda: tv.js("!document.querySelector('.jp-clue')"), "back to the board")
     ok("judge marked it right and the board came back")
+
+    # The cheer plays over the board with the cursor on a square: an A press
+    # then only ends the cheer, so no clue opens before the judge sees the board.
+    assert tv.js("!!document.querySelector('.fx-layer .fx')"), "expected the cheer on screen"
+    press(0, A)
+    time.sleep(0.4)
+    assert tv.js("!document.querySelector('.jp-clue')"), "an A during the cheer opened a clue"
+    assert tv.js("!document.querySelector('.fx-layer .fx')"), "the cheer should be gone"
+    ok("A during the cheer only ends it; no clue opens")
 
     # Final Peril by controller: wager with left/right, A moves on to Wrong/Right.
     def cursor():
