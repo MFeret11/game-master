@@ -3,8 +3,10 @@
 // Screens:
 //   categories  "Any" plus one tile per category. D-pad moves, A picks, B (twice) quits.
 //   wheel       A spins. Once it stops, the winner shows big: A plays it now,
-//               B spins again, Back returns to the categories. With no press it
-//               plays by itself after AUTO_PLAY_S seconds.
+//               B spins again (RESPINS times), Back returns to the categories.
+//               With no press it plays by itself after AUTO_PLAY_S seconds.
+//               After Any, the category it lands on can be respun too
+//               (RESPINS times, separately): A spins its games, B spins again.
 //
 // Any controller drives it (no roles, unlike Peril). Controllers come from the
 // browser and, on a console, from the server (gamepads.py) over the WebSocket.
@@ -18,9 +20,12 @@ import { sounds } from "/static/sounds.js";
 
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_HOWTO_S = 20;   // longer when there are steps to read
-const SPIN_MS = 5200;
+const SPIN_MS = 9000;
 const HANDOFF_MS = 2000;         // how long a category that Any landed on stays up
-const TURNS = 5;                 // full turns before slowing onto the winner
+const HANDOFF_CHOICE_MS = 6000;  // ...when it can still be respun, so there's time to choose
+const RESPINS = 1;               // spins again allowed on each wheel: categories, then games
+const TURNS = 4;                 // full turns before slowing onto the winner
+const WIND_UP = 0.12;            // share of the spin spent getting up to speed: a heavy wheel starts slowly
 const LABEL_MAX = 30;            // characters of a game's name on its slice, at most
 const MIN_FONT = 16, MAX_FONT = 34;   // px, before the screen's pixel ratio
 const SLICE_COLORS = ["#ff5d73", "#5cc8ff", "#ffd23f", "#3ddc97", "#b98bff", "#ff9f43"];
@@ -44,6 +49,7 @@ let quitArmed = 0;      // time of the first B on the categories screen
 let starting = false;
 let fromAny = false;    // picked Any: the first wheel is categories, so each is equally likely
 let handoff = null;     // timer from a category's slice to its own wheel
+let respins = { category: 0, game: 0 };   // spins again left on each wheel
 
 // Data ---------------------------------------------------------------------------
 
@@ -69,6 +75,7 @@ function choose(i) {
   const t = tiles()[i];
   if (!t || !t.count) return;
   fromAny = !!t.any;
+  respins = { category: RESPINS, game: RESPINS };
   if (fromAny) categoryWheel();
   else gameWheel(i - 1);
   angle = 0;
@@ -137,9 +144,14 @@ function drawWheelScreen(main) {
     h("div", { class: "rl-wheel-wrap" }, h("div", { class: "rl-pointer" }), canvas)));
   paintWheel(canvas);
   if (winner !== null && !spinning) main.append(winnerCard(pool[winner]));
-  if (spinning || handoff) help("");
-  else if (winner !== null) help(canPlay ? "A Play now   B Spin again   Back Categories" : "B Spin again   Back Categories");
+  if (spinning) help("");
+  else if (handoff) help(respins.category ? `A Spin its games   ${respinHelp("category")}   Back Categories` : "");
+  else if (winner !== null) help(`${canPlay ? "A Play now   " : ""}${respinHelp("game")}   Back Categories`.trim());
   else help("A Spin   B Categories");
+}
+
+function respinHelp(wheel) {
+  return respins[wheel] ? `B Spin again (${respins[wheel]} left)` : "";
 }
 
 function paintWheel(canvas) {
@@ -263,8 +275,7 @@ function spin() {
   let lastSlice = Math.floor((from + slice / 2) / slice);
   const frame = (now) => {
     const p = Math.min(1, (now - t0) / SPIN_MS);
-    const ease = 1 - Math.pow(1 - p, 4);
-    angle = from + (to - from) * ease;
+    angle = from + (to - from) * heavyEase(p);
     paintWheel(canvas);
     const cur = Math.floor((angle + slice / 2) / slice);
     if (cur !== lastSlice) {
@@ -278,18 +289,31 @@ function spin() {
     sounds.right();
     const pick = pool[target].pick;
     if (pick !== undefined) {
-      // A category won: show it for a moment, then spin its games.
-      handoff = setTimeout(() => {
-        handoff = null;
-        gameWheel(pick);
-        angle = 0;
-        draw();
-        spin();
-      }, HANDOFF_MS);
+      // A category won: show it for a moment (longer if it can be respun), then spin its games.
+      handoff = setTimeout(() => toGames(pick), respins.category ? HANDOFF_CHOICE_MS : HANDOFF_MS);
     } else if (canPlay) startCountdown();
     draw();
   };
   requestAnimationFrame(frame);
+}
+
+function toGames(ci) {
+  stopHandoff();
+  gameWheel(ci);
+  angle = 0;
+  draw();
+  spin();
+}
+
+// A heavy wheel: speed builds over WIND_UP, then fades away slowly (speed
+// falls with the square of the time left), so it creeps the last slices.
+// Returns how far along the spin is, 0..1, for p = share of SPIN_MS gone.
+function heavyEase(p) {
+  const r = WIND_UP;
+  const top = 1 / (r / 2 + (1 - r) / 3);   // top speed that makes the whole spin cover 1
+  if (p < r) return (top * p * p) / (2 * r);
+  const q = (p - r) / (1 - r);              // 0..1 through the slowing part
+  return top * (r / 2 + ((1 - r) * (1 - Math.pow(1 - q, 3))) / 3);
 }
 
 function startCountdown() {
@@ -354,23 +378,28 @@ function act(button) {
     return;
   }
   if (spinning) return;
-  if (handoff) return ["b", "back", "start"].includes(button) ? backToCategories() : undefined;
-  if (button === "a") return winner !== null && canPlay ? play() : spinAgain();
+  if (handoff) {
+    if (button === "a") return toGames(pool[winner].pick);
+    if (button === "b") return spinAgain("category");
+    if (button === "back" || button === "start") return backToCategories();
+    return;
+  }
+  if (button === "a") {
+    if (winner === null) return spin();
+    return canPlay ? play() : spinAgain("game");
+  }
   if (button === "b") {
-    if (winner !== null) return spinAgain();
+    if (winner !== null) return spinAgain("game");
     return backToCategories();
   }
   if (button === "back" || button === "start") return backToCategories();
 }
 
-// After Any, spinning again starts over from the categories.
-function spinAgain() {
-  if (fromAny) {
-    stopCountdown();
-    categoryWheel();
-    angle = 0;
-    draw();
-  }
+// Each wheel can be spun again RESPINS times; after that B does nothing.
+function spinAgain(wheel) {
+  if (!respins[wheel]) return;
+  respins[wheel] -= 1;
+  stopHandoff();
   spin();
 }
 
