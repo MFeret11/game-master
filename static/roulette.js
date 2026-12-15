@@ -192,14 +192,18 @@ function fitLabel(ctx, i, r, slice) {
 }
 
 function winnerCard(g) {
-  const left = countdown ? Math.max(0, Math.ceil((countdown.until - Date.now()) / 1000)) : null;
   return h("div", { class: "rl-winner" },
     h("div", { class: "rl-winner-card" },
       g.image ? h("img", { src: g.image, alt: "" }) : null,
       h("div", { class: "rl-winner-text" },
         h("p", { class: "rl-sub" }, "The wheel says"),
         h("h2", {}, g.name),
-        canPlay && left !== null ? h("p", { class: "rl-count" }, `Starting in ${left}…`) : null)));
+        canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null)));
+}
+
+function countdownText() {
+  const left = Math.max(0, Math.ceil((countdown.until - Date.now()) / 1000));
+  return `Starting in ${left}…`;
 }
 
 function help(text) {
@@ -257,9 +261,12 @@ function spin() {
 function startCountdown() {
   stopCountdown();
   countdown = { until: Date.now() + AUTO_PLAY_S * 1000 };
+  // Only the number changes: redrawing the whole card would replay its pop-in
+  // animation on every tick and make it flash.
   countdown.timer = setInterval(() => {
     if (Date.now() >= countdown.until) return play();
-    draw();
+    const count = document.querySelector(".rl-count");
+    if (count) count.textContent = countdownText();
   }, 250);
 }
 
