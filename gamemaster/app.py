@@ -254,6 +254,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     @app.get("/api/roulette")
     def roulette_list(request: Request):
         return {"categories": roulette.as_json(roulette_games(), roulette.load_played(data_dir)),
+                "last_category": roulette.last_category(data_dir),
                 "can_play": bool(os.environ.get("GM_CHAIN")) and can_quit(request)}
 
     @app.get("/api/roulette/image/{category}")

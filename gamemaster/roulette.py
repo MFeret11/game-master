@@ -18,6 +18,8 @@ gamelist order (put them oldest first).
 
 Played games sit out (played.json in the data folder): a game, or a whole
 series, doesn't come up again until the rest of its category has been played.
+The category of the last game played sits out of the next Any spin, so the
+same kind of game never comes up twice in a row (but can the time after).
 
 Playing a game hands off to batocera/gm-chain: it waits for this screen to
 close, asks the Batocera menu to start the game, and reopens the roulette when
@@ -160,9 +162,11 @@ def load(folder: str | Path | None) -> list[Category]:
 
 
 # Played games -------------------------------------------------------------------
-# {category name: [game or series names played since the category last started over]}
+# {category name: [game or series names played since the category last started over],
+#  LAST_KEY: the category of the last game played}
 
 PLAYED_FILE = "played.json"
+LAST_KEY = "__last__"
 
 
 def load_played(data_dir: Path) -> dict[str, list[str]]:
@@ -175,6 +179,16 @@ def load_played(data_dir: Path) -> dict[str, list[str]]:
     return {str(k): [str(x) for x in v] for k, v in raw.items() if isinstance(v, list)}
 
 
+def last_category(data_dir: Path) -> str | None:
+    """The category of the last game played, if any."""
+    try:
+        raw = json.loads((Path(data_dir) / PLAYED_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    last = raw.get(LAST_KEY) if isinstance(raw, dict) else None
+    return last if isinstance(last, str) else None
+
+
 def mark_played(data_dir: Path, category: Category, game: Game) -> None:
     """Note a game as played. Once every game in its category has had a turn, the
     category starts over, with only this one sitting out so it can't come straight back."""
@@ -182,6 +196,7 @@ def mark_played(data_dir: Path, category: Category, game: Game) -> None:
     names = {g.name for g in category.games}
     done = [n for n in played.get(category.name, []) if n in names and n != game.name] + [game.name]
     played[category.name] = [game.name] if set(done) >= names else done
+    played[LAST_KEY] = category.name
     path = Path(data_dir) / PLAYED_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")

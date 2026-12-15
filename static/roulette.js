@@ -11,7 +11,8 @@
 //               lists its games: up/down picks one (a random one to start), A plays it.
 //
 // Games already played sit out of the wheel until their whole category has had
-// a turn (the server keeps track).
+// a turn, and Any never lands on the last game's category twice in a row (the
+// server keeps track).
 //
 // Any controller drives it (no roles, unlike Peril). Controllers come from the
 // browser and, on a console, from the server (gamepads.py) over the WebSocket.
@@ -47,6 +48,7 @@ const $ = (id) => document.getElementById(id);
 
 let categories = [];    // [{ name, image, games: [{ name, image, played, versions: [...] }] }]
 let canPlay = false;
+let lastCategory = null; // the category of the last game played: Any skips it once
 let screen = "categories";
 let focus = 0;          // the highlighted category tile (0 = Any)
 let pool = [];          // the wheel's games: [{ name, image, category, game }]
@@ -70,6 +72,7 @@ async function loadGames() {
     const data = await r.json();
     categories = data.categories || [];
     canPlay = !!data.can_play;
+    lastCategory = data.last_category || null;
   } catch {
     categories = [];
   }
@@ -98,7 +101,9 @@ function choose(i) {
 // Any spins the categories first, then that category's games: a category with
 // more games isn't picked more often.
 function categoryWheel() {
-  pool = categories.map((c, ci) => ({ name: c.name, image: c.image, pick: ci }));
+  const all = categories.map((c, ci) => ({ name: c.name, image: c.image, pick: ci }));
+  const fresh = all.filter((c) => c.name !== lastCategory);
+  pool = fresh.length ? fresh : all;
   poolName = "Any game";
   winner = null;
 }

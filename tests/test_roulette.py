@@ -137,6 +137,7 @@ def test_played_games_sit_out_until_the_category_is_done(tmp_path):
     roulette.mark_played(data, fighting, sk)
     roulette.mark_played(data, fighting, brawl)
     assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl"]}
+    assert roulette.last_category(data) == "Fighting"
     flags = [g["played"] for g in roulette.as_json(roulette.load(folder), roulette.load_played(data))[1]["games"]]
     assert flags == [True, False, True]
     # The last one starts the category over, and sits out itself.
@@ -144,6 +145,7 @@ def test_played_games_sit_out_until_the_category_is_done(tmp_path):
     assert roulette.load_played(data) == {"Fighting": ["Solo"]}
     (data / "played.json").write_text("not json")
     assert roulette.load_played(data) == {}
+    assert roulette.last_category(data) is None
 
 
 def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
