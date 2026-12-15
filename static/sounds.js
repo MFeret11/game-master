@@ -206,6 +206,24 @@ export const sounds = {
   back: () => tone(500, 0.08, "square", { volume: 0.05, slide: 330 }),
   lockIn: () => run([660, 990], "square", 0.06, 0.1, 0.07),
 
+  // Challenge Roulette: a heavy wheel.
+  clack: () => {   // a peg passing the pointer
+    tone(320, 0.05, "square", { volume: 0.05, slide: 180 });
+    noise(0.03, { volume: 0.05, high: 2500 });
+  },
+  heartbeat: () => {   // lub-dub, while the wheel slows
+    tone(70, 0.16, "sine", { volume: 0.5, slide: 40 });
+    tone(62, 0.14, "sine", { at: 0.2, volume: 0.38, slide: 38 });
+  },
+  rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>
+    tone(95 + i * 6, 0.07, "triangle", { at, volume: 0.12 + i * 0.02 })),   // drumroll as it starts
+  boom: () => {   // the reveal
+    tone(120, 0.9, "sine", { volume: 0.6, slide: 32 });
+    noise(1.6, { volume: 0.12, high: 1800 });
+    tone(392, 0.7, "sawtooth", { at: 0.05, volume: 0.04 });
+    tone(587, 0.9, "sawtooth", { at: 0.05, volume: 0.03 });
+  },
+
   // A team buzzed in: its own pitch, with a quick swoop up.
   buzz: (team = 1) => {
     const f = TEAM_PITCH[(team - 1) % TEAM_PITCH.length];

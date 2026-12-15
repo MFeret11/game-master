@@ -14,10 +14,12 @@ Playing a game hands off to batocera/gm-chain: it waits for this screen to
 close, asks the Batocera menu to start the game, and reopens the roulette when
 the game ends (GM_RETURN_ROM).
 
-howto.yaml is keyed by the game's file name. The winner card shows the mode to
-pick and a few steps, so nobody has to hunt through the game's menus:
+howto.yaml is keyed by the game's file name. The winner card shows a one-line
+tagline, the mode to pick and a few steps, so nobody has to hunt through the
+game's menus:
 
     "Kart Game.iso":
+      tagline: Kart racing with items
       mode: Versus
       steps:
         - Main menu, Multiplayer
@@ -44,6 +46,7 @@ class Game:
     name: str
     path: Path               # the file the Batocera menu launches
     image: Path | None = None
+    tagline: str = ""        # what kind of game it is, in a few words
     mode: str = ""           # the game's own name for its head-to-head mode
     steps: list[str] = field(default_factory=list)   # how to get there from the title screen
 
@@ -117,7 +120,7 @@ def load(folder: str | Path | None) -> list[Category]:
             key = f"{d.name}/{f.name}"
             how = howto.get(f.name, {})
             steps = how.get("steps") or []
-            cat.games.append(Game(names.get(key, f.stem), f, images.get(key),
+            cat.games.append(Game(names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
                                   str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else []))
         cat.games.sort(key=lambda g: g.name.lower())
         if cat.games:
@@ -131,7 +134,7 @@ def as_json(categories: list[Category]) -> list[dict]:
         "name": c.name,
         "image": f"/api/roulette/image/{ci}" if c.image else None,
         "games": [{"name": g.name, "image": f"/api/roulette/image/{ci}/{gi}" if g.image else None,
-                   "mode": g.mode, "steps": g.steps}
+                   "tagline": g.tagline, "mode": g.mode, "steps": g.steps}
                   for gi, g in enumerate(c.games)],
     } for ci, c in enumerate(categories)]
 

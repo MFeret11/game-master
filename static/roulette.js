@@ -28,7 +28,12 @@ const TURNS = 4;                 // full turns before slowing onto the winner
 const WIND_UP = 0.12;            // share of the spin spent getting up to speed: a heavy wheel starts slowly
 const LABEL_MAX = 30;            // characters of a game's name on its slice, at most
 const MIN_FONT = 16, MAX_FONT = 34;   // px, before the screen's pixel ratio
-const SLICE_COLORS = ["#ff5d73", "#5cc8ff", "#ffd23f", "#3ddc97", "#b98bff", "#ff9f43"];
+// Blood red and black, gold lettering: it should feel like everything rides on it.
+const SLICE_COLORS = ["#a3122a", "#17121c", "#5e0b1a"];
+const LABEL_COLORS = ["#ffe7c2", "#ffd23f", "#ffe7c2"];
+const BULBS = 28;                 // lights around the rim
+const TENSE_AT = 0.5;             // share of the spin after which the room darkens and the heart beats
+const HEARTBEAT_MS = 850;
 const BUTTON = { a: 0, b: 1, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const STICK = 0.6;
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
@@ -156,7 +161,7 @@ function respinHelp(wheel) {
 
 function paintWheel(canvas) {
   const ctx = canvas.getContext("2d");
-  const s = canvas.width, r = s / 2 - 6 * devicePixelRatio;
+  const s = canvas.width, r = s / 2 - 12 * devicePixelRatio;   // room for the rim's bulbs
   const n = pool.length, slice = (Math.PI * 2) / n;
   ctx.clearRect(0, 0, s, s);
   ctx.save();
@@ -169,30 +174,54 @@ function paintWheel(canvas) {
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, r, a0, a0 + slice);
     ctx.closePath();
-    ctx.fillStyle = SLICE_COLORS[i % SLICE_COLORS.length];
-    if (n % SLICE_COLORS.length === 1 && i === n - 1) ctx.fillStyle = SLICE_COLORS[2];   // no two neighbors alike
+    // Red and black take turns; an odd count ends on dark red so no two neighbors match.
+    const c = n % 2 === 1 && i === n - 1 ? 2 : i % 2;
+    ctx.fillStyle = SLICE_COLORS[c];
     ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,.35)";
+    ctx.strokeStyle = "rgba(255,210,63,.55)";
     ctx.lineWidth = 2 * devicePixelRatio;
     ctx.stroke();
     ctx.save();
     ctx.rotate(a0 + slice / 2);
     const { label, font } = fitLabel(ctx, i, r, slice);
     ctx.font = font;
-    ctx.fillStyle = "#10122a";
+    ctx.fillStyle = LABEL_COLORS[c];
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     ctx.fillText(label, r - 16 * devicePixelRatio, 0);
     ctx.restore();
   }
   ctx.restore();
+  paintRim(ctx, s / 2, r);
   ctx.beginPath();
   ctx.arc(s / 2, s / 2, r * 0.12, 0, Math.PI * 2);
-  ctx.fillStyle = "#161936";
+  ctx.fillStyle = "#17121c";
   ctx.fill();
   ctx.lineWidth = 4 * devicePixelRatio;
   ctx.strokeStyle = "#ffd23f";
   ctx.stroke();
+}
+
+// A gold rim with bulbs. While spinning they chase around; at rest every other one is lit.
+function paintRim(ctx, c, r) {
+  const d = devicePixelRatio;
+  ctx.beginPath();
+  ctx.arc(c, c, r + 1 * d, 0, Math.PI * 2);
+  ctx.lineWidth = 12 * d;
+  ctx.strokeStyle = "#b8901f";
+  ctx.stroke();
+  const step = Math.floor(performance.now() / 90);
+  for (let i = 0; i < BULBS; i++) {
+    const a = (i / BULBS) * Math.PI * 2;
+    const lit = spinning ? (i + step) % 4 === 0 : i % 2 === 0;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * (r + 1 * d), c + Math.sin(a) * (r + 1 * d), 5 * d, 0, Math.PI * 2);
+    ctx.fillStyle = lit ? "#fff3c4" : "#5a4410";
+    ctx.shadowColor = lit ? "#ffd23f" : "transparent";
+    ctx.shadowBlur = lit ? 16 * d : 0;
+    ctx.fill();
+  }
+  ctx.shadowBlur = 0;
 }
 
 // Each slice's name, fitted between the rim and the hub: shrunk, then shortened.
@@ -230,8 +259,9 @@ function winnerCard(g) {
     h("div", { class: "rl-winner-card" },
       g.image ? h("img", { src: g.image, alt: "" }) : null,
       h("div", { class: "rl-winner-text" },
-        h("p", { class: "rl-sub" }, "The wheel says"),
+        h("p", { class: "rl-sub" }, g.pick !== undefined ? "Fate chose" : "The wheel has spoken"),
         h("h2", {}, g.name),
+        g.tagline ? h("p", { class: "rl-tagline" }, g.tagline) : null,
         g.mode ? h("p", { class: "rl-mode" }, `Play: ${g.mode}`) : null,
         g.steps?.length ? h("ol", { class: "rl-steps" }, ...g.steps.map((t) => h("li", {}, t))) : null,
         canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null)));
@@ -270,6 +300,8 @@ function spin() {
   spinning = true;
   winner = null;
   draw();
+  sounds.rumble();
+  let nextBeat = 0;
   const canvas = document.querySelector(".rl-wheel");
   const t0 = performance.now();
   let lastSlice = Math.floor((from + slice / 2) / slice);
@@ -280,13 +312,23 @@ function spin() {
     const cur = Math.floor((angle + slice / 2) / slice);
     if (cur !== lastSlice) {
       lastSlice = cur;
-      sounds.move();
+      sounds.clack();
+      tickPointer();
+    }
+    if (p >= TENSE_AT) {
+      document.body.classList.add("tense");
+      if (now >= nextBeat) {
+        sounds.heartbeat();
+        nextBeat = now + HEARTBEAT_MS;
+      }
     }
     if (p < 1) return requestAnimationFrame(frame);
     angle = to % (Math.PI * 2);
     spinning = false;
     winner = target;
-    sounds.right();
+    document.body.classList.remove("tense");
+    sounds.boom();
+    document.body.append(h("div", { class: "rl-flash", onanimationend: (e) => e.target.remove() }));
     const pick = pool[target].pick;
     if (pick !== undefined) {
       // A category won: show it for a moment (longer if it can be respun), then spin its games.
@@ -295,6 +337,15 @@ function spin() {
     draw();
   };
   requestAnimationFrame(frame);
+}
+
+// The pointer flicks as each peg passes it.
+function tickPointer() {
+  const p = document.querySelector(".rl-pointer");
+  if (!p) return;
+  p.classList.remove("tick");
+  void p.offsetWidth;   // restart the animation
+  p.classList.add("tick");
 }
 
 function toGames(ci) {
@@ -405,6 +456,7 @@ function spinAgain(wheel) {
 
 function backToCategories() {
   stopCountdown();
+  document.body.classList.remove("tense");
   stopHandoff();
   screen = "categories";
   winner = null;

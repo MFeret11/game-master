@@ -31,6 +31,7 @@ def make_folder(root: Path) -> Path:
 </gameList>""")
     (folder / "howto.yaml").write_text("""
 Kart.z64:
+  tagline: Kart racing
   mode: VS
   steps: [Choose 2 players, Pick VS]
 Brawl.iso: not a mapping, ignored
@@ -44,8 +45,9 @@ def test_categories_follow_the_gamelist_order(tmp_path):
     assert [g.name for g in cats[0].games] == ["Super Kart"]
     assert [g.name for g in cats[1].games] == ["Brawl"]   # no gamelist entry: the file name
     assert cats[0].image is not None and cats[0].games[0].image is not None
-    assert (cats[0].games[0].mode, cats[0].games[0].steps) == ("VS", ["Choose 2 players", "Pick VS"])
-    assert (cats[1].games[0].mode, cats[1].games[0].steps) == ("", [])
+    kart, brawl = cats[0].games[0], cats[1].games[0]
+    assert (kart.tagline, kart.mode, kart.steps) == ("Kart racing", "VS", ["Choose 2 players", "Pick VS"])
+    assert (brawl.tagline, brawl.mode, brawl.steps) == ("", "", [])
 
 
 def test_a_broken_howto_file_is_ignored(tmp_path):
@@ -69,7 +71,7 @@ def client(tmp_path, monkeypatch):
 def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
-                                                     "mode": "VS", "steps": ["Choose 2 players", "Pick VS"]}
+                                                     "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"]}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
