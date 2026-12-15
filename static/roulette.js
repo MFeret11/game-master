@@ -7,6 +7,11 @@
 //               With no press it plays by itself after AUTO_PLAY_S seconds.
 //               After Any, the category it lands on can be respun too
 //               (RESPINS times, separately): A spins its games, B spins again.
+//               A series (Mario Kart, Street Fighter...) is one slice; its card
+//               lists its games: up/down picks one (a random one to start), A plays it.
+//
+// Games already played sit out of the wheel until their whole category has had
+// a turn (the server keeps track).
 //
 // Any controller drives it (no roles, unlike Peril). Controllers come from the
 // browser and, on a console, from the server (gamepads.py) over the WebSocket.
@@ -40,7 +45,7 @@ const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
 
 const $ = (id) => document.getElementById(id);
 
-let categories = [];    // [{ name, image, games: [{ name, image }] }]
+let categories = [];    // [{ name, image, games: [{ name, image, played, versions: [...] }] }]
 let canPlay = false;
 let screen = "categories";
 let focus = 0;          // the highlighted category tile (0 = Any)
@@ -49,6 +54,7 @@ let poolName = "";
 let angle = 0;          // the wheel's rotation, radians
 let spinning = false;
 let winner = null;      // index into pool once the wheel stops
+let version = 0;        // the highlighted game of a series that won
 let countdown = null;   // { until, timer }
 let quitArmed = 0;      // time of the first B on the categories screen
 let starting = false;
@@ -97,11 +103,22 @@ function categoryWheel() {
   winner = null;
 }
 
+// Played games sit out; if somehow all have been played, they all come back.
 function gameWheel(ci) {
-  pool = categories[ci].games.map((g, gi) => ({ ...g, category: ci, game: gi }));
+  const all = categories[ci].games.map((g, gi) => ({ ...g, category: ci, game: gi }));
+  const fresh = all.filter((g) => !g.played);
+  pool = fresh.length ? fresh : all;
   poolName = categories[ci].name;
   winner = null;
 }
+
+function sideText() {
+  if (pool[0]?.pick !== undefined) return `${pool.length} kinds of game`;
+  const out = categories[pool[0]?.category]?.games.length - pool.length;
+  return out > 0 ? `${pool.length} games left \u00b7 ${out} played` : `${pool.length} games`;
+}
+
+const versions = () => (winner === null ? [] : pool[winner].versions || []);
 
 function stopHandoff() {
   clearTimeout(handoff);
@@ -145,13 +162,16 @@ function drawWheelScreen(main) {
   main.append(h("div", { class: "rl-stage" },
     h("div", { class: "rl-side" },
       h("h1", { class: "rl-title small" }, poolName),
-      h("p", { class: "rl-sub" }, `${pool.length} ${pool[0]?.pick !== undefined ? "kinds of game" : "games"}`)),
+      h("p", { class: "rl-sub" }, sideText())),
     h("div", { class: "rl-wheel-wrap" }, h("div", { class: "rl-pointer" }), canvas)));
   paintWheel(canvas);
   if (winner !== null && !spinning) main.append(winnerCard(pool[winner]));
   if (spinning) help("");
   else if (handoff) help(respins.category ? `A Spin its games   ${respinHelp("category")}   Back Categories` : "");
-  else if (winner !== null) help(`${canPlay ? "A Play now   " : ""}${respinHelp("game")}   Back Categories`.trim());
+  else if (winner !== null) {
+    const choose = versions().length ? "\u2191\u2193 Choose   " : "";
+    help(`${choose}${canPlay ? "A Play now   " : ""}${respinHelp("game")}   Back Categories`.trim());
+  }
   else help("A Spin   B Categories");
 }
 
@@ -255,16 +275,36 @@ function fitLabel(ctx, i, r, slice) {
 }
 
 function winnerCard(g) {
-  return h("div", { class: "rl-winner" },
-    h("div", { class: "rl-winner-card" },
-      g.image ? h("img", { src: g.image, alt: "" }) : null,
-      h("div", { class: "rl-winner-text" },
-        h("p", { class: "rl-sub" }, g.pick !== undefined ? "Fate chose" : "The wheel has spoken"),
-        h("h2", {}, g.name),
-        g.tagline ? h("p", { class: "rl-tagline" }, g.tagline) : null,
-        g.mode ? h("p", { class: "rl-mode" }, `Play: ${g.mode}`) : null,
-        g.steps?.length ? h("ol", { class: "rl-steps" }, ...g.steps.map((t) => h("li", {}, t))) : null,
-        canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null)));
+  return h("div", { class: "rl-winner" }, h("div", { class: "rl-winner-card" }, ...cardContents(g)));
+}
+
+// A series shows its games as a list, with the highlighted one's art and steps.
+function cardContents(g) {
+  const list = g.versions || [];
+  const shown = list.length ? list[version] : g;
+  return [
+    shown.image || g.image ? h("img", { src: shown.image || g.image, alt: "" }) : null,
+    h("div", { class: "rl-winner-text" },
+      h("p", { class: "rl-sub" }, g.pick !== undefined ? "Fate chose" : "The wheel has spoken"),
+      h("h2", {}, g.name),
+      list.length ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
+        h("li", { class: i === version ? "focus" : "" }, v.name))) : null,
+      shown.tagline || g.tagline ? h("p", { class: "rl-tagline" }, shown.tagline || g.tagline) : null,
+      shown.mode ? h("p", { class: "rl-mode" }, `Play: ${shown.mode}`) : null,
+      shown.steps?.length ? h("ol", { class: "rl-steps" }, ...shown.steps.map((t) => h("li", {}, t))) : null,
+      canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
+  ];
+}
+
+// Moving through a series' games refills the card in place: redrawing it would
+// replay its slam-down animation.
+function moveVersion(by) {
+  const n = versions().length;
+  if (n < 2) return;
+  version = (version + by + n) % n;
+  sounds.move();
+  if (canPlay) startCountdown();
+  document.querySelector(".rl-winner-card")?.replaceChildren(...cardContents(pool[winner]));
 }
 
 function countdownText() {
@@ -326,6 +366,7 @@ function spin() {
     angle = to % (Math.PI * 2);
     spinning = false;
     winner = target;
+    version = Math.floor(Math.random() * (pool[target].versions?.length || 1));
     document.body.classList.remove("tense");
     sounds.boom();
     document.body.append(h("div", { class: "rl-flash", onanimationend: (e) => e.target.remove() }));
@@ -369,7 +410,8 @@ function heavyEase(p) {
 
 function startCountdown() {
   stopCountdown();
-  const seconds = pool[winner]?.steps?.length ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
+  const g = pool[winner];
+  const seconds = g?.steps?.length || g?.versions?.length ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
   countdown = { until: Date.now() + seconds * 1000 };
   // Only the number changes: redrawing the whole card would replay its pop-in
   // animation on every tick and make it flash.
@@ -391,13 +433,14 @@ async function play() {
   if (!canPlay) return toast("Games start only from the console.");
   starting = true;
   const g = pool[winner];
+  const v = g.versions?.length ? version : null;
   help("");
-  toast(`Starting ${g.name}…`, 20000);
+  toast(`Starting ${v === null ? g.name : g.versions[v].name}…`, 20000);
   sounds.lockIn();
   try {
     const r = await fetch("/api/roulette/play", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: g.category, game: g.game }),
+      body: JSON.stringify({ category: g.category, game: g.game, version: v }),
     });
     if (!r.ok) throw new Error((await r.json()).message || "Couldn't start it.");
   } catch (e) {
@@ -435,6 +478,7 @@ function act(button) {
     if (button === "back" || button === "start") return backToCategories();
     return;
   }
+  if (winner !== null && (button === "up" || button === "down")) return moveVersion(button === "up" ? -1 : 1);
   if (button === "a") {
     if (winner === null) return spin();
     return canPlay ? play() : spinAgain("game");

@@ -7,14 +7,23 @@ the way the Batocera menu shows a system with folders:
       gamelist.xml          names and box art (optional; file names are used without it)
       howto.yaml            how to start a head-to-head in each game (optional)
       Fighting/<rom>        one folder per category; each game is a ROM or a link to one
+      Fighting/Street Fighter/<rom>   a series: one slice on the wheel, the players pick which
       Racing/<rom>
       ...
+
+A series keeps a long-running series from crowding the wheel: Mario Kart gets
+one slice like any other game, and the winner card lists its games to choose
+from. Its name and art come from the gamelist's folder entry (or its first game); its games are listed in
+gamelist order (put them oldest first).
+
+Played games sit out (played.json in the data folder): a game, or a whole
+series, doesn't come up again until the rest of its category has been played.
 
 Playing a game hands off to batocera/gm-chain: it waits for this screen to
 close, asks the Batocera menu to start the game, and reopens the roulette when
 the game ends (GM_RETURN_ROM).
 
-howto.yaml is keyed by the game's file name. The winner card shows a one-line
+howto.yaml is keyed by the game's file name (a series' own tagline by its folder name). The winner card shows a one-line
 tagline, the mode to pick and a few steps, so nobody has to hunt through the
 game's menus:
 
@@ -28,6 +37,7 @@ game's menus:
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import xml.etree.ElementTree as ET
@@ -49,6 +59,7 @@ class Game:
     tagline: str = ""        # what kind of game it is, in a few words
     mode: str = ""           # the game's own name for its head-to-head mode
     steps: list[str] = field(default_factory=list)   # how to get there from the title screen
+    versions: list[Game] = field(default_factory=list)   # a series' games; empty for a single game
 
 
 @dataclass
@@ -89,6 +100,7 @@ def load(folder: str | Path | None) -> list[Category]:
     names: dict[str, str] = {}
     images: dict[str, Path] = {}
     order: list[str] = []
+    rank: dict[str, int] = {}   # each game's place in the gamelist: a series' games keep that order
     gamelist = folder / "gamelist.xml"
     if gamelist.is_file():
         try:
@@ -102,6 +114,7 @@ def load(folder: str | Path | None) -> list[Category]:
             key = os.path.normpath(rel.removeprefix("./"))
             if entry.tag == "folder":
                 order.append(key)
+            rank.setdefault(key, len(rank))
             if entry.findtext("name"):
                 names[key] = entry.findtext("name").strip()
             img = _media(folder, entry.findtext("image") or entry.findtext("thumbnail"))
@@ -111,30 +124,85 @@ def load(folder: str | Path | None) -> list[Category]:
     howto = _howto(folder)
     dirs = [d for d in folder.iterdir() if d.is_dir() and d.name not in SKIP_NAMES]
     dirs.sort(key=lambda d: (order.index(d.name) if d.name in order else len(order), d.name.lower()))
+
+    def games_in(d: Path, prefix: str) -> list[Game]:
+        found: list[tuple[int, Game]] = []
+        for f in d.iterdir():
+            if f.name.startswith(".") or not f.exists() or f.is_dir():
+                continue
+            key = f"{prefix}/{f.name}"
+            how = howto.get(f.name, {})
+            steps = how.get("steps") or []
+            found.append((rank.get(key, len(rank)), Game(
+                names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
+                str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [])))
+        return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
+
     categories = []
     for d in dirs:
         cat = Category(names.get(d.name, d.name), images.get(d.name))
-        for f in sorted(d.iterdir(), key=lambda f: f.name.lower()):
-            if f.name.startswith(".") or not f.exists() or f.is_dir():
+        cat.games = games_in(d, d.name)
+        for s in d.iterdir():
+            if not s.is_dir() or s.name.startswith(".") or s.name in SKIP_NAMES:
                 continue
-            key = f"{d.name}/{f.name}"
-            how = howto.get(f.name, {})
-            steps = how.get("steps") or []
-            cat.games.append(Game(names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
-                                  str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else []))
+            key = f"{d.name}/{s.name}"
+            versions = games_in(s, key)
+            if len(versions) == 1:   # a series of one is just a game
+                cat.games.extend(versions)
+            elif versions:
+                art = images.get(key) or next((v.image for v in versions if v.image), None)
+                tagline = str(howto.get(s.name, {}).get("tagline") or "")
+                cat.games.append(Game(names.get(key, s.name), s, art, tagline, versions=versions))
         cat.games.sort(key=lambda g: g.name.lower())
         if cat.games:
             categories.append(cat)
     return categories
 
 
-def as_json(categories: list[Category]) -> list[dict]:
+# Played games -------------------------------------------------------------------
+# {category name: [game or series names played since the category last started over]}
+
+PLAYED_FILE = "played.json"
+
+
+def load_played(data_dir: Path) -> dict[str, list[str]]:
+    try:
+        raw = json.loads((Path(data_dir) / PLAYED_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {str(k): [str(x) for x in v] for k, v in raw.items() if isinstance(v, list)}
+
+
+def mark_played(data_dir: Path, category: Category, game: Game) -> None:
+    """Note a game as played. Once every game in its category has had a turn, the
+    category starts over, with only this one sitting out so it can't come straight back."""
+    played = load_played(data_dir)
+    names = {g.name for g in category.games}
+    done = [n for n in played.get(category.name, []) if n in names and n != game.name] + [game.name]
+    played[category.name] = [game.name] if set(done) >= names else done
+    path = Path(data_dir) / PLAYED_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(played, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def as_json(categories: list[Category], played: dict[str, list[str]] | None = None) -> list[dict]:
     """What the page gets: names and image URLs, never file paths."""
+    played = played or {}
+
+    def info(g: Game, url: str) -> dict:
+        return {"name": g.name, "image": url if g.image else None,
+                "tagline": g.tagline, "mode": g.mode, "steps": g.steps}
+
     return [{
         "name": c.name,
         "image": f"/api/roulette/image/{ci}" if c.image else None,
-        "games": [{"name": g.name, "image": f"/api/roulette/image/{ci}/{gi}" if g.image else None,
-                   "tagline": g.tagline, "mode": g.mode, "steps": g.steps}
+        "games": [{**info(g, f"/api/roulette/image/{ci}/{gi}"),
+                   "played": g.name in played.get(c.name, []),
+                   "versions": [info(v, f"/api/roulette/image/{ci}/{gi}/{vi}") for vi, v in enumerate(g.versions)]}
                   for gi, g in enumerate(c.games)],
     } for ci, c in enumerate(categories)]
 

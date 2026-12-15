@@ -71,7 +71,8 @@ def client(tmp_path, monkeypatch):
 def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
-                                                     "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"]}
+                                                     "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"],
+                                                     "played": False, "versions": []}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
@@ -102,3 +103,63 @@ def test_play_hands_off_and_closes_the_screen(tmp_path, monkeypatch):
         assert started == [("/bin/true", folder / "Racing" / "Kart.z64", "/roms/roulette.sh")]
         assert quit_file.exists()
         assert c.post("/api/roulette/play", json={"category": 0, "game": 5}).status_code == 404
+
+
+def add_series(folder: Path) -> None:
+    """Fighting/Street Kombat holds two games; Fighting/Lonely holds one."""
+    series = folder / "Fighting" / "Street Kombat"
+    series.mkdir()
+    (series / "SK2.iso").write_bytes(b"rom")
+    (series / "SK3.iso").write_bytes(b"rom")
+    (folder / "Fighting" / "Lonely").mkdir()
+    (folder / "Fighting" / "Lonely" / "Solo.iso").write_bytes(b"rom")
+    with (folder / "howto.yaml").open("a") as f:
+        f.write("Street Kombat:\n  tagline: Punching\nSK3.iso:\n  mode: Versus\n")
+
+
+def test_a_series_is_one_game_with_versions(tmp_path):
+    folder = make_folder(tmp_path)
+    add_series(folder)
+    fighting = roulette.load(folder)[1]
+    assert [g.name for g in fighting.games] == ["Brawl", "Solo", "Street Kombat"]   # a series of one is a game
+    series = fighting.games[2]
+    assert series.tagline == "Punching"
+    assert [v.name for v in series.versions] == ["SK2", "SK3"]
+    assert series.versions[1].mode == "Versus"
+
+
+def test_played_games_sit_out_until_the_category_is_done(tmp_path):
+    folder = make_folder(tmp_path)
+    add_series(folder)
+    data = tmp_path / "data"
+    fighting = roulette.load(folder)[1]
+    brawl, solo, sk = fighting.games
+    roulette.mark_played(data, fighting, sk)
+    roulette.mark_played(data, fighting, brawl)
+    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl"]}
+    flags = [g["played"] for g in roulette.as_json(roulette.load(folder), roulette.load_played(data))[1]["games"]]
+    assert flags == [True, False, True]
+    # The last one starts the category over, and sits out itself.
+    roulette.mark_played(data, fighting, solo)
+    assert roulette.load_played(data) == {"Fighting": ["Solo"]}
+    (data / "played.json").write_text("not json")
+    assert roulette.load_played(data) == {}
+
+
+def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path)
+    add_series(folder)
+    started = []
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    monkeypatch.setenv("GM_CHAIN", "/bin/true")
+    monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
+    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back: started.append(game.path))
+    with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
+        series = c.get("/api/roulette").json()["categories"][1]["games"][2]
+        assert [v["name"] for v in series["versions"]] == ["SK2", "SK3"]
+        assert c.post("/api/roulette/play", json={"category": 1, "game": 2}).status_code == 404
+        assert c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 7}).status_code == 404
+        res = c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 1})
+        assert res.json()["name"] == "SK3"
+        assert started == [folder / "Fighting" / "Street Kombat" / "SK3.iso"]
+        assert c.get("/api/roulette").json()["categories"][1]["games"][2]["played"] is True

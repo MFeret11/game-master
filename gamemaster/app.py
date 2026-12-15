@@ -92,6 +92,7 @@ class Hub:
 class RoulettePlay(BaseModel):
     category: int   # index into the roulette's categories
     game: int       # index into that category's games
+    version: int | None = None   # for a series: which of its games
 
 
 class JoinBody(BaseModel):
@@ -252,16 +253,19 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.get("/api/roulette")
     def roulette_list(request: Request):
-        return {"categories": roulette.as_json(roulette_games()),
+        return {"categories": roulette.as_json(roulette_games(), roulette.load_played(data_dir)),
                 "can_play": bool(os.environ.get("GM_CHAIN")) and can_quit(request)}
 
     @app.get("/api/roulette/image/{category}")
     @app.get("/api/roulette/image/{category}/{game}")
-    def roulette_image(category: int, game: int | None = None):
+    @app.get("/api/roulette/image/{category}/{game}/{version}")
+    def roulette_image(category: int, game: int | None = None, version: int | None = None):
         cats = roulette_games()
         try:
             item = cats[category] if game is None else cats[category].games[game]
-        except IndexError:
+            if version is not None:
+                item = item.versions[version]
+        except (IndexError, AttributeError):
             item = None
         if item is None or item.image is None:
             return JSONResponse({"error": "no_image"}, 404)
@@ -274,10 +278,13 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             return JSONResponse({"error": "no_play", "message": "Games start only from the console."}, 403)
         cats = roulette_games()
         try:
-            picked = cats[body.category].games[body.game]
-        except IndexError:
+            category = cats[body.category]
+            game = category.games[body.game]
+            picked = game.versions[body.version] if game.versions else game
+        except (IndexError, TypeError):   # TypeError: a series with no version picked
             return JSONResponse({"error": "no_game", "message": "That game is gone."}, 404)
         roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"))
+        roulette.mark_played(data_dir, category, game)
         Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
         return {"ok": True, "name": picked.name}
 
