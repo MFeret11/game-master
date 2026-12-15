@@ -2,6 +2,7 @@
 //
 // Screens:
 //   categories  "Any" plus one tile per category. D-pad moves, A picks, B (twice) quits.
+//               Back (Select) asks to start fresh: every played game comes back.
 //   wheel       A spins. Once it stops, the winner shows big: A plays it now,
 //               B spins again (RESPINS times), Back returns to the categories.
 //               With no press it plays by itself after AUTO_PLAY_S seconds.
@@ -60,6 +61,7 @@ let version = 0;        // the highlighted game of a series that won
 let countdown = null;   // { until, timer }
 let quitArmed = 0;      // time of the first B on the categories screen
 let starting = false;
+let confirmReset = false; // the "Start fresh?" question is up
 let fromAny = false;    // picked Any: the first wheel is categories, so each is equally likely
 let handoff = null;     // timer from a category's slice to its own wheel
 let respins = { category: 0, game: 0 };   // spins again left on each wheel
@@ -152,12 +154,16 @@ function drawCategories(main) {
   main.append(
     h("h1", { class: "rl-title" }, "Challenge Roulette"),
     h("p", { class: "rl-sub" }, "Pick what you're fighting over"),
+    ...(confirmReset ? [h("div", { class: "ask" }, h("div", { class: "ask-box" },
+      h("p", { class: "ask-question" }, "Start fresh? Every game already played comes back to the wheel."),
+      h("p", { class: "rl-sub", style: "white-space: pre" }, "A Start fresh      B Cancel")))] : []),
     h("div", { class: "rl-tiles" }, ...list.map((t, i) =>
       h("button", { class: `rl-tile${i === focus ? " focus" : ""}${t.any ? " any" : ""}`, onclick: () => choose(i) },
         // The category's own art names it; tiles without art show the name instead.
         t.image ? h("img", { src: t.image, alt: t.name }) : h("span", { class: "rl-tile-name" }, t.any ? "ANY" : t.name),
         h("span", { class: "rl-tile-count" }, `${t.count} games`)))));
-  help(Date.now() - quitArmed < 3000 ? "Press B again to leave" : "A Pick   B Quit");
+  if (confirmReset) help("");
+  else help(Date.now() - quitArmed < 3000 ? "Press B again to leave" : "A Pick   Select Start fresh   B Quit");
 }
 
 function drawWheelScreen(main) {
@@ -459,6 +465,12 @@ async function play() {
 
 function act(button) {
   if (starting) return;
+  if (confirmReset) {
+    confirmReset = false;
+    if (button === "a") return startFresh();
+    sounds.back();
+    return draw();
+  }
   if (screen === "categories") {
     const n = tiles().length;
     const cols = columns();
@@ -467,6 +479,11 @@ function act(button) {
     else if (button === "up") move(-cols, n);
     else if (button === "down") move(Math.min(cols, n - 1 - focus), n);   // onto the last row, even if it's short
     else if (button === "a") choose(focus);
+    else if (button === "back") {
+      confirmReset = true;
+      sounds.press();
+      draw();
+    }
     else if (button === "b" || button === "start") {
       if (Date.now() - quitArmed < 3000) return quit();
       quitArmed = Date.now();
@@ -526,6 +543,18 @@ function move(by, n) {
   focus = next;
   sounds.move();
   draw();
+}
+
+async function startFresh() {
+  try {
+    const r = await fetch("/api/roulette/reset", { method: "POST" });
+    if (!r.ok) throw new Error((await r.json()).message);
+    sounds.lockIn();
+    toast("Fresh start: every game is back on the wheel.");
+  } catch (e) {
+    toast(e.message || "Couldn't start fresh.");
+  }
+  await loadGames();
 }
 
 async function quit() {

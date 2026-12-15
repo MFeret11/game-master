@@ -165,3 +165,18 @@ def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
         assert res.json()["name"] == "SK3"
         assert started == [folder / "Fighting" / "Street Kombat" / "SK3.iso"]
         assert c.get("/api/roulette").json()["categories"][1]["games"][2]["played"] is True
+
+
+def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path)
+    data = tmp_path / "data"
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    racing = roulette.load(folder)[0]
+    with TestClient(create_app(data_dir=data, port=8765)) as phone:
+        roulette.mark_played(data, racing, racing.games[0])
+        assert phone.post("/api/roulette/reset").status_code == 403
+        assert roulette.last_category(data) == "Racing"
+    with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as tv:
+        assert tv.post("/api/roulette/reset").status_code == 200
+        assert roulette.load_played(data) == {} and roulette.last_category(data) is None
+        assert tv.post("/api/roulette/reset").status_code == 200   # nothing to forget is fine

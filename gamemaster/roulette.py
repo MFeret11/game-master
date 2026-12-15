@@ -20,6 +20,7 @@ Played games sit out (played.json in the data folder): a game, or a whole
 series, doesn't come up again until the rest of its category has been played.
 The category of the last game played sits out of the next Any spin, so the
 same kind of game never comes up twice in a row (but can the time after).
+Start fresh (reset_played) forgets it all, for a new party.
 
 Playing a game hands off to batocera/gm-chain: it waits for this screen to
 close, asks the Batocera menu to start the game, and reopens the roulette when
@@ -187,6 +188,11 @@ def last_category(data_dir: Path) -> str | None:
         return None
     last = raw.get(LAST_KEY) if isinstance(raw, dict) else None
     return last if isinstance(last, str) else None
+
+
+def reset_played(data_dir: Path) -> None:
+    """Every game comes back: forget what has been played."""
+    (Path(data_dir) / PLAYED_FILE).unlink(missing_ok=True)
 
 
 def mark_played(data_dir: Path, category: Category, game: Game) -> None:

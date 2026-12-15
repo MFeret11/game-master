@@ -289,6 +289,13 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
         return {"ok": True, "name": picked.name}
 
+    @app.post("/api/roulette/reset")
+    def roulette_reset(request: Request):
+        if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
+            return JSONResponse({"error": "no_reset", "message": "Only the console can start fresh."}, 403)
+        roulette.reset_played(data_dir)
+        return {"ok": True}
+
     @app.get("/api/peril/clues")
     def clues_ready():
         return {"ready": clues.is_ready(data_dir)}
