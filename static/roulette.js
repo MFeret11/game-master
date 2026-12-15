@@ -17,6 +17,7 @@ import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
 
 const AUTO_PLAY_S = 10;
+const AUTO_PLAY_HOWTO_S = 20;   // longer when there are steps to read
 const SPIN_MS = 5200;
 const TURNS = 5;                 // full turns before slowing onto the winner
 const LABEL_MAX = 30;            // characters of a game's name on its slice, at most
@@ -198,6 +199,8 @@ function winnerCard(g) {
       h("div", { class: "rl-winner-text" },
         h("p", { class: "rl-sub" }, "The wheel says"),
         h("h2", {}, g.name),
+        g.mode ? h("p", { class: "rl-mode" }, `Play: ${g.mode}`) : null,
+        g.steps?.length ? h("ol", { class: "rl-steps" }, ...g.steps.map((t) => h("li", {}, t))) : null,
         canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null)));
 }
 
@@ -260,7 +263,8 @@ function spin() {
 
 function startCountdown() {
   stopCountdown();
-  countdown = { until: Date.now() + AUTO_PLAY_S * 1000 };
+  const seconds = pool[winner]?.steps?.length ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
+  countdown = { until: Date.now() + seconds * 1000 };
   // Only the number changes: redrawing the whole card would replay its pop-in
   // animation on every tick and make it flash.
   countdown.timer = setInterval(() => {

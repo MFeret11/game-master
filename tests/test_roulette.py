@@ -29,6 +29,12 @@ def make_folder(root: Path) -> Path:
   <folder><path>./Fighting</path><name>Fighting</name></folder>
   <game><path>./Racing/Kart.z64</path><name>Super Kart</name><image>./art.png</image></game>
 </gameList>""")
+    (folder / "howto.yaml").write_text("""
+Kart.z64:
+  mode: VS
+  steps: [Choose 2 players, Pick VS]
+Brawl.iso: not a mapping, ignored
+""")
     return folder
 
 
@@ -38,6 +44,14 @@ def test_categories_follow_the_gamelist_order(tmp_path):
     assert [g.name for g in cats[0].games] == ["Super Kart"]
     assert [g.name for g in cats[1].games] == ["Brawl"]   # no gamelist entry: the file name
     assert cats[0].image is not None and cats[0].games[0].image is not None
+    assert (cats[0].games[0].mode, cats[0].games[0].steps) == ("VS", ["Choose 2 players", "Pick VS"])
+    assert (cats[1].games[0].mode, cats[1].games[0].steps) == ("", [])
+
+
+def test_a_broken_howto_file_is_ignored(tmp_path):
+    folder = make_folder(tmp_path)
+    (folder / "howto.yaml").write_text("Kart.z64: [unclosed")
+    assert roulette.load(folder)[0].games[0].steps == []
 
 
 def test_no_folder_means_no_games(tmp_path):
@@ -54,7 +68,8 @@ def client(tmp_path, monkeypatch):
 
 def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
-    assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0"}
+    assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
+                                                     "mode": "VS", "steps": ["Choose 2 players", "Pick VS"]}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
