@@ -19,6 +19,7 @@ import { sounds } from "/static/sounds.js";
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_HOWTO_S = 20;   // longer when there are steps to read
 const SPIN_MS = 5200;
+const HANDOFF_MS = 2000;         // how long a category that Any landed on stays up
 const TURNS = 5;                 // full turns before slowing onto the winner
 const LABEL_MAX = 30;            // characters of a game's name on its slice, at most
 const MIN_FONT = 16, MAX_FONT = 34;   // px, before the screen's pixel ratio
@@ -41,6 +42,8 @@ let winner = null;      // index into pool once the wheel stops
 let countdown = null;   // { until, timer }
 let quitArmed = 0;      // time of the first B on the categories screen
 let starting = false;
+let fromAny = false;    // picked Any: the first wheel is categories, so each is equally likely
+let handoff = null;     // timer from a category's slice to its own wheel
 
 // Data ---------------------------------------------------------------------------
 
@@ -65,14 +68,32 @@ function tiles() {
 function choose(i) {
   const t = tiles()[i];
   if (!t || !t.count) return;
-  const picked = t.any ? categories.map((c, ci) => [c, ci]) : [[categories[i - 1], i - 1]];
-  pool = picked.flatMap(([c, ci]) => c.games.map((g, gi) => ({ ...g, category: ci, game: gi })));
-  poolName = t.any ? "Any game" : t.name;
-  winner = null;
+  fromAny = !!t.any;
+  if (fromAny) categoryWheel();
+  else gameWheel(i - 1);
   angle = 0;
   screen = "wheel";
   sounds.press();
   draw();
+}
+
+// Any spins the categories first, then that category's games: a category with
+// more games isn't picked more often.
+function categoryWheel() {
+  pool = categories.map((c, ci) => ({ name: c.name, image: c.image, pick: ci }));
+  poolName = "Any game";
+  winner = null;
+}
+
+function gameWheel(ci) {
+  pool = categories[ci].games.map((g, gi) => ({ ...g, category: ci, game: gi }));
+  poolName = categories[ci].name;
+  winner = null;
+}
+
+function stopHandoff() {
+  clearTimeout(handoff);
+  handoff = null;
 }
 
 // Drawing ------------------------------------------------------------------------
@@ -112,11 +133,11 @@ function drawWheelScreen(main) {
   main.append(h("div", { class: "rl-stage" },
     h("div", { class: "rl-side" },
       h("h1", { class: "rl-title small" }, poolName),
-      h("p", { class: "rl-sub" }, `${pool.length} games`)),
+      h("p", { class: "rl-sub" }, `${pool.length} ${pool[0]?.pick !== undefined ? "kinds of game" : "games"}`)),
     h("div", { class: "rl-wheel-wrap" }, h("div", { class: "rl-pointer" }), canvas)));
   paintWheel(canvas);
   if (winner !== null && !spinning) main.append(winnerCard(pool[winner]));
-  if (spinning) help("");
+  if (spinning || handoff) help("");
   else if (winner !== null) help(canPlay ? "A Play now   B Spin again   Back Categories" : "B Spin again   Back Categories");
   else help("A Spin   B Categories");
 }
@@ -255,7 +276,17 @@ function spin() {
     spinning = false;
     winner = target;
     sounds.right();
-    if (canPlay) startCountdown();
+    const pick = pool[target].pick;
+    if (pick !== undefined) {
+      // A category won: show it for a moment, then spin its games.
+      handoff = setTimeout(() => {
+        handoff = null;
+        gameWheel(pick);
+        angle = 0;
+        draw();
+        spin();
+      }, HANDOFF_MS);
+    } else if (canPlay) startCountdown();
     draw();
   };
   requestAnimationFrame(frame);
@@ -323,16 +354,29 @@ function act(button) {
     return;
   }
   if (spinning) return;
-  if (button === "a") return winner !== null && canPlay ? play() : spin();
+  if (handoff) return ["b", "back", "start"].includes(button) ? backToCategories() : undefined;
+  if (button === "a") return winner !== null && canPlay ? play() : spinAgain();
   if (button === "b") {
-    if (winner !== null) return spin();
+    if (winner !== null) return spinAgain();
     return backToCategories();
   }
   if (button === "back" || button === "start") return backToCategories();
 }
 
+// After Any, spinning again starts over from the categories.
+function spinAgain() {
+  if (fromAny) {
+    stopCountdown();
+    categoryWheel();
+    angle = 0;
+    draw();
+  }
+  spin();
+}
+
 function backToCategories() {
   stopCountdown();
+  stopHandoff();
   screen = "categories";
   winner = null;
   sounds.back();
