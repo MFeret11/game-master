@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import clues, peril, library, party, survey
+from . import clues, peril, library, party, roulette, survey
 from .gamepads import Gamepads
 from .db import connect
 from .netinfo import lan_ip
@@ -87,6 +87,11 @@ class Hub:
             self.screens.discard(screen)
             with contextlib.suppress(Exception):
                 await screen.ws.close(code=4001)
+
+
+class RoulettePlay(BaseModel):
+    category: int   # index into the roulette's categories
+    game: int       # index into that category's games
 
 
 class JoinBody(BaseModel):
@@ -194,6 +199,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     def survey_page():
         return html_page("survey.html", version)
 
+    @app.get("/roulette", include_in_schema=False)
+    def roulette_page():
+        return html_page("roulette.html", version)
+
     @app.get("/card", include_in_schema=False)
     def card_page():
         return html_page("card.html", version)
@@ -234,6 +243,43 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             return JSONResponse({"error": "no_quit", "message": "Quit only works on the TV."}, 403)
         Path(quit_file).touch()
         return {"ok": True}
+
+    # Challenge Roulette: the console's challenge games (GM_CHALLENGES), and a
+    # hand-off to batocera/gm-chain (GM_CHAIN) to play one. Like Quit, only the
+    # screen on the console itself may start a game.
+    def roulette_games() -> list[roulette.Category]:
+        return roulette.load(os.environ.get("GM_CHALLENGES"))
+
+    @app.get("/api/roulette")
+    def roulette_list(request: Request):
+        return {"categories": roulette.as_json(roulette_games()),
+                "can_play": bool(os.environ.get("GM_CHAIN")) and can_quit(request)}
+
+    @app.get("/api/roulette/image/{category}")
+    @app.get("/api/roulette/image/{category}/{game}")
+    def roulette_image(category: int, game: int | None = None):
+        cats = roulette_games()
+        try:
+            item = cats[category] if game is None else cats[category].games[game]
+        except IndexError:
+            item = None
+        if item is None or item.image is None:
+            return JSONResponse({"error": "no_image"}, 404)
+        return FileResponse(item.image, media_type=roulette.IMAGE_TYPES[item.image.suffix.lower()])
+
+    @app.post("/api/roulette/play")
+    def roulette_play(body: RoulettePlay, request: Request):
+        chain = os.environ.get("GM_CHAIN")
+        if not chain or not can_quit(request):
+            return JSONResponse({"error": "no_play", "message": "Games start only from the console."}, 403)
+        cats = roulette_games()
+        try:
+            picked = cats[body.category].games[body.game]
+        except IndexError:
+            return JSONResponse({"error": "no_game", "message": "That game is gone."}, 404)
+        roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"))
+        Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
+        return {"ok": True, "name": picked.name}
 
     @app.get("/api/peril/clues")
     def clues_ready():

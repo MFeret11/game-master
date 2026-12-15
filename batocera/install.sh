@@ -14,7 +14,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Peril" "Game Master Household Quarrel")
+GAMES=("Game Master Peril" "Game Master Household Quarrel" "Game Master Challenge Roulette")
 OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown")   # earlier names, removed on update
 THEMES=/userdata/themes
 
@@ -23,6 +23,7 @@ mkdir -p "$GM_HOME/app"
 # Keep data/ (the clues and the party's saved scores) when updating.
 tar -C "$REPO" --exclude=.git --exclude=data --exclude=.venv -cf - . | tar -C "$GM_HOME/app" -xf -
 mkdir -p "$GM_HOME/app/data"
+chmod +x "$GM_HOME/app/batocera/gm-chain"
 
 echo "Installing the Python libraries..."
 [ -x "$GM_HOME/venv/bin/python" ] || python3 -m venv "$GM_HOME/venv"

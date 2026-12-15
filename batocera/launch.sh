@@ -17,6 +17,7 @@ BROWSER_PROFILE="$GM_HOME/chromium"   # keeps the browser's settings between lau
 declare -A PAGES=(
   ["Game Master Peril.sh"]="/peril"
   ["Game Master Household Quarrel.sh"]="/survey"
+  ["Game Master Challenge Roulette.sh"]="/roulette"
 )
 PAGE="${PAGES[$(basename "$0")]:-/peril}"
 
@@ -42,6 +43,11 @@ for _ in $(seq 1 10); do
 done
 cd "$APP" || exit 1
 # GM_GAMEPADS=1: the server reads the controllers (the browser in Flatpak can't).
+# Challenge Roulette: the games come from a Batocera system with one folder per
+# kind of game; gm-chain plays the pick and reopens this launcher afterward.
+export GM_CHALLENGES="${GM_CHALLENGES:-/userdata/roms/challenges}"
+export GM_CHAIN="$APP/batocera/gm-chain"
+export GM_RETURN_ROM="$(readlink -f "$0")"
 GM_PORT=$PORT GM_DATA="$APP/data" GM_QUIT_FILE="$QUIT_FILE" GM_GAMEPADS=1 "$PYTHON" -m gamemaster \
   >/userdata/system/logs/gamemaster.log 2>&1 &
 for _ in $(seq 1 60); do

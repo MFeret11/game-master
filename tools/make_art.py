@@ -9,6 +9,7 @@ Everything is drawn from code with three free fonts in batocera/art/fonts/
   Orbitron      GAME MASTER, pressed silver on black (matches the boot splash)
   Archivo Black Peril!: white letters with a deep blue edge, over a board of clue squares
   Alfa Slab One Household Quarrel!: gold slab letters bursting out of an oval, over a survey board
+  Archivo Black Challenge Roulette: gold letters beside a game-show prize wheel
 Each game is its own parody look; the shapes and lettering are our own.
 """
 
@@ -30,6 +31,8 @@ ARCHIVO = str(FONTS / "ArchivoBlack-Regular.ttf")
 SLAB = str(FONTS / "AlfaSlabOne-Regular.ttf")
 
 PERIL_TAGLINE = "THE FAMOUS QUIZ GAME"
+ROULETTE_TAGLINE = "CHALLENGE YOUR FOES"
+WHEEL_COLORS = [(255, 93, 115), (92, 200, 255), (255, 210, 63), (61, 220, 151), (185, 139, 255), (255, 159, 67)]
 QUARREL_TAGLINE = "THE FAMOUS SURVEY GAME"
 
 NAVY = (6, 10, 60)
@@ -321,6 +324,62 @@ def quarrel_logo() -> Image.Image:
     return out
 
 
+# ---------- Challenge Roulette: a game-show wheel ----------
+
+def wheel(size: int, slices: int = 24) -> Image.Image:
+    """A prize wheel: bright slices, a gold rim and hub, lit from the top left."""
+    k = 4   # draw big, then shrink, for smooth edges
+    s = size * k
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    rim = s * 0.035
+    box = [rim, rim, s - rim, s - rim]
+    for i in range(slices):
+        a0 = -90 + i * 360 / slices
+        d.pieslice(box, a0, a0 + 360 / slices, fill=WHEEL_COLORS[i % len(WHEEL_COLORS)] + (255,),
+                   outline=(20, 20, 40, 255), width=int(s * 0.004))
+    d.ellipse([rim / 2, rim / 2, s - rim / 2, s - rim / 2], outline=(255, 210, 63, 255), width=int(rim))
+    hub = s * 0.09
+    d.ellipse([s / 2 - hub, s / 2 - hub, s / 2 + hub, s / 2 + hub], fill=NAVY + (255,),
+              outline=(255, 210, 63, 255), width=int(s * 0.012))
+    shade = Image.new("L", (s, s), 0)
+    ImageDraw.Draw(shade).ellipse([s * 0.05, s * 0.05, s * 0.7, s * 0.7], fill=60)
+    shade = shade.filter(ImageFilter.GaussianBlur(s * 0.08))
+    light = Image.new("RGBA", (s, s), (255, 255, 255, 0))
+    light.putalpha(ImageChops.multiply(shade, img.getchannel("A")))
+    img.alpha_composite(light)
+    return img.resize((size, size), Image.LANCZOS)
+
+
+def roulette_logo() -> Image.Image:
+    """CHALLENGE over ROULETTE: chunky gold letters with a deep navy edge."""
+    lines = [flat_text(word, ARCHIVO, 220, GOLD_TEXT, outline=NAVY, outline_px=12) for word in ("CHALLENGE", "ROULETTE")]
+    w = max(l.width for l in lines)
+    gap = 20
+    out = Image.new("RGBA", (w, sum(l.height for l in lines) + gap), (0, 0, 0, 0))
+    y = 0
+    for l in lines:
+        out.alpha_composite(l, ((w - l.width) // 2, y))
+        y += l.height + gap
+    return out
+
+
+def roulette_card(w: int, h: int) -> Image.Image:
+    img = vignette(night(w, h), 1.2, 0.3)
+    big = wheel(int(h * 1.15))
+    img.alpha_composite(big, (int(w * 0.62), int(h * 0.5 - big.height / 2)))
+    place(img, silver_text("GAME MASTER", 120), w * 0.36, h * 0.12, w * 0.33, h * 0.17)
+    place(img, roulette_logo(), w * 0.58, h * 0.5, w * 0.33, h * 0.5)
+    place(img, flat_text(ROULETTE_TAGLINE, ARCHIVO, 60, GOLD_TEXT), w * 0.4, h * 0.06, w * 0.33, h * 0.84)
+    return img
+
+
+def roulette_art(games: Path) -> None:
+    roulette_card(1280, 720).convert("RGB").save(games / "roulette-image.png", optimize=True)
+    roulette_card(640, 360).convert("RGB").save(games / "roulette-thumb.png", optimize=True)
+    marquee(roulette_logo()).save(games / "roulette-marquee.png", optimize=True)
+
+
 # ---------- whole cards for the menu ----------
 
 def peril_card(w: int, h: int) -> Image.Image:
@@ -372,6 +431,7 @@ def main() -> None:
     quarrel_card(1280, 720).convert("RGB").save(games / "quarrel-image.png", optimize=True)
     quarrel_card(640, 360).convert("RGB").save(games / "quarrel-thumb.png", optimize=True)
     marquee(quarrel_logo()).save(games / "quarrel-marquee.png", optimize=True)
+    roulette_art(games)
 
     # The title screens the TV shows before "Grab a controller", in layers that
     # static/title.js animates: each game's backdrop, GAME MASTER, then the game's logo.

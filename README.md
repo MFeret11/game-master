@@ -10,6 +10,8 @@ The full plan is in [SPEC.md](SPEC.md).
 
 **Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge reads the answers off a phone.
 
+**Challenge Roulette is built** (console only): pick a kind of video game, spin a wheel of the console's head-to-head games, and play what it lands on. The wheel comes back when the game ends.
+
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
 ## Playing Peril
@@ -44,6 +46,16 @@ Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 6. Players can also buzz from their phones: scan the **Phone buzzers** code and pick a team. The setup screen shows how many phones are on each team. The judge's Start menu has **New game**.
 
 The questions in `games/survey.yaml` are written best guesses at what most people would say, not a real survey. Put your own in `data/survey.yaml` (never committed) and check them with `uv run python -m gamemaster.survey check data/survey.yaml`. Questions don't repeat until every one has been played.
+
+## Playing Challenge Roulette
+
+On a Batocera console: **Game Master Challenge Roulette** in the menu. Any controller drives it.
+
+1. Pick a category (**Any** spins every game). The d-pad moves, A picks.
+2. **A** spins the wheel. Where it stops is the game: **A** plays it now, **B** spins again, Back returns to the categories. With no press, the game starts by itself after 10 seconds.
+3. Quit the game as usual (Hotkey + Start) and the wheel comes back for the next challenge. **B** twice on the categories screen goes back to Batocera.
+
+The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs, with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the roulette shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the roulette to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the roulette when the game ends.
 
 ## Running it (Mac)
 

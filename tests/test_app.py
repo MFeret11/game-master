@@ -150,7 +150,9 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     party mid-game). Only endpoints that never touch the database may be plain."""
     import inspect
 
-    plain_ok = {"/", "/tv", "/peril", "/survey", "/card", "/buzz", "/api/quit", "/api/peril/clues"}
+    plain_ok = {"/", "/tv", "/peril", "/survey", "/card", "/buzz", "/api/quit", "/api/peril/clues",
+                "/roulette", "/api/roulette", "/api/roulette/image/{category}",
+                "/api/roulette/image/{category}/{game}", "/api/roulette/play"}   # roulette: files only
     app = create_app(data_dir=tmp_path, port=8765)
     for route in app.routes:
         endpoint = getattr(route, "endpoint", None)

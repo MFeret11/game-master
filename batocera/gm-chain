@@ -1,0 +1,38 @@
+#!/bin/bash
+# Plays a game for Challenge Roulette, then brings the roulette back.
+#   gm-chain GAME_ROM [RETURN_ROM]
+# Started by the server (GM_CHAIN) when the roulette picks a game.
+# Waits until nothing is running, asks the Batocera menu to launch GAME_ROM
+# (its web API on port 1234), waits for that game to end, then launches
+# RETURN_ROM (a Game Master screen) so the player lands back in it.
+# Run detached (setsid) so it outlives the screen that asked for the game.
+GAME="$1"
+RETURN="$2"
+LOG=/userdata/system/logs/gm-chain.log
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+running() { ps -eo args | grep -v grep | grep -q "^/usr/bin/python /usr/bin/batocera-launch"; }
+
+wait_until_idle() {   # up to 60 s
+    for _ in $(seq 1 120); do running || return 0; sleep 0.5; done
+    return 1
+}
+
+launch() {
+    log "launch $1"
+    curl -s -X POST --data-binary "$1" http://127.0.0.1:1234/launch >> "$LOG" 2>&1
+    echo >> "$LOG"
+    for _ in $(seq 1 40); do running && return 0; sleep 0.5; done   # started within 20 s?
+    log "did not start"
+    return 1
+}
+
+wait_until_idle || { log "a game is still running; gave up"; exit 1; }
+sleep 2   # let the menu settle after the previous screen closes
+launch "$GAME" || exit 1
+while running; do sleep 1; done
+log "game ended"
+if [[ -n "$RETURN" ]]; then
+    sleep 2
+    launch "$RETURN"
+fi
