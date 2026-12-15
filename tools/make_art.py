@@ -32,7 +32,9 @@ SLAB = str(FONTS / "AlfaSlabOne-Regular.ttf")
 
 PERIL_TAGLINE = "THE FAMOUS QUIZ GAME"
 ROULETTE_TAGLINE = "CHALLENGE YOUR FOES"
-WHEEL_COLORS = [(255, 93, 115), (92, 200, 255), (255, 210, 63), (61, 220, 151), (185, 139, 255), (255, 159, 67)]
+WHEEL_COLORS = [(163, 18, 42), (23, 18, 28)]   # blood red and black, like the wheel on the TV (static/roulette.js)
+WHEEL_GOLD = (184, 144, 31)
+BULB_LIT, BULB_OFF = (255, 243, 196), (90, 68, 16)
 QUARREL_TAGLINE = "THE FAMOUS SURVEY GAME"
 
 NAVY = (6, 10, 60)
@@ -327,7 +329,8 @@ def quarrel_logo() -> Image.Image:
 # ---------- Challenge Roulette: a game-show wheel ----------
 
 def wheel(size: int, slices: int = 24) -> Image.Image:
-    """A prize wheel: bright slices, a gold rim and hub, lit from the top left."""
+    """The roulette wheel: red and black slices with gold seams, a gold rim of
+    bulbs (every other one lit) and a black hub, lit from the top left."""
     k = 4   # draw big, then shrink, for smooth edges
     s = size * k
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
@@ -337,10 +340,23 @@ def wheel(size: int, slices: int = 24) -> Image.Image:
     for i in range(slices):
         a0 = -90 + i * 360 / slices
         d.pieslice(box, a0, a0 + 360 / slices, fill=WHEEL_COLORS[i % len(WHEEL_COLORS)] + (255,),
-                   outline=(20, 20, 40, 255), width=int(s * 0.004))
-    d.ellipse([rim / 2, rim / 2, s - rim / 2, s - rim / 2], outline=(255, 210, 63, 255), width=int(rim))
+                   outline=(255, 210, 63, 150), width=int(s * 0.003))
+    d.ellipse([rim / 2, rim / 2, s - rim / 2, s - rim / 2], outline=WHEEL_GOLD + (255,), width=int(rim))
+    # Bulbs on the rim, the lit ones with a soft glow.
+    glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    bulbs, ring, br = 32, s / 2 - rim / 2, rim * 0.42
+    for i in range(bulbs):
+        a = np.radians(i * 360 / bulbs)
+        x, y = s / 2 + np.cos(a) * ring, s / 2 + np.sin(a) * ring
+        lit = i % 2 == 0
+        d.ellipse([x - br, y - br, x + br, y + br], fill=(BULB_LIT if lit else BULB_OFF) + (255,))
+        if lit:
+            gd.ellipse([x - br * 2.4, y - br * 2.4, x + br * 2.4, y + br * 2.4], fill=(255, 210, 63, 150))
+    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(br * 1.2)))
     hub = s * 0.09
-    d.ellipse([s / 2 - hub, s / 2 - hub, s / 2 + hub, s / 2 + hub], fill=NAVY + (255,),
+    d = ImageDraw.Draw(img)
+    d.ellipse([s / 2 - hub, s / 2 - hub, s / 2 + hub, s / 2 + hub], fill=(23, 18, 28, 255),
               outline=(255, 210, 63, 255), width=int(s * 0.012))
     shade = Image.new("L", (s, s), 0)
     ImageDraw.Draw(shade).ellipse([s * 0.05, s * 0.05, s * 0.7, s * 0.7], fill=60)
@@ -367,6 +383,11 @@ def roulette_logo() -> Image.Image:
 def roulette_card(w: int, h: int) -> Image.Image:
     img = vignette(night(w, h), 1.2, 0.3)
     big = wheel(int(h * 1.15))
+    # A red glow behind the wheel, like its heartbeat on the TV.
+    red = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cx, cy, rr = w * 0.62 + big.width / 2, h * 0.5, big.width * 0.62
+    ImageDraw.Draw(red).ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(220, 20, 50, 140))
+    img.alpha_composite(red.filter(ImageFilter.GaussianBlur(h * 0.08)))
     img.alpha_composite(big, (int(w * 0.62), int(h * 0.5 - big.height / 2)))
     place(img, silver_text("GAME MASTER", 120), w * 0.36, h * 0.12, w * 0.33, h * 0.17)
     place(img, roulette_logo(), w * 0.58, h * 0.5, w * 0.33, h * 0.5)
