@@ -215,6 +215,12 @@ export const sounds = {
     tone(70, 0.16, "sine", { volume: 0.5, slide: 40 });
     tone(62, 0.14, "sine", { at: 0.2, volume: 0.38, slide: 38 });
   },
+  lever: () => {   // the arm: a ratchet as it goes down, a heavy clunk at the bottom, a spring back up
+    [0, 0.05, 0.1, 0.15, 0.2, 0.25].forEach((at, i) => tone(900 - i * 60, 0.03, "square", { at, volume: 0.05 }));
+    tone(85, 0.35, "sine", { at: 0.4, volume: 0.6, slide: 45 });
+    noise(0.18, { at: 0.4, volume: 0.2, high: 400 });
+    tone(220, 0.4, "triangle", { at: 0.62, volume: 0.08, slide: 660, wobble: 30 });
+  },
   rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>
     tone(95 + i * 6, 0.07, "triangle", { at, volume: 0.12 + i * 0.02 })),   // drumroll as it starts
   boom: () => {   // the reveal

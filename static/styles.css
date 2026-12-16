@@ -683,7 +683,7 @@ body.rl {
   background: radial-gradient(circle at 62% 50%, transparent 18%, rgba(0,0,0,.88) 62%); }
 body.rl.tense .rl-dark { opacity: 1; }
 .rl-wheel-wrap { z-index: 2; }
-body.rl.tense .rl-wheel { animation: rl-heart .85s ease-out infinite; }
+body.rl.tense .rl-reel { animation: rl-heart .85s ease-out infinite; }
 @keyframes rl-heart {
   0%, 100% { filter: drop-shadow(0 0 2vh rgba(200,16,46,.35)); }
   12% { filter: drop-shadow(0 0 7vh rgba(255,30,60,.95)); }
@@ -698,9 +698,11 @@ body.rl.tense .rl-wheel { animation: rl-heart .85s ease-out infinite; }
 .rl-pointer { position: absolute; top: -1.5vh; left: 50%; transform: translateX(-50%); z-index: 2;
   width: 0; height: 0; border-left: 2.6vh solid transparent; border-right: 2.6vh solid transparent;
   border-top: 5vh solid var(--gold); filter: drop-shadow(0 .5vh .6vh rgba(0,0,0,.6)); }
+/* Bottom padding keeps a tall card clear of the help line under it. */
 .rl-winner { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  box-sizing: border-box; padding: 3vh 0 10vh;
   background: rgba(10, 12, 30, .72); animation: rl-fade .3s ease-out; z-index: 5; }
-.rl-winner-card { display: flex; align-items: center; gap: 4vw; padding: 4vh 4vw; max-width: 86vw;
+.rl-winner-card { display: flex; align-items: center; gap: 4vw; padding: 4vh 4vw; max-width: 86vw; max-height: 100%; box-sizing: border-box;
   background: var(--surface); border: 4px solid var(--gold); border-radius: calc(var(--radius) * 2);
   box-shadow: 0 0 8vh rgba(255,210,63,.35), 0 0 16vh rgba(200,16,46,.45); animation: rl-slam .7s cubic-bezier(.2, .9, .3, 1); }
 /* The card slams down onto the screen, which shudders. */
@@ -727,3 +729,69 @@ body.rl.tense .rl-wheel { animation: rl-heart .85s ease-out infinite; }
 .rl-help { position: fixed; left: 0; right: 0; bottom: 3vh; text-align: center; font-size: 3vh; color: var(--muted);
   white-space: pre; z-index: 6; }
 @keyframes rl-fade { from { opacity: 0; } }
+
+/* Start fresh: a faint note in the corner; holding Select shows the countdown. */
+.rl-fresh-hint { position: fixed; top: 1.6vh; right: 1.6vw; margin: 0; font-size: 1.5vh; opacity: 0.3; }
+/* Played games: a list beside the game reel. */
+.rl-played { margin-top: 3vh; text-align: left; }
+.rl-played-title { margin: 0 0 1vh; font-size: 2.2vh; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; opacity: .6; }
+.rl-played ul { margin: 0; padding: 0; list-style: none; }
+.rl-played li { font-size: 2.4vh; padding: .3vh 0; opacity: .55; text-decoration: line-through; }
+
+/* The slot machine: a reel of names behind a gold bar, and an arm to pull (X). */
+.rl-machine { position: relative; z-index: 2; display: flex; align-items: center; gap: 1.2vw; }
+.rl-reel { --row: 14vh; position: relative; width: 44vw; height: calc(var(--row) * 5); overflow: hidden;
+  border-radius: 2vh; background: #0d0a10; box-shadow: 0 0 0 .6vh #b8901f, 0 2vh 5vh rgba(0,0,0,.6); }
+.rl-reel-rows { position: absolute; inset: 0; }
+.rl-row { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center;
+  justify-content: center; padding: 0 3vw; box-sizing: border-box; text-align: center;
+  font-family: var(--display); font-weight: 800; font-size: 5vh; line-height: 1.05; text-transform: uppercase;
+  color: #ffe7c2; background: linear-gradient(90deg, #4d0714, #a3122a, #4d0714); border-bottom: .3vh solid #2a2530; }
+.rl-row.dark { background: #17121c; }
+.rl-row.long { font-size: 3.6vh; }
+.rl-row span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rl-row.in-bar { color: #fff; }
+.rl-row.out { text-decoration: line-through; text-decoration-thickness: .4vh; color: #8a8494; }
+/* Any's reel: the last game's category sits this spin out. */
+.rl-row.skip { color: #8a8494; }
+.rl-row.skip span::after { content: " \00b7  just played"; font-size: .55em; letter-spacing: .05em; text-transform: none; }
+.rl-bar { position: absolute; left: 0; right: 0; top: calc(var(--row) * 2); height: var(--row); box-sizing: border-box;
+  border: .55vh solid var(--gold); border-radius: 1vh; pointer-events: none;
+  box-shadow: 0 0 6vh rgba(255,210,63,.6), inset 0 0 4vh rgba(255,210,63,.3); }
+.rl-arrow { position: absolute; top: calc(var(--row) * 2.5 - 3vh); width: 0; height: 0;
+  border-top: 3vh solid transparent; border-bottom: 3vh solid transparent; pointer-events: none; }
+.rl-arrow.l { left: 0; border-left: 2.4vw solid var(--gold); }
+.rl-arrow.r { right: 0; border-right: 2.4vw solid var(--gold); }
+.rl-lever { position: relative; width: 5vw; height: 60vh; }
+.rl-lever-base { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); width: 3.2vw; height: 12vh;
+  border-radius: 1.2vh; background: linear-gradient(90deg, #6b5010, #ffd23f, #6b5010); box-shadow: 0 1vh 2vh rgba(0,0,0,.5); }
+/* The arm pivots at the base: it stands up at rest and swings down toward the floor when pulled. */
+.rl-lever-arm { position: absolute; left: 50%; bottom: 20vh; width: 1.1vw; height: 28vh; margin-left: -.55vw;
+  transform-origin: 50% 100%; border-radius: 99px; background: linear-gradient(90deg, #8c8c99, #f2f2f7, #8c8c99); }
+.rl-lever-knob { position: absolute; top: -3.4vh; left: 50%; width: 6.8vh; height: 6.8vh; margin-left: -3.4vh; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff8a9a, #c8102e 55%, #5e0b1a); box-shadow: 0 .8vh 1.6vh rgba(0,0,0,.55); }
+/* The pull: a little wind-up, a hard swing down toward the viewer (the knob grows as it
+   comes at you), a shudder at the bottom, then it springs back past upright and settles. */
+.rl-lever { perspective: 70vh; }
+.rl-lever.pull .rl-lever-arm { animation: rl-pull 1.3s cubic-bezier(.3, 0, .2, 1); }
+@keyframes rl-pull {
+  0%   { transform: rotateX(0); }
+  12%  { transform: rotateX(14deg); }
+  40%  { transform: rotateX(-172deg); }
+  44%  { transform: rotateX(-160deg); }
+  48%  { transform: rotateX(-170deg); }
+  56%  { transform: rotateX(-166deg); }
+  78%  { transform: rotateX(18deg); }
+  88%  { transform: rotateX(-7deg); }
+  95%  { transform: rotateX(3deg); }
+  100% { transform: rotateX(0); }
+}
+.rl-lever.pull .rl-lever-knob { animation: rl-knob 1.3s ease-out; }
+@keyframes rl-knob { 0%, 100% { filter: none; } 40% { filter: brightness(1.6) drop-shadow(0 0 3vh #ff5d73); } }
+/* The whole machine jolts when the arm hits bottom. */
+.rl-machine.jolt { animation: rl-jolt .45s ease-out; }
+@keyframes rl-jolt {
+  0% { transform: none; } 15% { transform: translate(0, 2.2vh); } 30% { transform: translate(-1vh, -1vh); }
+  45% { transform: translate(.9vh, .7vh); } 60% { transform: translate(-.5vh, -.3vh); } 100% { transform: none; }
+}
