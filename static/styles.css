@@ -722,6 +722,8 @@ body.rl.tense .rl-wheel { animation: rl-heart .85s ease-out infinite; }
 .rl-mode { margin: 2.5vh 0 0; font-size: 4.2vh; font-weight: 800; color: var(--gold); }
 .rl-steps { margin: 1.5vh 0 0; padding-left: 1.4em; font-size: 3.2vh; line-height: 1.35; color: var(--text); max-width: 44vw; }
 .rl-count { margin: 3vh 0 0; font-size: 3.4vh; color: var(--gold); font-weight: 700; }
+.rl-pads { margin: 2.5vh 0 0; font-size: 3vh; font-weight: 700; color: #ff8a8a; }
+.rl-pads.ready { color: #8be28b; }
 .rl-help { position: fixed; left: 0; right: 0; bottom: 3vh; text-align: center; font-size: 3vh; color: var(--muted);
   white-space: pre; z-index: 6; }
 @keyframes rl-fade { from { opacity: 0; } }

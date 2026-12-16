@@ -14,6 +14,9 @@
 //               (RESPINS times, separately): A spins its games, B spins again.
 //               A series (Mario Kart, Street Fighter...) is one slice; its card
 //               lists its games: up/down picks one (a random one to start), A plays it.
+//               The card counts the controllers that are on: most emulators only see
+//               controllers that were awake when the game started, so the countdown
+//               waits until enough are (PADS_NEEDED). A still starts it right away.
 //
 // Games already played sit out of the wheel until their whole category has had
 // a turn, and Any never lands on the last game's category twice in a row (the
@@ -55,6 +58,7 @@ const FORMATS = [
   { id: "ffa", name: "Free-for-all", note: "Four players, no teams" },
 ];
 const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
+const PADS_NEEDED = { "1v1": 2, "2v2": 4, ffa: 4 };   // controllers that must be on before a game starts by itself
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,7 +75,7 @@ let angle = 0;          // the wheel's rotation, radians
 let spinning = false;
 let winner = null;      // index into pool once the wheel stops
 let version = 0;        // the highlighted game of a series that won
-let countdown = null;   // { until, timer }
+let countdown = null;   // { left (ms), last (time of the last tick), timer }; stands still while controllers are missing
 let quitArmed = 0;      // time of the first B on the formats screen
 let starting = false;
 let confirmReset = false; // the "Start fresh?" question is up
@@ -368,6 +372,7 @@ function cardContents(g) {
       shown.tagline || g.tagline ? h("p", { class: "rl-tagline" }, shown.tagline || g.tagline) : null,
       shown.mode ? h("p", { class: "rl-mode" }, `Play: ${shown.mode}`) : null,
       shown.steps?.length ? h("ol", { class: "rl-steps" }, ...shown.steps.map((t) => h("li", {}, t))) : null,
+      g.pick === undefined ? h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()) : null,
       canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
   ];
 }
@@ -384,8 +389,38 @@ function moveVersion(by) {
 }
 
 function countdownText() {
-  const left = Math.max(0, Math.ceil((countdown.until - Date.now()) / 1000));
-  return `Starting in ${left}…`;
+  if (!padsReady()) return "Waiting for controllers…   A starts anyway";
+  return `Starting in ${Math.max(0, Math.ceil(countdown.left / 1000))}…`;
+}
+
+// Controllers that are on now: the server's list on a console, else the browser's.
+function padCount() {
+  if (serverPads) return serverPads.length;
+  return [...(navigator.getGamepads?.() || [])].filter(Boolean).length;
+}
+
+const padsNeeded = () => PADS_NEEDED[format] || 2;
+const padsReady = () => padCount() >= padsNeeded();
+
+function padsText() {
+  const n = padCount(), need = padsNeeded();
+  if (n >= need) return `\u2713 ${n} controller${n === 1 ? "" : "s"} on`;
+  return `${n} of ${need} controllers on: everyone press the center button`;
+}
+
+// Refill the controller line and countdown in place when a controller comes or goes.
+let lastPads = -1;
+function updatePads() {
+  const n = padCount();
+  if (n === lastPads) return;
+  lastPads = n;
+  const line = document.querySelector(".rl-pads");
+  if (line) {
+    line.textContent = padsText();
+    line.classList.toggle("ready", padsReady());
+  }
+  const count = document.querySelector(".rl-count");
+  if (count && countdown) count.textContent = countdownText();
 }
 
 function help(text) {
@@ -488,11 +523,15 @@ function startCountdown() {
   stopCountdown();
   const g = pool[winner];
   const seconds = g?.steps?.length || g?.versions?.length ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
-  countdown = { until: Date.now() + seconds * 1000 };
+  countdown = { left: seconds * 1000, last: Date.now() };
   // Only the number changes: redrawing the whole card would replay its pop-in
-  // animation on every tick and make it flash.
+  // animation on every tick and make it flash. The clock stands still while
+  // controllers are missing.
   countdown.timer = setInterval(() => {
-    if (Date.now() >= countdown.until) return play();
+    const now = Date.now();
+    if (padsReady()) countdown.left -= now - countdown.last;
+    countdown.last = now;
+    if (countdown.left <= 0) return play();
     const count = document.querySelector(".rl-count");
     if (count) count.textContent = countdownText();
   }, 250);
@@ -697,6 +736,7 @@ function update(id, now, current) {
 }
 
 function poll(now) {
+  updatePads();
   if (serverPads) {
     for (const p of serverPads) update(`server:${p.id}`, now, new Set(p.pressed));
   } else {
