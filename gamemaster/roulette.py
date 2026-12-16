@@ -28,9 +28,13 @@ the game ends (GM_RETURN_ROM).
 
 howto.yaml is keyed by the game's file name (a series' own tagline by its folder name). The winner card shows a one-line
 tagline, the mode to pick and a few steps, so nobody has to hunt through the
-game's menus:
+game's menus. formats says which challenges it suits (FORMATS: 1v1, 2v2 or a
+four-player free-for-all); the roulette's first screen picks one, and only games
+that suit it go on the wheel. A game without formats suits them all; a series
+suits what any of its games suits.
 
     "Kart Game.iso":
+      formats: [1v1, ffa]
       tagline: Kart racing with items
       mode: Versus
       steps:
@@ -52,6 +56,7 @@ import yaml
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 SKIP_NAMES = {"gamelist.xml", "images", "videos", "manuals"}
 HOWTO_FILE = "howto.yaml"
+FORMATS = ("1v1", "2v2", "ffa")   # head to head, two teams of two, four for themselves
 
 
 @dataclass
@@ -62,6 +67,7 @@ class Game:
     tagline: str = ""        # what kind of game it is, in a few words
     mode: str = ""           # the game's own name for its head-to-head mode
     steps: list[str] = field(default_factory=list)   # how to get there from the title screen
+    formats: list[str] = field(default_factory=lambda: list(FORMATS))   # challenges it suits
     versions: list[Game] = field(default_factory=list)   # a series' games; empty for a single game
 
 
@@ -91,6 +97,12 @@ def _howto(folder: Path) -> dict[str, dict]:
     except (OSError, yaml.YAMLError):
         return {}
     return {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
+
+
+def _formats(value) -> list[str]:
+    """howto's formats as known FORMATS, in order; missing or none known means all."""
+    picked = [f for f in FORMATS if isinstance(value, list) and f in [str(v) for v in value]]
+    return picked or list(FORMATS)
 
 
 def load(folder: str | Path | None) -> list[Category]:
@@ -138,7 +150,8 @@ def load(folder: str | Path | None) -> list[Category]:
             steps = how.get("steps") or []
             found.append((rank.get(key, len(rank)), Game(
                 names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
-                str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [])))
+                str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [],
+                _formats(how.get("formats")))))
         return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
 
     categories = []
@@ -155,7 +168,9 @@ def load(folder: str | Path | None) -> list[Category]:
             elif versions:
                 art = images.get(key) or next((v.image for v in versions if v.image), None)
                 tagline = str(howto.get(s.name, {}).get("tagline") or "")
-                cat.games.append(Game(names.get(key, s.name), s, art, tagline, versions=versions))
+                formats = [f for f in FORMATS if any(f in v.formats for v in versions)]
+                cat.games.append(Game(names.get(key, s.name), s, art, tagline, versions=versions,
+                                      formats=formats))
         cat.games.sort(key=lambda g: g.name.lower())
         if cat.games:
             categories.append(cat)
@@ -216,7 +231,7 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
 
     def info(g: Game, url: str) -> dict:
         return {"name": g.name, "image": url if g.image else None,
-                "tagline": g.tagline, "mode": g.mode, "steps": g.steps}
+                "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "formats": g.formats}
 
     return [{
         "name": c.name,

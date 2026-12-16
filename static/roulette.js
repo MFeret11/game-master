@@ -1,8 +1,12 @@
 // Challenge Roulette on the TV: pick a kind of game, spin the wheel, play what it lands on.
 //
 // Screens:
-//   categories  "Any" plus one tile per category. D-pad moves, A picks, B (twice) quits.
-//               Back (Select) asks to start fresh: every played game comes back.
+//   formats     what kind of challenge: 1 v 1, 2 v 2 or a four-player free-for-all.
+//               Only games that suit it (howto.yaml formats) go on the wheels.
+//               The last one picked starts highlighted. B (twice) quits.
+//   categories  "Any" plus one tile per category that has games for the format.
+//               D-pad moves, A picks, B goes back to the formats.
+//               Back (Select) asks to start fresh, on either screen: every played game comes back.
 //   wheel       A spins. Once it stops, the winner shows big: A plays it now,
 //               B spins again (RESPINS times), Back returns to the categories.
 //               With no press it plays by itself after AUTO_PLAY_S seconds.
@@ -45,12 +49,21 @@ const BUTTON = { a: 0, b: 1, back: 8, start: 9, up: 12, down: 13, left: 14, righ
 const STICK = 0.6;
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
 
+const FORMATS = [
+  { id: "1v1", name: "1 v 1", note: "Head to head" },
+  { id: "2v2", name: "2 v 2", note: "Two teams of two" },
+  { id: "ffa", name: "Free-for-all", note: "Four players, no teams" },
+];
+const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
+
 const $ = (id) => document.getElementById(id);
 
 let categories = [];    // [{ name, image, games: [{ name, image, played, versions: [...] }] }]
 let canPlay = false;
 let lastCategory = null; // the category of the last game played: Any skips it once
-let screen = "categories";
+let screen = "formats";
+let format = null;      // the FORMATS id picked on the first screen
+let formatFocus = Math.max(0, FORMATS.findIndex((f) => f.id === localStorage.getItem(FORMAT_KEY)));
 let focus = 0;          // the highlighted category tile (0 = Any)
 let pool = [];          // the wheel's games: [{ name, image, category, game }]
 let poolName = "";
@@ -59,7 +72,7 @@ let spinning = false;
 let winner = null;      // index into pool once the wheel stops
 let version = 0;        // the highlighted game of a series that won
 let countdown = null;   // { until, timer }
-let quitArmed = 0;      // time of the first B on the categories screen
+let quitArmed = 0;      // time of the first B on the formats screen
 let starting = false;
 let confirmReset = false; // the "Start fresh?" question is up
 let fromAny = false;    // picked Any: the first wheel is categories, so each is equally likely
@@ -81,10 +94,38 @@ async function loadGames() {
   draw();
 }
 
+// The categories and games that suit a format, keeping each one's place in the
+// full list (the server's indexes for playing it). A series keeps only the
+// games that suit, each with its own index as `index`.
+function suiting(id) {
+  const fits = (g) => !g.formats || g.formats.includes(id);
+  return categories.map((c, ci) => ({
+    ...c, index: ci,
+    games: c.games.map((g, gi) => ({
+      ...g, index: gi,
+      versions: (g.versions || []).map((v, vi) => ({ ...v, index: vi })).filter(fits),
+    })).filter(fits),
+  })).filter((c) => c.games.length);
+}
+
+const shown = () => suiting(format);
+const gamesText = (n) => `${n} game${n === 1 ? "" : "s"}`;
+
 function tiles() {
-  const all = categories.reduce((n, c) => n + c.games.length, 0);
+  const cats = shown();
+  const all = cats.reduce((n, c) => n + c.games.length, 0);
   return [{ name: "Any", count: all, image: null, any: true },
-    ...categories.map((c) => ({ name: c.name, count: c.games.length, image: c.image }))];
+    ...cats.map((c, i) => ({ name: c.name, count: c.games.length, image: c.image, pick: i }))];
+}
+
+function chooseFormat(i) {
+  format = FORMATS[i].id;
+  formatFocus = i;
+  localStorage.setItem(FORMAT_KEY, format);
+  focus = 0;
+  screen = "categories";
+  sounds.press();
+  draw();
 }
 
 function choose(i) {
@@ -93,7 +134,7 @@ function choose(i) {
   fromAny = !!t.any;
   respins = { category: RESPINS, game: RESPINS };
   if (fromAny) categoryWheel();
-  else gameWheel(i - 1);
+  else gameWheel(t.pick);
   angle = 0;
   screen = "wheel";
   sounds.press();
@@ -103,26 +144,28 @@ function choose(i) {
 // Any spins the categories first, then that category's games: a category with
 // more games isn't picked more often.
 function categoryWheel() {
-  const all = categories.map((c, ci) => ({ name: c.name, image: c.image, pick: ci }));
+  const all = shown().map((c, i) => ({ name: c.name, image: c.image, pick: i }));
   const fresh = all.filter((c) => c.name !== lastCategory);
   pool = fresh.length ? fresh : all;
   poolName = "Any game";
   winner = null;
 }
 
-// Played games sit out; if somehow all have been played, they all come back.
-function gameWheel(ci) {
-  const all = categories[ci].games.map((g, gi) => ({ ...g, category: ci, game: gi }));
+// Played games sit out; once all that suit the format have been played, they all come back.
+// i is the category's place among those shown for the format.
+function gameWheel(i) {
+  const cat = shown()[i];
+  const all = cat.games.map((g) => ({ ...g, category: cat.index, game: g.index, of: cat.games.length }));
   const fresh = all.filter((g) => !g.played);
   pool = fresh.length ? fresh : all;
-  poolName = categories[ci].name;
+  poolName = cat.name;
   winner = null;
 }
 
 function sideText() {
   if (pool[0]?.pick !== undefined) return `${pool.length} kinds of game`;
-  const out = categories[pool[0]?.category]?.games.length - pool.length;
-  return out > 0 ? `${pool.length} games left \u00b7 ${out} played` : `${pool.length} games`;
+  const out = (pool[0]?.of || 0) - pool.length;
+  return out > 0 ? `${gamesText(pool.length)} left \u00b7 ${out} played` : gamesText(pool.length);
 }
 
 const versions = () => (winner === null ? [] : pool[winner].versions || []);
@@ -137,33 +180,55 @@ function stopHandoff() {
 function draw() {
   const main = $("main");
   main.replaceChildren();
-  if (screen === "categories") drawCategories(main);
+  if (screen === "formats") drawFormats(main);
+  else if (screen === "categories") drawCategories(main);
   else drawWheelScreen(main);
 }
 
-function drawCategories(main) {
-  const list = tiles();
-  if (list.length === 1) {
+function resetQuestion() {
+  return confirmReset ? [h("div", { class: "ask" }, h("div", { class: "ask-box" },
+    h("p", { class: "ask-question" }, "Start fresh? Every game already played comes back to the wheel."),
+    h("p", { class: "rl-sub", style: "white-space: pre" }, "A Start fresh      B Cancel")))] : [];
+}
+
+function drawFormats(main) {
+  if (!categories.length) {
     main.append(h("div", { class: "rl-empty" },
       h("h1", {}, "No challenge games yet"),
       h("p", {}, "Set GM_CHALLENGES to a folder with one subfolder per kind of game.")));
     help("B Quit");
     return;
   }
-  focus = Math.min(focus, list.length - 1);
   main.append(
     h("h1", { class: "rl-title" }, "Challenge Roulette"),
-    h("p", { class: "rl-sub" }, "Pick what you're fighting over"),
-    ...(confirmReset ? [h("div", { class: "ask" }, h("div", { class: "ask-box" },
-      h("p", { class: "ask-question" }, "Start fresh? Every game already played comes back to the wheel."),
-      h("p", { class: "rl-sub", style: "white-space: pre" }, "A Start fresh      B Cancel")))] : []),
+    h("p", { class: "rl-sub" }, "What kind of challenge?"),
+    ...resetQuestion(),
+    h("div", { class: "rl-tiles rl-formats" }, ...FORMATS.map((f, i) => {
+      const count = suiting(f.id).reduce((n, c) => n + c.games.length, 0);
+      return h("button", { class: `rl-tile rl-format${i === formatFocus ? " focus" : ""}`, onclick: () => chooseFormat(i) },
+        h("span", { class: "rl-tile-name" }, f.name),
+        h("span", { class: "rl-format-note" }, f.note),
+        h("span", { class: "rl-tile-count" }, gamesText(count)));
+    })));
+  if (confirmReset) help("");
+  else help(Date.now() - quitArmed < 3000 ? "Press B again to leave" : "A Pick   Select Start fresh   B Quit");
+}
+
+function drawCategories(main) {
+  const list = tiles();
+  focus = Math.min(focus, list.length - 1);
+  const picked = FORMATS.find((f) => f.id === format);
+  main.append(
+    h("h1", { class: "rl-title" }, "Challenge Roulette"),
+    h("p", { class: "rl-sub" }, `${picked.name} \u00b7 Pick what you're fighting over`),
+    ...resetQuestion(),
     h("div", { class: "rl-tiles" }, ...list.map((t, i) =>
       h("button", { class: `rl-tile${i === focus ? " focus" : ""}${t.any ? " any" : ""}`, onclick: () => choose(i) },
         // The category's own art names it; tiles without art show the name instead.
         t.image ? h("img", { src: t.image, alt: t.name }) : h("span", { class: "rl-tile-name" }, t.any ? "ANY" : t.name),
-        h("span", { class: "rl-tile-count" }, `${t.count} games`)))));
+        h("span", { class: "rl-tile-count" }, gamesText(t.count))))));
   if (confirmReset) help("");
-  else help(Date.now() - quitArmed < 3000 ? "Press B again to leave" : "A Pick   Select Start fresh   B Quit");
+  else help("A Pick   Select Start fresh   B Back");
 }
 
 function drawWheelScreen(main) {
@@ -444,9 +509,9 @@ async function play() {
   if (!canPlay) return toast("Games start only from the console.");
   starting = true;
   const g = pool[winner];
-  const v = g.versions?.length ? version : null;
+  const v = g.versions?.length ? g.versions[version].index : null;
   help("");
-  toast(`Starting ${v === null ? g.name : g.versions[v].name}…`, 20000);
+  toast(`Starting ${v === null ? g.name : g.versions[version].name}…`, 20000);
   sounds.lockIn();
   try {
     const r = await fetch("/api/roulette/play", {
@@ -471,6 +536,25 @@ function act(button) {
     sounds.back();
     return draw();
   }
+  if (screen === "formats") {
+    const n = FORMATS.length;
+    if (button === "left" || button === "up") moveFormat(-1, n);
+    else if (button === "right" || button === "down") moveFormat(1, n);
+    else if (button === "a") { if (categories.length) chooseFormat(formatFocus); }
+    else if (button === "back") {
+      confirmReset = true;
+      sounds.press();
+      draw();
+    }
+    else if (button === "b" || button === "start") {
+      if (Date.now() - quitArmed < 3000) return quit();
+      quitArmed = Date.now();
+      sounds.back();
+      draw();
+      setTimeout(draw, 3100);
+    }
+    return;
+  }
   if (screen === "categories") {
     const n = tiles().length;
     const cols = columns();
@@ -485,11 +569,9 @@ function act(button) {
       draw();
     }
     else if (button === "b" || button === "start") {
-      if (Date.now() - quitArmed < 3000) return quit();
-      quitArmed = Date.now();
+      screen = "formats";
       sounds.back();
       draw();
-      setTimeout(draw, 3100);
     }
     return;
   }
@@ -535,6 +617,14 @@ function columns() {
   const all = [...document.querySelectorAll(".rl-tile")];
   if (!all.length) return 1;
   return all.filter((t) => t.offsetTop === all[0].offsetTop).length;
+}
+
+function moveFormat(by, n) {
+  const next = formatFocus + by;
+  if (next < 0 || next >= n) return;
+  formatFocus = next;
+  sounds.move();
+  draw();
 }
 
 function move(by, n) {

@@ -51,12 +51,13 @@ The questions in `games/survey.yaml` are written best guesses at what most peopl
 
 On a Batocera console: **Game Master Challenge Roulette** in the menu. Any controller drives it.
 
-1. Pick a category. The d-pad moves, A picks. **Any** first spins a wheel of categories, so each kind of game is equally likely however many games it has, then spins that category's games.
-2. **A** spins the wheel. Where it stops is the game: **A** plays it now, **B** spins again (twice), Back returns to the categories. After **Any**, the category it lands on can also be spun again twice before its games spin: **A** goes on to its games, **B** spins the categories again. The card also shows how to start a head-to-head in that game, if the folder has a `howto.yaml` (keyed by file name: `mode` and a few `steps`). With no press, the game starts by itself after 10 seconds, or 20 when there are steps to read.
+1. Pick the kind of challenge: **1 v 1**, **2 v 2** or a four-player **Free-for-all**. Only games that suit it go on the wheels: `formats` in `howto.yaml` lists them for each game (`[1v1, 2v2, ffa]`; a game without it suits all three). The last one picked starts highlighted.
+2. Pick a category. The d-pad moves, A picks, B goes back to the challenge kinds. **Any** first spins a wheel of categories, so each kind of game is equally likely however many games it has, then spins that category's games.
+3. **A** spins the wheel. Where it stops is the game: **A** plays it now, **B** spins again (twice), Back returns to the categories. After **Any**, the category it lands on can also be spun again twice before its games spin: **A** goes on to its games, **B** spins the categories again. The card also shows how to start a head-to-head in that game, if the folder has a `howto.yaml` (keyed by file name: `mode` and a few `steps`). With no press, the game starts by itself after 10 seconds, or 20 when there are steps to read.
    A series (every Mario Kart, say) is one slice, so it's no likelier than any single game. When it wins, the card lists its games with one picked at random: up and down choose another, **A** plays it.
    A game that has been played sits out of the wheel until the rest of its category has had a turn, and **Any** won't land on the last game's category twice in a row (kept in `data/played.json`).
-   **Select** on the categories screen starts fresh (after an A to confirm): every played game comes back, for a new party night.
-3. Quit the game as usual (Hotkey + Start) and the wheel comes back for the next challenge. **B** twice on the categories screen goes back to Batocera.
+   **Select** on the first two screens starts fresh (after an A to confirm): every played game comes back, for a new party night.
+4. Quit the game as usual (Hotkey + Start) and the roulette comes back for the next challenge. **B** twice on the challenge-kind screen goes back to Batocera.
 
 The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the roulette shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the roulette to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the roulette when the game ends.
 

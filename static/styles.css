@@ -666,6 +666,11 @@ body.rl {
 .rl-tile-count { position: absolute; top: 1.2vh; right: 1.2vh; padding: .4vh 1.1vh; border-radius: 99px;
   font-size: 2.2vh; font-weight: 700; background: rgba(0,0,0,.6); }
 .rl-tile.focus { border-color: var(--gold); transform: scale(1.05); box-shadow: 0 0 4vh rgba(255,210,63,.45); }
+.rl-formats { margin-top: 8vh; }
+.rl-format { flex-basis: calc(33.3% - 2.4vh); display: flex; flex-direction: column; justify-content: center;
+  background: linear-gradient(160deg, #5e0b1a, #17121c); }
+.rl-format .rl-tile-name { height: auto; font-size: 7vh; white-space: nowrap; }
+.rl-format-note { margin-top: 1.5vh; font-size: 3vh; color: var(--muted); }
 .rl-empty { text-align: center; }
 .rl-empty h1 { font-family: var(--display); color: var(--gold); font-size: 7vh; margin: 0; }
 .rl-empty p { color: var(--muted); font-size: 3vh; }

@@ -72,7 +72,7 @@ def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
                                                      "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"],
-                                                     "played": False, "versions": []}
+                                                     "formats": ["1v1", "2v2", "ffa"], "played": False, "versions": []}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
@@ -114,7 +114,8 @@ def add_series(folder: Path) -> None:
     (folder / "Fighting" / "Lonely").mkdir()
     (folder / "Fighting" / "Lonely" / "Solo.iso").write_bytes(b"rom")
     with (folder / "howto.yaml").open("a") as f:
-        f.write("Street Kombat:\n  tagline: Punching\nSK3.iso:\n  mode: Versus\n")
+        f.write("Street Kombat:\n  tagline: Punching\nSK3.iso:\n  mode: Versus\n  formats: [2v2, 1v1]\n"
+                "SK2.iso:\n  formats: [1v1, team-of-9]\n")
 
 
 def test_a_series_is_one_game_with_versions(tmp_path):
@@ -126,6 +127,17 @@ def test_a_series_is_one_game_with_versions(tmp_path):
     assert series.tagline == "Punching"
     assert [v.name for v in series.versions] == ["SK2", "SK3"]
     assert series.versions[1].mode == "Versus"
+
+
+def test_formats_say_which_challenges_a_game_suits(tmp_path):
+    folder = make_folder(tmp_path)
+    add_series(folder)
+    brawl, solo, series = roulette.load(folder)[1].games
+    assert brawl.formats == ["1v1", "2v2", "ffa"]                 # none given: suits every challenge
+    assert [v.formats for v in series.versions] == [["1v1"], ["1v1", "2v2"]]   # unknown ones dropped
+    assert series.formats == ["1v1", "2v2"]                         # what any of its games suits
+    games = roulette.as_json(roulette.load(folder))[1]["games"]
+    assert games[2]["formats"] == ["1v1", "2v2"] and games[2]["versions"][0]["formats"] == ["1v1"]
 
 
 def test_played_games_sit_out_until_the_category_is_done(tmp_path):
