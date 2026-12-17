@@ -4,6 +4,23 @@ Runs an annual party night from a laptop plugged into the TV. Everyone joins fro
 
 The full plan is in [SPEC.md](SPEC.md).
 
+| *Peril!* | *Household Quarrel* |
+|---|---|
+| ![The Peril board mid-game: six categories, three team scores, some clues already played](docs/screenshots/peril.png) | ![A Household Quarrel round: three answers up, one strike, Red playing](docs/screenshots/household-quarrel.png) |
+| **Challenge Casino** | **The phones** |
+| ![Challenge Casino's three reels: 1 v 1, Minigames, and a game on the payline](docs/screenshots/challenge-casino.png) | ![A phone buzzer and the judge's card with the survey answers](docs/screenshots/phones.png) |
+
+All the names in these pictures are made up.
+
+## How it's built
+
+- **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own, and a laptop restart picks the game up where it was.
+- **One source of truth.** Every action is one SQLite transaction, then every screen (TV, phones, the judge's card) gets a fresh snapshot of the game. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
+- **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
+- **Hands off to an emulator and back.** Challenge Casino asks the console's game menu to launch the game it landed on, waits for it to end, then brings the casino back with that game crossed off.
+- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the casino's splash) is drawn from code with free fonts, so there is no outside artwork to license.
+- **Tested like a party.** 124 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: two phones, three controllers, and a full Household Quarrel game with the TV, the judge's card and a phone buzzer.
+
 ## Status
 
 **Peril is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Double Troubles, the laptop running the board, and Final Peril with wagers. The rest of the night runs by hand this year.
@@ -116,7 +133,7 @@ uv run --with pillow python tools/casino_art.py   # Challenge Casino's menu art
 ```
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.
-- **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step, no web fonts, nothing loaded from the internet.
+- **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The two fonts are in `static/fonts`, and nothing is loaded from the internet.
 - **Settings (environment):** `GM_PORT` (default 8000), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code.
 
 ## Privacy
