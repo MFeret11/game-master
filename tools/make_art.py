@@ -9,7 +9,7 @@ Everything is drawn from code with three free fonts in batocera/art/fonts/
   Orbitron      GAME MASTER, pressed silver on black (matches the boot splash)
   Archivo Black Peril!: white letters with a deep blue edge, over a board of clue squares
   Alfa Slab One Household Quarrel!: gold slab letters bursting out of an oval, over a survey board
-  Archivo Black Challenge Roulette: gold letters beside a game-show prize wheel
+  Archivo Black Challenge Casino: gold letters beside a casino roulette wheel
 Each game is its own parody look; the shapes and lettering are our own.
 """
 
@@ -326,7 +326,7 @@ def quarrel_logo() -> Image.Image:
     return out
 
 
-# ---------- Challenge Roulette: a game-show wheel ----------
+# ---------- Challenge Casino: a roulette wheel ----------
 
 def wheel(size: int, slices: int = 24) -> Image.Image:
     """The roulette wheel: red and black slices with gold seams, a gold rim of
@@ -368,8 +368,8 @@ def wheel(size: int, slices: int = 24) -> Image.Image:
 
 
 def roulette_logo() -> Image.Image:
-    """CHALLENGE over ROULETTE: chunky gold letters with a deep navy edge."""
-    lines = [flat_text(word, ARCHIVO, 220, GOLD_TEXT, outline=NAVY, outline_px=12) for word in ("CHALLENGE", "ROULETTE")]
+    """CHALLENGE over CASINO: chunky gold letters with a deep navy edge."""
+    lines = [flat_text(word, ARCHIVO, 220, GOLD_TEXT, outline=NAVY, outline_px=12) for word in ("CHALLENGE", "CASINO")]
     w = max(l.width for l in lines)
     gap = 20
     out = Image.new("RGBA", (w, sum(l.height for l in lines) + gap), (0, 0, 0, 0))

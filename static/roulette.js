@@ -1,31 +1,31 @@
-// Challenge Roulette on the TV: pick a kind of game, pull the arm, play what the reel stops on.
+// Challenge Casino on the TV: a slot machine with three reels and one arm,
+// readable from the couch. Pull the arm, play what the reels stop on.
 //
-// Screens:
-//   formats     what kind of challenge: 1 v 1, 2 v 2 or a four-player free-for-all.
-//               Only games that suit it (howto.yaml formats) go on the wheels.
-//               The last one picked starts highlighted. B (twice) quits.
-//               Holding Back (Select) for FRESH_HOLD_MS starts fresh: every played
-//               game comes back. A countdown shows while it is held.
-//   wheel       a slot-machine reel, readable from the couch. Picking a format opens
-//               the reel of its categories (in 2 v 2 and free-for-all, small ones
-//               share a row: MERGES); where it stops, that category's games' reel
-//               spins next (A on a category goes straight there, no spin).
-//               Up/down looks through the rows, A picks the one in the bar, X pulls
-//               the arm and the reel spins onto one at random. The first pull is free;
-//               pulling again uses one of RESPINS. Y goes back a step: from a game
-//               reel to the categories, from the categories to the formats.
-//               The winner card: A plays it now, B goes back to the reel.
-//               With no press it plays by itself after AUTO_PLAY_S seconds.
-//               A series (Mario Kart, Halo...) is one row; its card lists its
-//               games: up/down picks one (a random one to start), X picks one at
-//               random with a short shuffle, A plays it.
-//               The card counts the controllers that are on: most emulators only see
-//               controllers that were awake when the game started, so the countdown
-//               waits until enough are (PADS_NEEDED). A still starts it right away.
+// The reels, left to right, each filled once the one before it stops:
+//   format     1 v 1, 2 v 2 or a four-player free-for-all. Only games that suit it
+//              (howto.yaml formats) go on the other reels. The last one picked
+//              starts in the bar.
+//   category   the format's categories (in 2 v 2 and free-for-all, small ones share
+//              a row: MERGES), each as likely as the next however many games it has.
+//   game       that category's games.
+// Up/down looks through the reel in use, left/right moves between filled reels,
+// A picks the row in the bar, X pulls the arm and that reel spins onto one at
+// random; holding A while it spins speeds it up (FAST_SPIN). The first pull of a reel is free; pulling again uses one of RESPINS.
+// B goes back a reel; on the first reel, B twice quits. Y goes to the categories.
+// Holding Back (Select) for FRESH_HOLD_MS starts fresh: every played game comes
+// back. A countdown shows while it is held.
+//
+// The winner card: A plays it now, B goes back to the reel. With no press it plays
+// by itself after AUTO_PLAY_S seconds. A series (Mario Kart, Halo...) is one row;
+// its card lists its games: up/down picks one (a random one to start), X picks one
+// at random with a short shuffle, A plays it. The card counts the controllers that
+// are on: most emulators only see controllers that were awake when the game
+// started, so the countdown waits until enough are (PADS_NEEDED). A still starts
+// it right away.
 //
 // Games already played are crossed off and the reel never stops on them until
-// their whole category has had a turn, and Any never stops on the last game's
-// category twice in a row (the server keeps track).
+// their whole category has had a turn, and the category reel never stops on the
+// last game's category twice in a row (the server keeps track).
 //
 // Any controller drives it (no roles, unlike Peril). Controllers come from the
 // browser and, on a console, from the server (gamepads.py) over the WebSocket.
@@ -39,15 +39,15 @@ import { sounds } from "/static/sounds.js";
 
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_HOWTO_S = 20;   // longer when there are steps to read
-const SPIN_MS = 9000;
-const HANDOFF_MS = 2000;         // how long a category that Any landed on stays up
-const HANDOFF_CHOICE_MS = 6000;  // ...when it can still be respun, so there's time to choose
-const RESPINS = 2;               // spins again allowed on each wheel: categories, then games
+const SPIN_MS = 5000;
+const FAST_SPIN = 3;             // holding A while a reel spins runs it this many times faster
+const RESPINS = 2;               // spins again allowed on each reel (refilled when the reel refills)
 const MIN_ROWS = 24;              // names that pass the bar at least, before slowing onto the winner
 const LAPS = 3;                  // ...or this many times round a short list, whichever is more
+const SLOW_POWER = 1.2;          // how hard the reel brakes: speed falls with time left to this power (higher = longer crawl at the end)
 const WIND_UP = 0.12;            // share of the spin spent getting up to speed: a heavy reel starts slowly
 const REEL_ROWS = 5;             // names showing on the reel; the middle one is in the bar
-const LONG_NAME = 26;            // characters: longer names get smaller letters to fit their row
+const LONG_NAME = { format: 99, category: 15, game: 20 };   // characters: longer names get smaller letters to fit
 const MOVE_MS = 140;             // up/down slides the reel one name
 const LEVER_MS = 1300;           // the arm's wind-up, slam down and spring back
 const LEVER_SPIN_AT = 0.42;       // share of it when the arm hits bottom and the reel lets go
@@ -55,9 +55,19 @@ const LEVER_SPIN_AT = 0.42;       // share of it when the arm hits bottom and th
 const TENSE_AT = 0.5;             // share of the spin after which the room darkens and the heart beats
 const HEARTBEAT_MS = 850;
 const BUTTON = { a: 0, b: 1, x: 2, y: 3, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
-const FRESH_HOLD_MS = 5000;     // Select held this long on the first two screens starts fresh
+const FRESH_HOLD_MS = 5000;     // Select held this long starts fresh
 const SHUFFLE_MS = 1400, SHUFFLE_STEP_MS = 90;   // X on a series: how long the random pick flickers
 const STICK = 0.6;
+const BULBS = { across: 16, down: 4 };   // marquee bulbs along each edge of a sign
+// The win's screen takes the console's colors: [main, second], by Batocera system.
+const CONSOLE_COLORS = {
+  gamecube: ["#5b4fd6", "#2a2170"], n64: ["#2f5bd0", "#c0182e"], wii: ["#5fb4e0", "#9aa7b3"],
+  ps2: ["#1f44b0", "#0b1440"], psx: ["#8a929c", "#3b4250"], xbox: ["#3fa535", "#123d10"],
+  dreamcast: ["#f07018", "#5a2408"], saturn: ["#3b46a8", "#151a40"], snes: ["#7a68c0", "#9a9aa8"],
+  nes: ["#c8102e", "#555555"], naomi: ["#c0207e", "#3a0a5a"], fbneo: ["#c0207e", "#3a0a5a"],
+  ports: ["#3a78b8", "#16283c"],
+};
+const PLAIN_COLORS = ["#5e2a70", "#2a1530"];   // a console we don't know
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
 
 const FORMATS = [
@@ -81,25 +91,28 @@ const $ = (id) => document.getElementById(id);
 let categories = [];    // [{ name, image, games: [{ name, image, played, versions: [...] }] }]
 let canPlay = false;
 let lastCategory = null; // the category of the last game played: Any skips it once
-let screen = "formats";
-let format = null;      // the FORMATS id picked on the first screen
-let formatFocus = Math.max(0, FORMATS.findIndex((f) => f.id === localStorage.getItem(FORMAT_KEY)));
-let pool = [];          // the reel's rows, in order: [{ name, image, category, game, out }] (out: can't be spun to)
-let poolName = "";
-let playedNames = [];   // games of the wheel's category already played, listed beside it
-let reelPos = 0;        // the row in the bar; fractional while the reel moves
+let format = null;      // the FORMATS id the format reel stopped on
+// The machine's reels, as far as they are filled: format, category, game. Each is
+// { kind: "format" | "category" | "game", name, pool, pos, pulled }:
+//   pool    its rows, in order: [{ name, image, category, game, out }] (out: can't be spun to)
+//   pos     the row in the bar; fractional while the reel moves. It counts on past
+//           the end of the list (cursor() wraps it), so the red and black rows keep
+//           alternating even when a list has an odd number of names.
+//   pulled  the arm was pulled on this reel: pulling again uses a respin
+let reels = [];
+let active = 0;         // the reel up/down, A and X work on
+const R = () => reels[active];
 let moving = null;      // up/down slide: its animation frame
-let pulled = false;     // the arm was pulled on this reel: pulling again uses a respin
 let spinning = false;
-let winner = null;      // index into pool once the reel stops or a row is picked
+let winner = null;      // index into the games reel's pool once it stops or a row is picked
 let version = 0;        // the highlighted game of a series that won
+let winSpun = false;    // the win came from a pull (Jackpot), not a pick
 let countdown = null;   // { left (ms), last (time of the last tick), timer }; stands still while controllers are missing
-let quitArmed = 0;      // time of the first B on the formats screen
+let quitArmed = 0;      // time of the first B on the format reel
 let starting = false;
 let freshHold = null;    // Select being held to start fresh: { source, since }
 let shuffling = null;    // X picked a random game of a series: its timer
-let handoff = null;     // timer from a category's slice to its own wheel
-let respins = { category: 0, game: 0 };   // spins again left on each wheel
+let respins = { format: 0, category: 0, game: 0 };   // spins again left on each reel
 
 // Data ---------------------------------------------------------------------------
 
@@ -113,6 +126,7 @@ async function loadGames() {
   } catch {
     categories = [];
   }
+  if (categories.length && !reels.length) openMachine();
   draw();
 }
 
@@ -124,7 +138,7 @@ function suiting(id) {
   const fits = (g) => !g.formats || g.formats.includes(id);
   const cats = categories.map((c, ci) => ({
     ...c, members: [c.name],
-    games: c.games.map((g, gi) => ({
+    games: c.games.map((g, gi) => single({
       ...g, cat: ci, index: gi,
       versions: (g.versions || []).map((v, vi) => ({ ...v, index: vi })).filter(fits),
     })).filter(fits),
@@ -141,78 +155,84 @@ function suiting(id) {
 }
 
 const shown = () => suiting(format);
+
+// A series with only one game that suits the format (Power Stone 2 in a
+// four-player format, say) shows as that game: its name on the reel, no list to
+// choose from. It keeps its one version, which is what the server is asked to play.
+function single(g) {
+  if (g.versions.length !== 1) return g;
+  const v = g.versions[0];
+  return { ...g, name: v.name, image: v.image || g.image,
+    system: v.system, console: v.console, logo: v.logo };
+}
 const gamesText = (n) => `${n} game${n === 1 ? "" : "s"}`;
 
-function chooseFormat(i) {
-  format = FORMATS[i].id;
-  formatFocus = i;
-  localStorage.setItem(FORMAT_KEY, format);
-  sounds.press();
-  toCategories();
+// The machine as it opens: the format reel, on the last format picked; the
+// other two reels blank until it stops.
+function openMachine() {
+  const last = Math.max(0, FORMATS.findIndex((f) => f.id === localStorage.getItem(FORMAT_KEY)));
+  reels = [{ ...newReel("format", "Challenge Casino", FORMATS.map((f, i) => ({ name: f.name, fmt: i }))), pos: last }];
+  active = 0;
+  winner = null;
+  format = null;
+  respins.format = RESPINS;
 }
 
-// The reel of the format's categories, with fresh respins.
-function toCategories() {
-  respins = { category: RESPINS, game: RESPINS };
-  categoryWheel();
-  screen = "wheel";
-  draw();
-}
-
-// The categories spin first, then that category's games: a category with
+// The format reel stopped: its categories fill the middle reel. A category with
 // more games isn't picked more often. The last game's category shows but the
 // reel never stops on it.
-function categoryWheel() {
+function categoryWheel(fi) {
+  format = FORMATS[fi].id;
+  localStorage.setItem(FORMAT_KEY, format);
   const all = shown().map((c, i) => ({ name: c.name, image: c.image, members: c.members, pick: i }));
   const skip = all.some((c) => !c.members.includes(lastCategory));
-  pool = all.map((c) => ({ ...c, out: skip && c.members.includes(lastCategory) }));
-  poolName = FORMATS.find((f) => f.id === format).name;
-  playedNames = [];
-  startReel();
+  const pool = all.map((c) => ({ ...c, out: skip && c.members.includes(lastCategory) }));
+  reels = [reels[0], newReel("category", FORMATS[fi].name, pool)];
+  respins.category = RESPINS;
+  active = 1;
+  winner = null;
 }
 
-// Every game of the category is on the reel; played ones are crossed off and
-// the reel never stops on them. Once all that suit the format have been
+// Every game of the category goes on the right reel; played ones are crossed off
+// and the reel never stops on them. Once all that suit the format have been
 // played, they all count again. i is the category's place among those shown.
 function gameWheel(i) {
   const cat = shown()[i];
   const all = cat.games.map((g) => ({ ...g, category: g.cat, game: g.index }));
   const fresh = all.some((g) => !g.played);
-  pool = all.map((g) => ({ ...g, out: fresh && !!g.played }));
-  poolName = cat.name;
-  playedNames = pool.filter((g) => g.out).map((g) => g.name);
-  startReel();
+  reels[2] = newReel("game", cat.name, all.map((g) => ({ ...g, out: fresh && !!g.played })));
+  respins.game = RESPINS;
+  active = 2;
+  winner = null;
 }
 
 // The bar starts on the first row the reel could stop on.
-function startReel() {
-  winner = null;
-  pulled = false;
-  reelPos = Math.max(0, pool.findIndex((g) => !g.out));
+function newReel(kind, name, pool) {
+  return { kind, name, pool, pulled: false, landed: [], pos: Math.max(0, pool.findIndex((g) => !g.out)) };
 }
 
-const cursor = () => ((Math.round(reelPos) % pool.length) + pool.length) % pool.length;
+const cursor = () => ((Math.round(R().pos) % R().pool.length) + R().pool.length) % R().pool.length;
 
+// The line under the title: what the reels have settled so far.
 function sideText() {
-  if (pool[0]?.pick !== undefined) return `${pool.length} kinds of game`;
-  const out = pool.filter((g) => g.out).length;
-  return out ? `${gamesText(pool.length - out)} left \u00b7 ${out} played` : gamesText(pool.length);
+  const [, cat, games] = reels;
+  if (!cat) return "Pull the arm to pick the challenge";
+  if (!games) return `${cat.name} \u00b7 ${cat.pool.length} kinds of game`;
+  const out = games.pool.filter((g) => g.out).length, n = games.pool.length;
+  return `${cat.name} \u00b7 ${games.name}: ${out ? `${gamesText(n - out)} left, ${out} played` : gamesText(n)}`;
 }
 
-const versions = () => (winner === null ? [] : pool[winner].versions || []);
+const won = () => reels[2].pool[winner];
+const versions = () => (winner === null ? [] : won().versions || []);
 
-function stopHandoff() {
-  clearTimeout(handoff);
-  handoff = null;
-}
 
 // Drawing ------------------------------------------------------------------------
 
 function draw() {
   const main = $("main");
   main.replaceChildren();
-  if (screen === "formats") drawFormats(main);
-  else drawWheelScreen(main);
+  if (!categories.length) drawEmpty(main);
+  else drawMachine(main);
 }
 
 // Start fresh is out of the way: a faint corner note, and Select must be held
@@ -222,7 +242,7 @@ function resetQuestion() {
     freshHold ? h("div", { class: "ask" }, h("div", { class: "ask-box" },
       h("p", { class: "ask-question" }, "Keep holding Select to start fresh"),
       h("p", { class: "rl-count rl-fresh-count" }, freshText()),
-      h("p", { class: "rl-sub" }, "Every game already played comes back to the wheel. Let go to cancel."))) : null]
+      h("p", { class: "rl-sub" }, "Every game already played comes back to the machine. Let go to cancel."))) : null]
     .filter(Boolean);
 }
 
@@ -246,7 +266,7 @@ function stopFreshHold(source) {
 // Each frame while Select is held: count down, then start fresh.
 function tickFreshHold() {
   if (!freshHold) return;
-  if (screen !== "formats") { freshHold = null; return; }
+  if (spinning || winner !== null) { freshHold = null; return; }
   if (freshLeft() <= 0) {
     freshHold = null;
     draw();
@@ -257,65 +277,56 @@ function tickFreshHold() {
   if (count) count.textContent = freshText();
 }
 
-function drawFormats(main) {
-  if (!categories.length) {
-    main.append(h("div", { class: "rl-empty" },
-      h("h1", {}, "No challenge games yet"),
-      h("p", {}, "Set GM_CHALLENGES to a folder with one subfolder per kind of game.")));
-    help("B Quit");
-    return;
-  }
-  main.append(
-    h("h1", { class: "rl-title" }, "Challenge Roulette"),
-    h("p", { class: "rl-sub" }, "What kind of challenge?"),
-    ...resetQuestion(),
-    h("div", { class: "rl-tiles rl-formats" }, ...FORMATS.map((f, i) => {
-      const count = suiting(f.id).reduce((n, c) => n + c.games.length, 0);
-      return h("button", { class: `rl-tile rl-format${i === formatFocus ? " focus" : ""}`, onclick: () => chooseFormat(i) },
-        h("span", { class: "rl-tile-name" }, f.name),
-        h("span", { class: "rl-format-note" }, f.note),
-        h("span", { class: "rl-tile-count" }, gamesText(count)));
-    })));
-  help(Date.now() - quitArmed < 3000 ? "Press B again to leave" : "A Pick   B Quit");
+function drawEmpty(main) {
+  main.append(h("div", { class: "rl-empty" },
+    h("h1", {}, "No challenge games yet"),
+    h("p", {}, "Set GM_CHALLENGES to a folder with one subfolder per kind of game.")));
+  help("B Quit");
 }
 
-function drawWheelScreen(main) {
+function drawMachine(main) {
+  const played = reels[2] ? reels[2].pool.filter((g) => g.out).map((g) => g.name) : [];
+  const showCard = winner !== null && !spinning;
+  const reelBox = (k) => h("div", { class: `rl-reel${k === active ? " active" : ""}${reels[k] ? "" : " empty"}`, "data-reel": k },
+    h("div", { class: "rl-reel-rows" }, reels[k] ? null : h("div", { class: "rl-row in-bar", style: "top: calc(var(--row) * 2)" },
+      h("span", {}, "?"))),
+    h("div", { class: "rl-bar" }), h("div", { class: "rl-arrow l" }), h("div", { class: "rl-arrow r" }));
   main.append(h("div", { class: "rl-stage" },
-    h("div", { class: "rl-side" },
-      h("h1", { class: "rl-title small" }, poolName),
-      h("p", { class: "rl-sub" }, sideText()),
-      playedNames.length ? h("div", { class: "rl-played" },
-        h("p", { class: "rl-played-title" }, "Already played"),
-        h("ul", {}, ...playedNames.map((n) => h("li", {}, n)))) : null),
+    h("div", { class: "rl-marquee" }, bulbs(), h("h1", { class: "rl-title small" }, "Challenge Casino")),
+    h("p", { class: "rl-sub" }, sideText()),
+    h("p", { class: "rl-played" }, played.length ? `Already played: ${played.join(" \u00b7 ")}` : "\u00a0"),
     h("div", { class: "rl-machine" },
-      h("div", { class: "rl-reel" }, h("div", { class: "rl-reel-rows" }),
-        h("div", { class: "rl-bar" }), h("div", { class: "rl-arrow l" }), h("div", { class: "rl-arrow r" })),
+      showCard ? winnerScreen(won()) : h("div", { class: "rl-reels" }, reelBox(0), reelBox(1), reelBox(2)),
       h("div", { class: "rl-lever" }, h("div", { class: "rl-lever-arm" }, h("div", { class: "rl-lever-knob" })),
-        h("div", { class: "rl-lever-base" })))));
-  paintReel();
-  if (winner !== null && !spinning) main.append(winnerCard(pool[winner]));
-  const yText = wheelKind() === "category" ? "Y Formats" : "Y Categories";
+        h("div", { class: "rl-lever-base" })))),
+    ...(winner === null && !spinning ? resetQuestion() : []));
+  if (!showCard) reels.forEach((_, k) => paintReel(k));
+  const cats = reels[1] && active !== 1 ? "   Y Categories" : "";
   if (spinning) help("");
-  else if (handoff) help(`A Spin its games   B Back to the reel   ${yText}`);
   else if (winner !== null) {
-    const choose = versions().length ? "\u2191\u2193 Choose   X Random   " : "";
-    help(`${choose}${canPlay ? "A Play now   " : ""}B Back to the reel   ${yText}`);
+    const choose = versions().length > 1 ? "\u2191\u2193 Choose   X Random   " : "";
+    help(`${choose}${canPlay ? "A Play now   " : ""}B Back to the reel${cats}`);
   }
-  else help(`\u2191\u2193 Look   A Pick this one   ${pullHelp()}   ${yText}`.replace(/ {4,}/g, "   "));
+  else if (!active && Date.now() - quitArmed < 3000) help("Press B again to leave");
+  else {
+    const sides = [reels[active - 1] ? "\u2190" : "", reels[active + 1] ? "\u2192" : ""].join("");
+    const back = active ? "B Back a reel" : "B Quit";
+    help(`\u2191\u2193 Look   ${sides ? `${sides} Reels   ` : ""}A Pick this one   ${pullHelp()}   ${back}${cats}`
+      .replace(/ {4,}/g, "   "));
+  }
 }
 
 function pullHelp() {
-  if (!pulled) return "X Pull the arm";
-  return respins[wheelKind()] ? `X Pull again (${respins[wheelKind()]} left)` : "";
+  if (!R().pulled) return "X Pull the arm";
+  return respins[R().kind] ? `X Pull again (${respins[R().kind]} left)` : "";
 }
 
-const wheelKind = () => (pool[0]?.pick !== undefined ? "category" : "game");
-
-// The reel's rows around reelPos, wrapping round like a real reel. Redrawn on
+// A reel's rows around its pos, wrapping round like a real reel. Redrawn on
 // every frame of a spin: only REEL_ROWS + 2 small rows.
-function paintReel() {
-  const rows = document.querySelector(".rl-reel-rows");
-  if (!rows || !pool.length) return;
+function paintReel(which = active) {
+  const rows = document.querySelector(`.rl-reel[data-reel="${which}"] .rl-reel-rows`);
+  const { pool, pos: reelPos } = reels[which] || {};
+  if (!rows || !pool?.length) return;
   const n = pool.length, mid = Math.floor(REEL_ROWS / 2);
   const first = Math.floor(reelPos) - mid - 1;
   const out = [];
@@ -323,7 +334,7 @@ function paintReel() {
     const i = ((k % n) + n) % n, g = pool[i];
     const off = k - reelPos;   // rows from the bar: 0 is in it
     out.push(h("div", {
-      class: `rl-row${i % 2 ? " dark" : ""}${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME ? " long" : ""}`,
+      class: `rl-row${k % 2 ? " dark" : ""}${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
       style: `top: calc(var(--row) * ${off + mid}); opacity: ${Math.max(0.25, 1 - Math.abs(off) * 0.28)}`,
     }, h("span", {}, g.name)));
   }
@@ -332,16 +343,16 @@ function paintReel() {
 
 // Up/down slides the reel one name, wrapping round.
 function moveReel(by) {
-  if (!pool.length) return;
+  const reel = R();
   cancelAnimationFrame(moving);
-  const from = reelPos, to = Math.round(reelPos) + by, t0 = performance.now();
+  const from = reel.pos, to = Math.round(reel.pos) + by, t0 = performance.now();
   sounds.move();
   const frame = (now) => {
     const p = Math.min(1, (now - t0) / MOVE_MS);
-    reelPos = from + (to - from) * (1 - (1 - p) * (1 - p));
+    reel.pos = from + (to - from) * (1 - (1 - p) * (1 - p));
     paintReel();
     if (p < 1) moving = requestAnimationFrame(frame);
-    else { reelPos = ((to % pool.length) + pool.length) % pool.length; moving = null; paintReel(); }
+    else { reel.pos = to; moving = null; paintReel(); }
   };
   moving = requestAnimationFrame(frame);
 }
@@ -350,31 +361,82 @@ function moveReel(by) {
 function pickRow() {
   cancelAnimationFrame(moving);
   moving = null;
-  reelPos = cursor();
+  R().pos = Math.round(R().pos);
   land(cursor(), false);
 }
 
-function winnerCard(g) {
-  return h("div", { class: "rl-winner" }, h("div", { class: "rl-winner-card" }, ...cardContents(g)));
+// The win shows on the machine itself, like a digital slot machine's screen:
+// the reels give way to the game's card, framed by chasing bulbs. Only the
+// card's contents are ever redrawn (moveVersion), so its entrance plays once.
+function winnerScreen(g) {
+  return h("div", { class: "rl-screen", style: screenColors(g) }, bulbs(),
+    h("div", { class: "rl-winner-card" }, ...cardContents(g)));
 }
 
-// A series shows its games as a list, with the highlighted one's art and steps.
+// The screen's colors for the game showing: a series' highlighted game decides.
+function screenColors(g) {
+  const shown = g.versions?.length ? g.versions[version] : g;
+  const [main, second] = CONSOLE_COLORS[shown.system] || PLAIN_COLORS;
+  return `--screen-a: ${main}; --screen-b: ${second};`;
+}
+
+// After a series' card is refilled: its colors follow (they fade, see styles.css).
+function recolorScreen() {
+  document.querySelector(".rl-screen")?.setAttribute("style", screenColors(won()));
+}
+
+// Bulbs around a sign, every third one lit at a time so the light chases round.
+function bulbs() {
+  const { across, down } = BULBS;
+  const spots = [
+    ...Array.from({ length: across }, (_, i) => [(i + 0.5) / across, 0]),
+    ...Array.from({ length: down }, (_, i) => [1, (i + 0.5) / down]),
+    ...Array.from({ length: across }, (_, i) => [1 - (i + 0.5) / across, 1]),
+    ...Array.from({ length: down }, (_, i) => [0, 1 - (i + 0.5) / down]),
+  ];
+  return h("div", { class: "rl-bulbs" }, ...spots.map(([x, y], i) =>
+    h("span", { class: `rl-bulb b${i % 3}`, style: `left: ${x * 100}%; top: ${y * 100}%` })));
+}
+
+// The card on the machine's screen: the name across the top with the console's
+// logo, then the art, a series' games to choose from, and how to start it.
+// A series shows the highlighted game's art, console and steps.
+// No nulls in the list: replaceChildren (moveVersion) would print them.
 function cardContents(g) {
   const list = g.versions || [];
   const shown = list.length ? list[version] : g;
+  const art = shown.image || g.image;
   return [
-    shown.image || g.image ? h("img", { src: shown.image || g.image, alt: "" }) : null,
-    h("div", { class: "rl-winner-text" },
-      h("p", { class: "rl-sub" }, g.pick !== undefined ? "Fate chose" : "The reel has spoken"),
-      h("h2", {}, g.name),
-      list.length ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
+    h("div", { class: "rl-card-head" },
+      h("div", {}, h("p", { class: "rl-sub" }, winSpun ? "Jackpot" : "Your pick"), h("h2", {}, g.name)),
+      consoleLine(shown)),
+    h("div", { class: "rl-card-body" },
+      art ? h("div", { class: "rl-art" }, h("img", { src: art, alt: "" })) : null,
+      list.length > 1 ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
         h("li", { class: i === version ? "focus" : "" }, v.name))) : null,
-      shown.tagline || g.tagline ? h("p", { class: "rl-tagline" }, shown.tagline || g.tagline) : null,
-      shown.mode ? h("p", { class: "rl-mode" }, `Play: ${shown.mode}`) : null,
-      shown.steps?.length ? h("ol", { class: "rl-steps" }, ...shown.steps.map((t) => h("li", {}, t))) : null,
-      g.pick === undefined ? h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()) : null,
+      h("div", { class: "rl-card-info" },
+        shown.mode ? h("p", { class: "rl-mode" }, `Play: ${shown.mode}`) : null,
+        shown.steps?.length ? h("ol", { class: "rl-steps" }, ...shown.steps.map((t) => h("li", {}, t))) : null)),
+    // Its own row along the bottom, so long steps can't push it off the screen.
+    h("div", { class: "rl-card-foot" },
+      h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()),
       canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
   ];
+}
+
+// Fetch a series' art and console logos as its card opens, so moving through
+// its games doesn't flash while each picture loads for the first time.
+function preloadCard(g) {
+  for (const v of g.versions || []) {
+    for (const src of [v.image, v.logo]) if (src) new Image().src = src;
+  }
+}
+
+// The console it runs on: the Batocera theme's logo, or its name where there is none.
+function consoleLine(g) {
+  if (!g.console) return null;
+  return h("p", { class: "rl-console" },
+    g.logo ? h("img", { src: g.logo, alt: g.console }) : h("span", {}, g.console));
 }
 
 // Moving through a series' games refills the card in place: redrawing it would
@@ -385,7 +447,8 @@ function moveVersion(by) {
   version = (version + by + n) % n;
   sounds.move();
   if (canPlay) startCountdown();
-  document.querySelector(".rl-winner-card")?.replaceChildren(...cardContents(pool[winner]));
+  document.querySelector(".rl-winner-card")?.replaceChildren(...cardContents(won()));
+  recolorScreen();
 }
 
 // X on a series: flicker through its games, then land on one at random, for
@@ -401,7 +464,8 @@ function shuffleVersion() {
   const tick = () => {
     step += 1;
     version = step >= steps ? target : (version + 1) % n;
-    card()?.replaceChildren(...cardContents(pool[winner]));
+    card()?.replaceChildren(...cardContents(won()));
+    recolorScreen();
     if (step < steps) {
       sounds.move();
       shuffling = setTimeout(tick, SHUFFLE_STEP_MS + step * 4);   // slows as it goes
@@ -410,13 +474,14 @@ function shuffleVersion() {
     shuffling = null;
     sounds.lockIn();
     if (canPlay) startCountdown();
-    card()?.replaceChildren(...cardContents(pool[winner]));
+    card()?.replaceChildren(...cardContents(won()));
+    recolorScreen();
   };
   shuffling = setTimeout(tick, SHUFFLE_STEP_MS);
 }
 
 function countdownText() {
-  if (!padsReady()) return "Waiting for controllers…   A starts anyway";
+  if (!padsReady()) return "A starts anyway";   // the line beside it says who is missing
   return `Starting in ${Math.max(0, Math.ceil(countdown.left / 1000))}…`;
 }
 
@@ -462,19 +527,19 @@ function toast(text, ms = 2500) {
   toast.timer = setTimeout(() => t.classList.remove("show"), ms);
 }
 
-// The wheel ----------------------------------------------------------------------
+// The machine ----------------------------------------------------------------------
 
 // X pulls the arm: it swings down and springs back, and the reel spins and
 // slows onto a row it can stop on. The first pull on a reel is free; after
 // that each one uses a respin.
 function pull() {
-  if (spinning || starting || !pool.length) return;
-  const kind = wheelKind();
-  if (pulled) {
-    if (!respins[kind]) return;
-    respins[kind] -= 1;
+  if (spinning || starting) return;
+  const reel = R();
+  if (reel.pulled) {
+    if (!respins[reel.kind]) return;
+    respins[reel.kind] -= 1;
   }
-  pulled = true;
+  reel.pulled = true;
   const lever = document.querySelector(".rl-lever");
   lever?.classList.remove("pull");
   void lever?.offsetWidth;   // restart the animation
@@ -495,25 +560,32 @@ function spin() {
   stopCountdown();
   cancelAnimationFrame(moving);
   moving = null;
-  const n = pool.length;
-  const can = pool.map((g, i) => (g.out ? -1 : i)).filter((i) => i >= 0);
+  const reel = R(), pool = reel.pool, n = pool.length;
+  let can = pool.map((g, i) => (g.out ? -1 : i)).filter((i) => i >= 0);
+  // Pulling again on the games reel never stops on a game it already stopped
+  // on this round, while there is another to stop on.
+  const unseen = can.filter((i) => !reel.landed.includes(i));
+  if (reel.kind === "game" && unseen.length) can = unseen;
   const target = can[Math.floor(Math.random() * can.length)];
-  const from = reelPos;
+  const from = reel.pos;
   // Always down the reel, past at least MIN_ROWS names (or LAPS times round).
   let to = Math.floor(from) + Math.max(MIN_ROWS, LAPS * n);
   to += (((target - to) % n) + n) % n;
   spinning = true;
   winner = null;
-  help("");   // not draw(): that would cut the arm's swing short
+  help("Hold A to spin faster");   // not draw(): that would cut the arm's swing short
   sounds.rumble();
   let nextBeat = 0;
-  const t0 = performance.now();
+  // The spin's own clock: it runs FAST_SPIN times faster while A is held.
+  let elapsed = 0, last = performance.now();
   let lastRow = Math.round(from);
   const frame = (now) => {
-    const p = Math.min(1, (now - t0) / SPIN_MS);
-    reelPos = from + (to - from) * heavyEase(p);
+    elapsed += (now - last) * (aHeld() ? FAST_SPIN : 1);
+    last = now;
+    const p = Math.min(1, elapsed / SPIN_MS);
+    reel.pos = from + (to - from) * heavyEase(p);
     paintReel();
-    const cur = Math.round(reelPos);
+    const cur = Math.round(reel.pos);
     if (cur !== lastRow) {
       lastRow = cur;
       sounds.clack();
@@ -526,7 +598,7 @@ function spin() {
       }
     }
     if (p < 1) return requestAnimationFrame(frame);
-    reelPos = target;
+    reel.pos = to;
     spinning = false;
     document.body.classList.remove("tense");
     land(target, true);
@@ -535,45 +607,58 @@ function spin() {
 }
 
 // The reel stopped on row i (spun: with the boom and flash), or A picked it.
+// A format or category fills the next reel, which then waits for a pick or a pull.
 function land(i, spun) {
-  winner = i;
-  version = Math.floor(Math.random() * (pool[i].versions?.length || 1));
   if (spun) {
     sounds.boom();
     document.body.append(h("div", { class: "rl-flash", onanimationend: (e) => e.target.remove() }));
   } else sounds.lockIn();
-  const pick = pool[i].pick;
-  if (pick !== undefined) {
-    // A category: show it for a moment, then spin its games (A goes now).
-    if (spun) handoff = setTimeout(() => toGames(pick), HANDOFF_CHOICE_MS);
-    else { winner = null; return toGames(pick, false); }
-  } else if (canPlay) startCountdown();
+  const kind = R().kind;
+  if (kind !== "game") {
+    if (kind === "format") categoryWheel(R().pool[i].fmt);
+    else gameWheel(R().pool[i].pick);
+    draw();
+    document.querySelector(`.rl-reel[data-reel="${active}"]`)?.classList.add("fill");
+    return;
+  }
+  R().landed.push(i);
+  winner = i;
+  winSpun = spun;
+  version = Math.floor(Math.random() * (won().versions?.length || 1));
+  preloadCard(won());
+  if (canPlay) startCountdown();
+  draw();
+  sounds.jackpot();
+}
+
+// Left/right, B and Y: another reel, if it is filled.
+function switchReel(to) {
+  if (!reels[to] || to === active) return;
+  cancelAnimationFrame(moving);
+  moving = null;
+  R().pos = Math.round(R().pos);
+  active = to;
+  sounds.move();
   draw();
 }
 
-// Off to a category's games: spun there by Any, or picked by hand (no spin).
-function toGames(ci, spinIt = true) {
-  stopHandoff();
-  gameWheel(ci);
-  draw();
-  if (spinIt) pull();
-}
-
-// A heavy reel: speed builds over WIND_UP, then fades away slowly (speed
-// falls with the square of the time left), so it creeps the last slices.
+// A heavy reel: speed builds over WIND_UP, then fades away (speed falls with
+// the time left to the power SLOW_POWER), so it creeps the last few names.
 // Returns how far along the spin is, 0..1, for p = share of SPIN_MS gone.
 function heavyEase(p) {
   const r = WIND_UP;
-  const top = 1 / (r / 2 + (1 - r) / 3);   // top speed that makes the whole spin cover 1
+  const s = SLOW_POWER + 1;
+  const top = 1 / (r / 2 + (1 - r) / s);   // top speed that makes the whole spin cover 1
   if (p < r) return (top * p * p) / (2 * r);
   const q = (p - r) / (1 - r);              // 0..1 through the slowing part
-  return top * (r / 2 + ((1 - r) * (1 - Math.pow(1 - q, 3))) / 3);
+  return top * (r / 2 + ((1 - r) * (1 - Math.pow(1 - q, s))) / s);
 }
 
 function startCountdown() {
   stopCountdown();
-  const g = pool[winner];
-  const seconds = g?.steps?.length || g?.versions?.length ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
+  const g = won();
+  const steps = (g?.versions?.[version] || g)?.steps?.length;
+  const seconds = steps || g?.versions?.length > 1 ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
   countdown = { left: seconds * 1000, last: Date.now() };
   // Only the number changes: redrawing the whole card would replay its pop-in
   // animation on every tick and make it flash. The clock stands still while
@@ -598,7 +683,7 @@ async function play() {
   if (winner === null || starting) return;
   if (!canPlay) return toast("Games start only from the console.");
   starting = true;
-  const g = pool[winner];
+  const g = won();
   const v = g.versions?.length ? g.versions[version].index : null;
   help("");
   toast(`Starting ${v === null ? g.name : g.versions[version].name}…`, 20000);
@@ -621,73 +706,41 @@ async function play() {
 function act(button, source = "keys") {
   if (starting) return;
   if (freshHold) return;   // nothing else while Select is held for a fresh start
-  if (screen === "formats") {
-    const n = FORMATS.length;
-    if (button === "left" || button === "up") moveFormat(-1, n);
-    else if (button === "right" || button === "down") moveFormat(1, n);
-    else if (button === "a") { if (categories.length) chooseFormat(formatFocus); }
-    else if (button === "back") startFreshHold(source);
-    else if (button === "b" || button === "start") {
-      if (Date.now() - quitArmed < 3000) return quit();
-      quitArmed = Date.now();
-      sounds.back();
-      draw();
-      setTimeout(draw, 3100);
-    }
+  if (!categories.length) {
+    if (button === "b") quit();
     return;
   }
   if (spinning) return;
-  if (button === "y") return goBack();   // straight back a step, whatever the reel shows
-  if (handoff) {
-    if (button === "a") return toGames(pool[winner].pick);
-    if (button === "b") return closeCard();
-    if (button === "back" || button === "start") return goBack();
-    return;
-  }
   if (shuffling) return;
   if (winner !== null) {   // the winner card
     if (button === "x") return shuffleVersion();
     if (button === "up" || button === "down") return moveVersion(button === "up" ? -1 : 1);
     if (button === "a") return canPlay ? play() : toast("Games start only from the console.");
     if (button === "b") return closeCard();
-    if (button === "back" || button === "start") return goBack();
+    if (button === "y") { closeCard(); return switchReel(1); }
     return;
   }
   if (button === "up" || button === "down") return moveReel(button === "up" ? -1 : 1);
+  if (button === "left" || button === "right") return switchReel(active + (button === "left" ? -1 : 1));
   if (button === "a") return pickRow();
   if (button === "x") return pull();
-  if (button === "b" || button === "back" || button === "start") return goBack();
+  if (button === "y") return switchReel(1);
+  if (button === "back") return startFreshHold(source);
+  if (button === "b" || button === "start") {
+    if (active) return switchReel(active - 1);
+    if (Date.now() - quitArmed < 3000) return quit();
+    quitArmed = Date.now();
+    sounds.back();
+    draw();
+    setTimeout(draw, 3100);
+  }
 }
 
 // B on the winner card: back to the reel, still on that row.
 function closeCard() {
   stopCountdown();
-  stopHandoff();
   winner = null;
   sounds.back();
-  draw();
-}
-
-// Y (or B on a reel): from a game reel back to the categories reel, from
-// there back to the formats.
-function goBack() {
-  stopCountdown();
-  clearTimeout(shuffling);
-  shuffling = null;
-  document.body.classList.remove("tense");
-  stopHandoff();
-  winner = null;
-  sounds.back();
-  if (wheelKind() === "game") return toCategories();
-  screen = "formats";
-  draw();
-}
-
-function moveFormat(by, n) {
-  const next = formatFocus + by;
-  if (next < 0 || next >= n) return;
-  formatFocus = next;
-  sounds.move();
   draw();
 }
 
@@ -696,10 +749,11 @@ async function startFresh() {
     const r = await fetch("/api/roulette/reset", { method: "POST" });
     if (!r.ok) throw new Error((await r.json()).message);
     sounds.lockIn();
-    toast("Fresh start: every game is back on the wheel.");
+    toast("Fresh start: every game is back in the machine.");
   } catch (e) {
     toast(e.message || "Couldn't start fresh.");
   }
+  reels = [];
   await loadGames();
 }
 
@@ -714,14 +768,22 @@ document.addEventListener("keydown", (e) => {
     Enter: "a", " ": "a", Escape: "b", Backspace: "b", Tab: "back", x: "x", y: "y" }[e.key];
   if (!button) return;
   e.preventDefault();
+  if (button === "a") keyA = true;
   if (!e.repeat) act(button);
 });
-document.addEventListener("keyup", (e) => { if (e.key === "Tab") stopFreshHold("keys"); });
+document.addEventListener("keyup", (e) => {
+  if (e.key === "Tab") stopFreshHold("keys");
+  if (e.key === "Enter" || e.key === " ") keyA = false;
+});
 
 // Controllers: the same press arriving from the browser and the server counts once,
 // because only one source is used once the server sends any controller list.
 const held = new Map();   // source id -> { buttons: Set, repeatAt, dir }
 let serverPads = null;
+let keyA = false;         // Enter or Space held down on the keyboard
+
+// A held down on any controller (or the keyboard): a spinning reel speeds up.
+const aHeld = () => keyA || [...held.values()].some((p) => p.buttons.has(BUTTON.a));
 
 function buttonsOf(pressed, axes = []) {
   const set = new Set(pressed);

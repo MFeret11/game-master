@@ -1,4 +1,4 @@
-"""Challenge Roulette: reading a challenges folder, and who may start a game."""
+"""Challenge Casino: reading a challenges folder, and who may start a game."""
 
 from pathlib import Path
 
@@ -72,7 +72,8 @@ def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
                                                      "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"],
-                                                     "formats": ["1v1", "2v2", "ffa"], "played": False, "versions": []}
+                                                     "formats": ["1v1", "2v2", "ffa"], "system": "n64", "console": "Nintendo 64",
+                                                     "logo": None, "played": False, "versions": []}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
@@ -192,3 +193,35 @@ def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatc
         assert tv.post("/api/roulette/reset").status_code == 200
         assert roulette.load_played(data) == {} and roulette.last_category(data) is None
         assert tv.post("/api/roulette/reset").status_code == 200   # nothing to forget is fine
+
+
+def test_the_card_names_the_console_and_shows_its_logo(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path)
+    logos = tmp_path / "logos"
+    logos.mkdir()
+    (logos / "n64.svg").write_text("<svg/>")
+    (logos / "secret.svg").write_text("<svg/>")
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    monkeypatch.setenv("GM_CONSOLE_LOGOS", str(logos))
+    with TestClient(create_app(data_dir=tmp_path / "data", port=8765)) as c:
+        games = [g for cat in c.get("/api/roulette").json()["categories"] for g in cat["games"]]
+        kart, brawl = games
+        assert (kart["console"], kart["logo"]) == ("Nintendo 64", "/api/roulette/logo/n64")
+        assert (brawl["console"], brawl["logo"]) == ("", None)   # not a link: the console is unknown
+        assert c.get("/api/roulette/logo/n64").text == "<svg/>"
+        assert c.get("/api/roulette/logo/secret").status_code == 404   # only known consoles
+        assert c.get("/api/roulette/logo/..%2Fsecret").status_code == 404
+
+
+def test_art_the_menu_rewrote_from_its_home_folder_still_shows(tmp_path, monkeypatch):
+    """Once a game is played the Batocera menu rewrites its art as ~/../roms/...;
+    ~ is the menu's home folder."""
+    folder = make_folder(tmp_path)
+    home = tmp_path / "system"
+    home.mkdir()
+    (tmp_path / "roms" / "n64" / "box.png").write_bytes(b"\x89PNG")
+    gamelist = folder / "gamelist.xml"
+    gamelist.write_text(gamelist.read_text().replace("<image>./art.png</image>", "<image>~/../roms/n64/box.png</image>"))
+    monkeypatch.setenv("GM_ES_HOME", str(home))
+    kart = roulette.load(folder)[0].games[0]
+    assert kart.image is not None and kart.image.name == "box.png"

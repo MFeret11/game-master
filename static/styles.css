@@ -642,7 +642,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .sv-join.judge .jp-muted { color: var(--text); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }
 
-/* ---------- Challenge Roulette (roulette.html) ---------- */
+/* ---------- Challenge Casino (roulette.html) ---------- */
 
 body.rl {
   overflow: hidden;
@@ -652,9 +652,8 @@ body.rl {
 .rl-main { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 4vw 10vh; }
 .rl-title { margin: 0; font-family: var(--display); font-weight: 800; font-size: 9vh; line-height: 1;
   text-transform: uppercase; letter-spacing: .03em; color: var(--gold); text-align: center; }
-.rl-title.small { font-size: 7vh; text-align: left; }
+.rl-title.small { font-size: 6vh; }
 .rl-sub { margin: 1.5vh 0 0; font-size: 3.2vh; color: var(--muted); text-align: center; }
-.rl-side .rl-sub { text-align: left; }
 .rl-tiles { margin-top: 5vh; display: flex; flex-wrap: wrap; justify-content: center; gap: 2.4vh; width: min(92vw, 160vh); }
 .rl-tile { position: relative; flex: 0 0 calc(25% - 2.4vh); aspect-ratio: 16 / 9; border: 4px solid transparent; border-radius: var(--radius);
   background: var(--surface); color: var(--text); overflow: hidden; padding: 0; cursor: pointer;
@@ -674,15 +673,11 @@ body.rl {
 .rl-empty { text-align: center; }
 .rl-empty h1 { font-family: var(--display); color: var(--gold); font-size: 7vh; margin: 0; }
 .rl-empty p { color: var(--muted); font-size: 3vh; }
-.rl-stage { display: flex; align-items: center; gap: 5vw; width: 100%; justify-content: center; }
-.rl-side { width: 30vw; }
-.rl-wheel-wrap { position: relative; }
-.rl-wheel { display: block; filter: drop-shadow(0 2vh 4vh rgba(0,0,0,.6)); }
+.rl-stage { display: flex; flex-direction: column; align-items: center; width: 100%; }
 /* Life or death: the room darkens and the wheel glows red with a heartbeat while it slows. */
 .rl-dark { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0; transition: opacity 2.5s ease-in;
-  background: radial-gradient(circle at 62% 50%, transparent 18%, rgba(0,0,0,.88) 62%); }
+  background: radial-gradient(circle at 50% 55%, transparent 25%, rgba(0,0,0,.88) 62%); }
 body.rl.tense .rl-dark { opacity: 1; }
-.rl-wheel-wrap { z-index: 2; }
 body.rl.tense .rl-reel { animation: rl-heart .85s ease-out infinite; }
 @keyframes rl-heart {
   0%, 100% { filter: drop-shadow(0 0 2vh rgba(200,16,46,.35)); }
@@ -699,57 +694,73 @@ body.rl.tense .rl-reel { animation: rl-heart .85s ease-out infinite; }
   width: 0; height: 0; border-left: 2.6vh solid transparent; border-right: 2.6vh solid transparent;
   border-top: 5vh solid var(--gold); filter: drop-shadow(0 .5vh .6vh rgba(0,0,0,.6)); }
 /* Bottom padding keeps a tall card clear of the help line under it. */
-.rl-winner { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-  box-sizing: border-box; padding: 3vh 0 10vh;
-  background: rgba(10, 12, 30, .72); animation: rl-fade .3s ease-out; z-index: 5; }
-.rl-winner-card { display: flex; align-items: center; gap: 4vw; padding: 4vh 4vw; max-width: 86vw; max-height: 100%; box-sizing: border-box;
-  background: var(--surface); border: 4px solid var(--gold); border-radius: calc(var(--radius) * 2);
-  box-shadow: 0 0 8vh rgba(255,210,63,.35), 0 0 16vh rgba(200,16,46,.45); animation: rl-slam .7s cubic-bezier(.2, .9, .3, 1); }
-/* The card slams down onto the screen, which shudders. */
-@keyframes rl-slam {
-  0% { transform: scale(2.2); opacity: 0; }
-  45% { transform: scale(.96); opacity: 1; }
-  55% { transform: translate(-1.2vh, .8vh); }
-  65% { transform: translate(1vh, -.6vh); }
-  75% { transform: translate(-.6vh, .4vh); }
-  100% { transform: none; }
-}
-.rl-tagline { margin: 1.2vh 0 0; font-size: 4vh; font-style: italic; color: #ff8a9a; }
-.rl-winner-card img { max-height: 56vh; max-width: 36vw; border-radius: var(--radius); }
-.rl-winner-text h2 { margin: 1vh 0 0; font-family: var(--display); font-weight: 800; font-size: 8vh; line-height: 1.05; color: var(--text); }
-.rl-winner-text .rl-sub { text-align: left; margin: 0; text-transform: uppercase; letter-spacing: .3em; color: #ff5d73; }
-.rl-versions { list-style: none; margin: 2vh 0 0; padding: 0; font-size: 3.4vh; font-weight: 700; color: var(--muted); }
+/* The win, on the machine's screen: the same size and gold frame as the reels
+   it stands in for, lit from inside, with bulbs chasing round it. */
+/* Its colors are the console's (CONSOLE_COLORS in roulette.js), kept dark enough for
+   white text; registered so they fade when a series moves to another console. */
+@property --screen-a { syntax: "<color>"; inherits: false; initial-value: #5e2a70; }
+@property --screen-b { syntax: "<color>"; inherits: false; initial-value: #2a1530; }
+.rl-screen { position: relative; width: 85.4vw; height: calc(12vh * 5); box-sizing: border-box; border-radius: 2vh;
+  background: radial-gradient(ellipse at 22% 25%, color-mix(in srgb, var(--screen-a) 50%, #0d0a10), transparent 65%),
+    radial-gradient(ellipse at 88% 90%, color-mix(in srgb, var(--screen-b) 45%, #0d0a10), transparent 60%), #0d0a10;
+  transition: --screen-a .4s, --screen-b .4s;
+  box-shadow: 0 0 0 .6vh #b8901f, 0 0 6vh rgba(255,210,63,.25), 0 2vh 5vh rgba(0,0,0,.6);
+  display: flex; align-items: center; justify-content: center; animation: rl-screen-on .45s ease-out; }
+.rl-screen .rl-bulbs { inset: -2vh; }
+@keyframes rl-screen-on { from { filter: brightness(2.2); transform: scaleY(.04); } 60% { filter: brightness(1.4); transform: none; } }
+.rl-winner-card { display: flex; flex-direction: column; gap: 2.5vh; padding: 3vh 3.5vw; width: 100%; height: 100%;
+  box-sizing: border-box; overflow: hidden; animation: rl-fade .5s ease-out .2s backwards; }
+.rl-card-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 3vw; }
+.rl-card-body { flex: 1; display: flex; align-items: flex-start; gap: 3vw; min-height: 0; }
+.rl-card-info { flex: 1; min-width: 0; }
+.rl-console { margin: 0; height: 6vh; flex: none; display: flex; align-items: center; }
+.rl-console img { height: 100%; max-width: 18vw; object-fit: contain; object-position: right;
+  filter: drop-shadow(0 0 .5vh rgba(255,255,255,.7)) drop-shadow(0 0 1.5vh rgba(255,255,255,.35)); }   /* dark logos (PS2) stay readable */
+.rl-console span { font-size: 3vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.rl-art { flex: none; width: 22vw; height: 100%; }   /* a fixed space, so the card doesn't move as art changes */
+.rl-art img { display: block; max-width: 100%; max-height: 100%; object-fit: contain; border-radius: var(--radius); }
+.rl-card-head h2 { margin: .6vh 0 0; font-family: var(--display); font-weight: 800; font-size: 7vh; line-height: 1.05; color: var(--text); }
+.rl-card-head .rl-sub { text-align: left; margin: 0; font-size: 2.6vh; text-transform: uppercase; letter-spacing: .3em; color: var(--gold); }
+.rl-versions { flex: none; list-style: none; margin: 0; padding: 0; font-size: 3.4vh; font-weight: 700; color: var(--muted); }
 .rl-versions li { padding: .35vh 1vw; border-left: .6vh solid transparent; }
 .rl-versions li.focus { color: var(--text); border-left-color: var(--gold); background: rgba(255,210,63,.12); }
-.rl-mode { margin: 2.5vh 0 0; font-size: 4.2vh; font-weight: 800; color: var(--gold); }
-.rl-steps { margin: 1.5vh 0 0; padding-left: 1.4em; font-size: 3.2vh; line-height: 1.35; color: var(--text); max-width: 44vw; }
-.rl-count { margin: 3vh 0 0; font-size: 3.4vh; color: var(--gold); font-weight: 700; }
-.rl-pads { margin: 2.5vh 0 0; font-size: 3vh; font-weight: 700; color: #ff8a8a; }
+.rl-mode { margin: 0; font-size: 4.2vh; font-weight: 800; color: var(--gold); }
+.rl-steps { margin: 1.2vh 0 0; padding-left: 1.4em; font-size: 3vh; line-height: 1.35; color: var(--text); }
+.rl-count { margin: 1.5vh 0 0; font-size: 3.4vh; color: var(--gold); font-weight: 700; }
+.rl-pads { margin: 1.8vh 0 0; font-size: 3vh; font-weight: 700; color: #ff8a8a; }
 .rl-pads.ready { color: #8be28b; }
+.rl-card-foot { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 3vw;
+  padding-top: 1.5vh; border-top: .2vh solid rgba(255,210,63,.25); }
+.rl-card-foot .rl-pads, .rl-card-foot .rl-count { margin: 0; }
+.rl-card-foot .rl-count { flex: none; white-space: nowrap; }
+.rl-card-info { overflow: hidden; }
 .rl-help { position: fixed; left: 0; right: 0; bottom: 3vh; text-align: center; font-size: 3vh; color: var(--muted);
   white-space: pre; z-index: 6; }
 @keyframes rl-fade { from { opacity: 0; } }
 
 /* Start fresh: a faint note in the corner; holding Select shows the countdown. */
 .rl-fresh-hint { position: fixed; top: 1.6vh; right: 1.6vw; margin: 0; font-size: 1.5vh; opacity: 0.3; }
-/* Played games: a list beside the game reel. */
-.rl-played { margin-top: 3vh; text-align: left; }
-.rl-played-title { margin: 0 0 1vh; font-size: 2.2vh; font-weight: 700; text-transform: uppercase;
-  letter-spacing: .1em; opacity: .6; }
-.rl-played ul { margin: 0; padding: 0; list-style: none; }
-.rl-played li { font-size: 2.4vh; padding: .3vh 0; opacity: .55; text-decoration: line-through; }
+/* Played games of the games reel: one line above the machine. */
+.rl-played { margin: .4vh 0 1.8vh; max-width: 90vw; font-size: 2.4vh; color: var(--muted); opacity: .7;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* The slot machine: a reel of names behind a gold bar, and an arm to pull (X). */
+/* The slot machine: two reels of names behind gold bars (categories, then that
+   category's games), and one arm to pull (X). The reel in use has the lit bar. */
 .rl-machine { position: relative; z-index: 2; display: flex; align-items: center; gap: 1.2vw; }
-.rl-reel { --row: 14vh; position: relative; width: 44vw; height: calc(var(--row) * 5); overflow: hidden;
+.rl-reels { display: flex; gap: 1.2vw; }
+.rl-reel[data-reel="0"] { width: 22vw; }
+.rl-reel[data-reel="0"] .rl-row { padding: 0 1vw; white-space: nowrap; }
+.rl-reel[data-reel="1"] { width: 28vw; }
+.rl-reel[data-reel="2"] { width: 33vw; }
+.rl-reel { --row: 12vh; position: relative; width: 32vw; height: calc(var(--row) * 5); overflow: hidden;
   border-radius: 2vh; background: #0d0a10; box-shadow: 0 0 0 .6vh #b8901f, 0 2vh 5vh rgba(0,0,0,.6); }
 .rl-reel-rows { position: absolute; inset: 0; }
 .rl-row { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center;
-  justify-content: center; padding: 0 3vw; box-sizing: border-box; text-align: center;
-  font-family: var(--display); font-weight: 800; font-size: 5vh; line-height: 1.05; text-transform: uppercase;
+  justify-content: center; padding: 0 2vw; box-sizing: border-box; text-align: center;
+  font-family: var(--display); font-weight: 800; font-size: 4.4vh; line-height: 1.05; text-transform: uppercase;
   color: #ffe7c2; background: linear-gradient(90deg, #4d0714, #a3122a, #4d0714); border-bottom: .3vh solid #2a2530; }
 .rl-row.dark { background: #17121c; }
-.rl-row.long { font-size: 3.6vh; }
+.rl-row.long { font-size: 3.4vh; }
 .rl-row span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rl-row.in-bar { color: #fff; }
 .rl-row.out { text-decoration: line-through; text-decoration-thickness: .4vh; color: #8a8494; }
@@ -763,7 +774,15 @@ body.rl.tense .rl-reel { animation: rl-heart .85s ease-out infinite; }
   border-top: 3vh solid transparent; border-bottom: 3vh solid transparent; pointer-events: none; }
 .rl-arrow.l { left: 0; border-left: 2.4vw solid var(--gold); }
 .rl-arrow.r { right: 0; border-right: 2.4vw solid var(--gold); }
-.rl-lever { position: relative; width: 5vw; height: 60vh; }
+.rl-reel:not(.active) .rl-bar { border-color: rgba(255,210,63,.35); box-shadow: none; }
+.rl-reel:not(.active) .rl-arrow { display: none; }
+.rl-reel:not(.active) .rl-reel-rows { opacity: .55; }
+/* Before a category is chosen the games reel is blank, with a ? in the bar. */
+.rl-reel.empty .rl-row { background: #17121c; color: #5a5262; font-size: 8vh; }
+/* The games reel rolls in when it fills. */
+.rl-reel.fill .rl-reel-rows { animation: rl-fill .6s cubic-bezier(.2, .8, .3, 1); }
+@keyframes rl-fill { from { transform: translateY(-60%); opacity: 0; } }
+.rl-lever { position: relative; width: 5vw; height: 60vh; flex: none; }
 .rl-lever-base { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); width: 3.2vw; height: 12vh;
   border-radius: 1.2vh; background: linear-gradient(90deg, #6b5010, #ffd23f, #6b5010); box-shadow: 0 1vh 2vh rgba(0,0,0,.5); }
 /* The arm pivots at the base: it stands up at rest and swings down toward the floor when pulled. */
@@ -795,3 +814,19 @@ body.rl.tense .rl-reel { animation: rl-heart .85s ease-out infinite; }
   0% { transform: none; } 15% { transform: translate(0, 2.2vh); } 30% { transform: translate(-1vh, -1vh); }
   45% { transform: translate(.9vh, .7vh); } 60% { transform: translate(-.5vh, -.3vh); } 100% { transform: none; }
 }
+
+/* A sign's bulbs (bulbs()): every third one lit at a time, so the light chases round. */
+.rl-bulbs { position: absolute; inset: -1.4vh; pointer-events: none; z-index: 1; }
+.rl-bulb { position: absolute; width: 1.6vh; height: 1.6vh; margin: -.8vh 0 0 -.8vh; border-radius: 50%;
+  background: #5a4410; animation: rl-bulb .6s steps(1) infinite; }
+.rl-bulb.b1 { animation-delay: -.2s; }
+.rl-bulb.b2 { animation-delay: -.4s; }
+@keyframes rl-bulb {
+  0% { background: #fff4c0; box-shadow: 0 0 1.4vh #ffd23f, 0 0 .4vh #fff; }
+  33.3% { background: #5a4410; box-shadow: none; }
+}
+/* The title: a marquee sign over the machine. */
+.rl-marquee { position: relative; margin: 1vh 0 1.4vh; padding: 1.6vh 4vw;
+  border: .5vh solid #b8901f; border-radius: 2vh; background: linear-gradient(180deg, #5e0b1a, #2a0610);
+  box-shadow: 0 0 5vh rgba(200,16,46,.45), inset 0 0 3vh rgba(0,0,0,.6); }
+.rl-marquee .rl-title { text-shadow: 0 0 2vh rgba(255,210,63,.6), 0 .5vh 0 #7a1020; }

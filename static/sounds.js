@@ -206,7 +206,7 @@ export const sounds = {
   back: () => tone(500, 0.08, "square", { volume: 0.05, slide: 330 }),
   lockIn: () => run([660, 990], "square", 0.06, 0.1, 0.07),
 
-  // Challenge Roulette: a heavy wheel.
+  // Challenge Casino: a heavy wheel.
   clack: () => {   // a peg passing the pointer
     tone(320, 0.05, "square", { volume: 0.05, slide: 180 });
     noise(0.03, { volume: 0.05, high: 2500 });
@@ -223,6 +223,8 @@ export const sounds = {
   },
   rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>
     tone(95 + i * 6, 0.07, "triangle", { at, volume: 0.12 + i * 0.02 })),   // drumroll as it starts
+  jackpot: () =>   // the win: a quick run of bells up to a bright note
+    [784, 1047, 1319, 1568].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.14, "triangle", { at: 0.08 + i * 0.07, volume: 0.1 })),
   boom: () => {   // the reveal
     tone(120, 0.9, "sine", { volume: 0.6, slide: 32 });
     noise(1.6, { volume: 0.12, high: 1800 });

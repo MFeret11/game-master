@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plays a game for Challenge Roulette, then brings the roulette back.
+# Plays a game for Challenge Casino, then brings the roulette back.
 #   gm-chain GAME_ROM [RETURN_ROM]
 # Started by the server (GM_CHAIN) when the roulette picks a game.
 # Waits until nothing is running, asks the Batocera menu to launch GAME_ROM
@@ -10,6 +10,20 @@ GAME="$1"
 RETURN="$2"
 LOG=/userdata/system/logs/gm-chain.log
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
+
+# No menu music in between: while the screens change hands the Batocera menu
+# shows for a few seconds and would start a song. Its songs are all in MUSIC;
+# an empty folder laid over it (a bind mount, gone at reboot) leaves it nothing
+# to play. Taken away when this script ends, so the menu plays music again
+# once the players leave Game Master.
+MUSIC=/usr/share/batocera/music
+NO_MUSIC=/tmp/gm-no-music
+hidden() { grep -q " $MUSIC " /proc/mounts; }   # Batocera has no mountpoint command
+hush() {
+    mkdir -p "$NO_MUSIC"
+    hidden || mount --bind "$NO_MUSIC" "$MUSIC" || log "could not hide the menu music"
+}
+unhush() { while hidden; do umount "$MUSIC" || umount -l "$MUSIC" || break; done; }
 
 running() { ps -eo args | grep -v grep | grep -q "^/usr/bin/python /usr/bin/batocera-launch"; }
 
@@ -27,6 +41,8 @@ launch() {
     return 1
 }
 
+hush
+trap unhush EXIT
 wait_until_idle || { log "a game is still running; gave up"; exit 1; }
 sleep 2   # let the menu settle after the previous screen closes
 launch "$GAME" || exit 1

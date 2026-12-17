@@ -27,9 +27,9 @@
     <releasedate>20261210T000000</releasedate>
   </game>
   <game>
-    <path>./Game Master Challenge Roulette.sh</path>
-    <name>Game Master Challenge Roulette</name>
-    <desc>Call someone out. Pick a kind of game (fighting, racing, sports...) or Any, spin the wheel, and play what it lands on. When the game ends, the wheel comes back for the next challenge. Any controller can drive it.</desc>
+    <path>./Game Master Challenge Casino.sh</path>
+    <name>Game Master Challenge Casino</name>
+    <desc>Call someone out. Pull the arm of a three-reel slot machine: it picks the kind of challenge (1 v 1, 2 v 2 or free-for-all), the category and the game, or pick any reel yourself. When the game ends, the machine comes back for the next challenge. Any controller can drive it.</desc>
     <image>./images/roulette-image.png</image>
     <marquee>./images/roulette-marquee.png</marquee>
     <thumbnail>./images/roulette-thumb.png</thumbnail>

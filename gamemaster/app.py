@@ -245,7 +245,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         Path(quit_file).touch()
         return {"ok": True}
 
-    # Challenge Roulette: the console's challenge games (GM_CHALLENGES), and a
+    # Challenge Casino: the console's challenge games (GM_CHALLENGES), and a
     # hand-off to batocera/gm-chain (GM_CHAIN) to play one. Like Quit, only the
     # screen on the console itself may start a game.
     def roulette_games() -> list[roulette.Category]:
@@ -271,6 +271,13 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         if item is None or item.image is None:
             return JSONResponse({"error": "no_image"}, 404)
         return FileResponse(item.image, media_type=roulette.IMAGE_TYPES[item.image.suffix.lower()])
+
+    @app.get("/api/roulette/logo/{system}")
+    def roulette_logo(system: str):
+        logo = roulette.logo_path(system)   # only consoles in roulette.CONSOLES
+        if logo is None:
+            return JSONResponse({"error": "no_logo"}, 404)
+        return FileResponse(logo, media_type="image/svg+xml")
 
     @app.post("/api/roulette/play")
     def roulette_play(body: RoulettePlay, request: Request):

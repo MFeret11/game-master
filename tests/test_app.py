@@ -153,7 +153,7 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     plain_ok = {"/", "/tv", "/peril", "/survey", "/card", "/buzz", "/api/quit", "/api/peril/clues",
                 "/roulette", "/api/roulette", "/api/roulette/image/{category}",
                 "/api/roulette/image/{category}/{game}", "/api/roulette/image/{category}/{game}/{version}",
-                "/api/roulette/play", "/api/roulette/reset"}   # roulette: files only
+                "/api/roulette/logo/{system}", "/api/roulette/play", "/api/roulette/reset"}   # roulette: files only
     app = create_app(data_dir=tmp_path, port=8765)
     for route in app.routes:
         endpoint = getattr(route, "endpoint", None)

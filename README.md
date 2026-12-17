@@ -10,7 +10,7 @@ The full plan is in [SPEC.md](SPEC.md).
 
 **Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge reads the answers off a phone.
 
-**Challenge Roulette is built** (console only): pick a kind of video game, pull a slot-machine reel of the console's head-to-head games, and play what it stops on. The reel comes back when the game ends.
+**Challenge Casino is built** (console only): pick a kind of video game, pull the arm of a three-reel slot machine (challenge kind, category, game) and play what it stops on. The machine comes back when the game ends.
 
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
@@ -47,19 +47,19 @@ Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 
 The questions in `games/survey.yaml` are written best guesses at what most people would say, not a real survey. Put your own in `data/survey.yaml` (never committed) and check them with `uv run python -m gamemaster.survey check data/survey.yaml`. Questions don't repeat until every one has been played.
 
-## Playing Challenge Roulette
+## Playing Challenge Casino
 
-On a Batocera console: **Game Master Challenge Roulette** in the menu. Any controller drives it.
+On a Batocera console: **Game Master Challenge Casino** in the menu. Any controller drives it.
 
-1. Pick the kind of challenge: **1 v 1**, **2 v 2** or a four-player **Free-for-all**. Only games that suit it go on the reels: `formats` in `howto.yaml` lists them for each game (`[1v1, 2v2, ffa]`; a game without it suits all three). The last one picked starts highlighted.
-2. A slot-machine reel of that kind's categories comes up (in 2 v 2 and Free-for-all, small categories share a row). **X** pulls the arm and the reel spins onto one at random, so each kind of game is equally likely however many games it has; up and down look through the rows, and **A** picks the one in the bar instead. Then the reel of that category's games spins.
-3. Where the games' reel stops is the game: **A** plays it now, **B** goes back to the reel, and **X** pulls again (twice per reel). **Y** goes back a step: from the games to the categories, from the categories to the challenge kinds. The card shows how to start a head-to-head in that game, if the folder has a `howto.yaml` (keyed by file name: `mode` and a few `steps`). It counts the controllers that are on and starts the game by itself after 10 seconds (20 when there are steps to read) once enough are on; **A** starts it right away.
+1. The machine is a slot machine with three reels and one arm. The left reel is the kind of challenge: **1 v 1**, **2 v 2** or a four-player **Free-for-all**, starting on the last one picked. **X** pulls the arm and that reel spins onto one at random (hold **A** to spin it faster); up and down look through it, and **A** picks the one in the bar instead. Only games that suit the kind go on the other reels: `formats` in `howto.yaml` lists them for each game (`[1v1, 2v2, ffa]`; a game without it suits all three).
+2. The middle reel then fills with that kind's categories (in 2 v 2 and Free-for-all, small categories share a row), and the next pick or pull works on it. Each category is equally likely however many games it has. Where it stops, the right reel fills with that category's games and waits: look through it and pick one with **A**, or pull the arm with **X** for a random one.
+3. Where the games reel stops is the game: its card takes the reel's place on the machine's screen, in its console's colors, with the console's logo and the game's box art. **A** plays it now, **B** goes back to the reel. Each reel can be pulled again twice, and pulling the games reel again never stops on a game it already stopped on that round. Left and right move between the filled reels, **B** goes back a reel, and **Y** goes to the categories. The card shows how to start a head-to-head in that game, if the folder has a `howto.yaml` (keyed by file name: `mode` and a few `steps`). It counts the controllers that are on and starts the game by itself after 10 seconds (20 when there are steps to read) once enough are on; **A** starts it right away.
    A series (every Mario Kart, say) is one row, so it's no likelier than any single game. When it wins, the card lists its games with one picked at random: up and down choose another, **X** picks one at random, **A** plays it.
    A game that has been played is crossed off and the reel won't stop on it until the rest of its category has had a turn, and the categories reel won't stop on the last game's category twice in a row (kept in `data/played.json`).
-   Holding **Select** for 5 seconds on the challenge-kind screen starts fresh: every played game comes back, for a new party night.
-4. Quit the game as usual (Hotkey + Start) and the roulette comes back for the next challenge. **B** twice on the challenge-kind screen goes back to Batocera.
+   Holding **Select** for 5 seconds starts fresh: every played game comes back, for a new party night.
+4. Quit the game as usual (Hotkey + Start) and the roulette comes back for the next challenge. **B** twice on the left reel goes back to Batocera.
 
-The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the roulette shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the roulette to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the roulette when the game ends.
+The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the roulette shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the roulette to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the roulette when the game ends. While the screens change hands it lays an empty folder over the menu's music, so the Batocera menu doesn't start a song in the few seconds it shows.
 
 ## Running it (Mac)
 

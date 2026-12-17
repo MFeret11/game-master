@@ -1,4 +1,4 @@
-"""Challenge Roulette: pick a kind of game, spin a wheel, play what it lands on.
+"""Challenge Casino: pull the arm of a three-reel slot machine, play what it stops on.
 
 The games come from a folder on a Batocera console (GM_CHALLENGES), laid out
 the way the Batocera menu shows a system with folders:
@@ -58,6 +58,19 @@ SKIP_NAMES = {"gamelist.xml", "images", "videos", "manuals"}
 HOWTO_FILE = "howto.yaml"
 FORMATS = ("1v1", "2v2", "ffa")   # head to head, two teams of two, four for themselves
 
+# The console a game runs on, from the Batocera system folder its link points into
+# (/userdata/roms/<system>/...), as the card names it.
+CONSOLES = {
+    "dreamcast": "Dreamcast", "fbneo": "Arcade", "gamecube": "GameCube", "n64": "Nintendo 64",
+    "naomi": "Arcade", "nes": "NES", "ports": "PC", "ps2": "PlayStation 2", "psx": "PlayStation",
+    "saturn": "Saturn", "snes": "Super Nintendo", "wii": "Wii", "xbox": "Xbox",
+}
+# Its logo, from the Batocera menu's theme (GM_CONSOLE_LOGOS), named <system>.svg
+# there, except where the theme spells the system differently.
+ES_HOME = "/userdata/system"   # the Batocera menu's home folder, its ~ in gamelist paths
+CONSOLE_LOGOS = "/usr/share/emulationstation/themes/es-theme-carbon/art/logos"
+LOGO_NAMES = {"gamecube": "gc"}
+
 
 @dataclass
 class Game:
@@ -69,6 +82,7 @@ class Game:
     steps: list[str] = field(default_factory=list)   # how to get there from the title screen
     formats: list[str] = field(default_factory=lambda: list(FORMATS))   # challenges it suits
     versions: list[Game] = field(default_factory=list)   # a series' games; empty for a single game
+    system: str = ""         # the Batocera system it runs on (n64, ps2...), if its link says
 
 
 @dataclass
@@ -79,10 +93,15 @@ class Category:
 
 
 def _media(folder: Path, value: str | None) -> Path | None:
-    """A gamelist media path (./images/x.png or absolute) as a file that exists."""
+    """A gamelist media path as a file that exists: ./images/x.png, absolute, or
+    ~/../roms/... (the Batocera menu writes that for a game once it has been
+    played: ~ is its home folder, ES_HOME)."""
     if not value:
         return None
-    p = Path(value.strip())
+    value = value.strip()
+    if value.startswith("~/"):
+        value = str(Path(os.environ.get("GM_ES_HOME") or ES_HOME) / value[2:])
+    p = Path(value)
     p = p if p.is_absolute() else folder / p
     return p if p.is_file() and p.suffix.lower() in IMAGE_TYPES else None
 
@@ -97,6 +116,23 @@ def _howto(folder: Path) -> dict[str, dict]:
     except (OSError, yaml.YAMLError):
         return {}
     return {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}
+
+
+def system_of(path: Path) -> str:
+    """The Batocera system folder a challenge link points into: roms/<system>/..."""
+    if not path.is_symlink():
+        return ""
+    parts = Path(os.readlink(path)).parts
+    return parts[parts.index("roms") + 1] if "roms" in parts[:-1] else ""
+
+
+def logo_path(system: str) -> Path | None:
+    """The theme's logo for a console we know, if it is there."""
+    if system not in CONSOLES:
+        return None
+    folder = Path(os.environ.get("GM_CONSOLE_LOGOS") or CONSOLE_LOGOS)
+    logo = folder / f"{LOGO_NAMES.get(system, system)}.svg"
+    return logo if logo.is_file() else None
 
 
 def _formats(value) -> list[str]:
@@ -151,7 +187,7 @@ def load(folder: str | Path | None) -> list[Category]:
             found.append((rank.get(key, len(rank)), Game(
                 names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
                 str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [],
-                _formats(how.get("formats")))))
+                _formats(how.get("formats")), system=system_of(f))))
         return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
 
     categories = []
@@ -231,7 +267,9 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
 
     def info(g: Game, url: str) -> dict:
         return {"name": g.name, "image": url if g.image else None,
-                "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "formats": g.formats}
+                "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "formats": g.formats,
+                "system": g.system if g.system in CONSOLES else "", "console": CONSOLES.get(g.system, ""),
+                "logo": f"/api/roulette/logo/{g.system}" if logo_path(g.system) else None}
 
     return [{
         "name": c.name,
