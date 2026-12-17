@@ -27,7 +27,8 @@ def make_folder(root: Path) -> Path:
 <gameList>
   <folder><path>./Racing</path><name>Racing</name><image>{art}</image></folder>
   <folder><path>./Fighting</path><name>Fighting</name></folder>
-  <game><path>./Racing/Kart.z64</path><name>Super Kart</name><image>./art.png</image></game>
+  <game><path>./Racing/Kart.z64</path><name>Super Kart</name><image>./art.png</image>
+        <releasedate>19960814T000000</releasedate></game>
 </gameList>""")
     (folder / "howto.yaml").write_text("""
 Kart.z64:
@@ -50,6 +51,27 @@ def test_categories_follow_the_gamelist_order(tmp_path):
     assert (brawl.tagline, brawl.mode, brawl.steps) == ("", "", [])
 
 
+def test_the_card_gets_the_year_from_the_release_date(tmp_path):
+    cats = roulette.load(make_folder(tmp_path))
+    games = {g["name"]: g for c in roulette.as_json(cats) for g in c["games"]}
+    assert games["Super Kart"]["year"] == "1996"
+    assert games["Brawl"]["year"] == ""   # no gamelist entry: no year
+
+
+def test_a_game_with_a_screenshot_and_a_box_sends_both(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path)
+    (folder / "box.png").write_bytes(b"\x89PNG box")
+    gamelist = folder / "gamelist.xml"
+    gamelist.write_text(gamelist.read_text().replace("<image>./art.png</image>\n",
+                                                     "<image>./art.png</image><thumbnail>./box.png</thumbnail>\n"))
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    with TestClient(create_app(data_dir=tmp_path / "data", port=8765)) as c:
+        kart = c.get("/api/roulette").json()["categories"][0]["games"][0]
+        assert kart["image"] == "/api/roulette/image/0/0" and kart["box"] == "/api/roulette/box/0/0"
+        assert c.get(kart["box"]).content == b"\x89PNG box"
+        assert c.get("/api/roulette/box/1/0").status_code == 404   # Brawl: no box
+
+
 def test_a_broken_howto_file_is_ignored(tmp_path):
     folder = make_folder(tmp_path)
     (folder / "howto.yaml").write_text("Kart.z64: [unclosed")
@@ -70,10 +92,10 @@ def client(tmp_path, monkeypatch):
 
 def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
-    assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0",
+    assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0", "box": None,
                                                      "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"],
                                                      "formats": ["1v1", "2v2", "ffa"], "system": "n64", "console": "Nintendo 64",
-                                                     "logo": None, "played": False, "versions": []}
+                                                     "logo": None, "year": "1996", "played": False, "versions": []}
     assert "challenges" not in str(data)
     assert client.get("/api/roulette/image/0/0").status_code == 200
     assert client.get("/api/roulette/image/1/0").status_code == 404   # Brawl has no art
@@ -125,7 +147,8 @@ def test_a_series_is_one_game_with_versions(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
     fighting = roulette.load(folder)[1]
-    assert [g.name for g in fighting.games] == ["Brawl", "Solo", "Street Kombat"]   # a series of one is a game
+    assert [g.name for g in fighting.games] == ["Brawl", "Lonely", "Street Kombat"]   # a series of one keeps its name
+    assert [v.name for v in fighting.games[1].versions] == ["Solo"]
     series = fighting.games[2]
     assert series.tagline == "Punching"
     assert [v.name for v in series.versions] == ["SK2", "SK3"]
@@ -135,7 +158,7 @@ def test_a_series_is_one_game_with_versions(tmp_path):
 def test_formats_say_which_challenges_a_game_suits(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
-    brawl, solo, series = roulette.load(folder)[1].games
+    brawl, lonely, series = roulette.load(folder)[1].games
     assert brawl.formats == ["1v1", "2v2", "ffa"]                 # none given: suits every challenge
     assert [v.formats for v in series.versions] == [["1v1"], ["1v1", "2v2"]]   # unknown ones dropped
     assert series.formats == ["1v1", "2v2"]                         # what any of its games suits
@@ -148,7 +171,7 @@ def test_played_games_sit_out_until_the_category_is_done(tmp_path):
     add_series(folder)
     data = tmp_path / "data"
     fighting = roulette.load(folder)[1]
-    brawl, solo, sk = fighting.games
+    brawl, lonely, sk = fighting.games
     roulette.mark_played(data, fighting, sk)
     roulette.mark_played(data, fighting, brawl)
     assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl"]}
@@ -156,8 +179,8 @@ def test_played_games_sit_out_until_the_category_is_done(tmp_path):
     flags = [g["played"] for g in roulette.as_json(roulette.load(folder), roulette.load_played(data))[1]["games"]]
     assert flags == [True, False, True]
     # The last one starts the category over, and sits out itself.
-    roulette.mark_played(data, fighting, solo)
-    assert roulette.load_played(data) == {"Fighting": ["Solo"]}
+    roulette.mark_played(data, fighting, lonely)
+    assert roulette.load_played(data) == {"Fighting": ["Lonely"]}
     (data / "played.json").write_text("not json")
     assert roulette.load_played(data) == {}
     assert roulette.last_category(data) is None

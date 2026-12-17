@@ -9,6 +9,7 @@
 
 const STORAGE_KEY = "gm-sound";
 const VOLUME = 0.9;            // everything at once; each sound sets its own level too
+const CASINO_LOUDER = 1.8;     // Challenge Casino's sounds, against the rest
 
 // One pitch per team, in team order (Blue, Red, Green, Purple, Orange, Pink),
 // so the room can hear who buzzed: C, D, E, G, A, high C.
@@ -32,7 +33,15 @@ function audio() {
     ctx = new AudioContext();
     master = ctx.createGain();
     master.gain.value = on ? VOLUME : 0;
-    master.connect(ctx.destination);
+    // A limiter at the end: only the loudest peaks (the casino's clunks) are
+    // held down, so they don't crackle; everything quieter passes untouched.
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -3;
+    limiter.knee.value = 0;
+    limiter.ratio.value = 20;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.1;
+    master.connect(limiter).connect(ctx.destination);
   }
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
@@ -206,31 +215,37 @@ export const sounds = {
   back: () => tone(500, 0.08, "square", { volume: 0.05, slide: 330 }),
   lockIn: () => run([660, 990], "square", 0.06, 0.1, 0.07),
 
-  // Challenge Casino: a heavy wheel.
-  clack: () => {   // a peg passing the pointer
-    tone(320, 0.05, "square", { volume: 0.05, slide: 180 });
-    noise(0.03, { volume: 0.05, high: 2500 });
+  // Challenge Casino: a mechanical slot machine. Louder than the menu sounds
+  // (CASINO_LOUDER), since the reels are the show.
+  clack: () => {   // a row passing the payline
+    tone(320, 0.05, "square", { volume: 0.12 * CASINO_LOUDER, slide: 180 });
+    noise(0.03, { volume: 0.08 * CASINO_LOUDER, high: 2500 });
   },
-  heartbeat: () => {   // lub-dub, while the wheel slows
-    tone(70, 0.16, "sine", { volume: 0.5, slide: 40 });
-    tone(62, 0.14, "sine", { at: 0.2, volume: 0.38, slide: 38 });
+  heartbeat: () => {   // lub-dub, while the reel slows
+    tone(70, 0.16, "sine", { volume: 0.5 * CASINO_LOUDER, slide: 40 });
+    tone(62, 0.14, "sine", { at: 0.2, volume: 0.38 * CASINO_LOUDER, slide: 38 });
   },
   lever: () => {   // the arm: a ratchet as it goes down, a heavy clunk at the bottom, a spring back up
-    [0, 0.05, 0.1, 0.15, 0.2, 0.25].forEach((at, i) => tone(900 - i * 60, 0.03, "square", { at, volume: 0.05 }));
-    tone(85, 0.35, "sine", { at: 0.4, volume: 0.6, slide: 45 });
-    noise(0.18, { at: 0.4, volume: 0.2, high: 400 });
-    tone(220, 0.4, "triangle", { at: 0.62, volume: 0.08, slide: 660, wobble: 30 });
+    [0, 0.05, 0.1, 0.15, 0.2, 0.25].forEach((at, i) =>
+      tone(900 - i * 60, 0.03, "square", { at, volume: 0.05 * CASINO_LOUDER }));
+    tone(85, 0.35, "sine", { at: 0.4, volume: 0.6 * CASINO_LOUDER, slide: 45 });
+    noise(0.18, { at: 0.4, volume: 0.2 * CASINO_LOUDER, high: 400 });
+    tone(220, 0.4, "triangle", { at: 0.62, volume: 0.08 * CASINO_LOUDER, slide: 660, wobble: 30 });
   },
-  rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>
-    tone(95 + i * 6, 0.07, "triangle", { at, volume: 0.12 + i * 0.02 })),   // drumroll as it starts
+  rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>   // drumroll as it starts
+    tone(95 + i * 6, 0.07, "triangle", { at, volume: (0.12 + i * 0.02) * CASINO_LOUDER })),
+  reelStop: () => {   // the reel locks: a solid clunk and a click, no hiss
+    tone(150, 0.16, "sine", { volume: 0.8 * CASINO_LOUDER, slide: 55 });
+    tone(1800, 0.025, "square", { volume: 0.05 * CASINO_LOUDER });
+    tone(420, 0.06, "triangle", { at: 0.02, volume: 0.12 * CASINO_LOUDER, slide: 260 });
+  },
+  chosen: (at = 0) => {   // a reel settled on a format or category: a quick, bright two-note ding
+    tone(1047, 0.07, "square", { at, volume: 0.045 * CASINO_LOUDER });
+    tone(1568, 0.35, "square", { at: at + 0.07, volume: 0.045 * CASINO_LOUDER });
+  },
   jackpot: () =>   // the win: a quick run of bells up to a bright note
-    [784, 1047, 1319, 1568].forEach((f, i) => tone(f, i === 3 ? 0.5 : 0.14, "triangle", { at: 0.08 + i * 0.07, volume: 0.1 })),
-  boom: () => {   // the reveal
-    tone(120, 0.9, "sine", { volume: 0.6, slide: 32 });
-    noise(1.6, { volume: 0.12, high: 1800 });
-    tone(392, 0.7, "sawtooth", { at: 0.05, volume: 0.04 });
-    tone(587, 0.9, "sawtooth", { at: 0.05, volume: 0.03 });
-  },
+    [784, 1047, 1319, 1568].forEach((f, i) =>
+      tone(f, i === 3 ? 0.5 : 0.14, "triangle", { at: 0.08 + i * 0.07, volume: 0.16 * CASINO_LOUDER })),
 
   // A team buzzed in: its own pitch, with a quick swoop up.
   buzz: (team = 1) => {

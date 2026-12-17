@@ -27,8 +27,9 @@ close, asks the Batocera menu to start the game, and reopens the casino when
 the game ends (GM_RETURN_ROM), or straight away if the game didn't start. A game
 counts as played only once gm-chain has seen it start (settle_play).
 
-howto.yaml is keyed by the game's file name. The winner card shows the mode to
-pick and a few steps, so nobody has to hunt through the game's menus. formats
+howto.yaml is keyed by the game's file name. mode and steps (how to start a
+head-to-head) are read and sent to the page, but the card doesn't show them at
+the moment: the games are easy enough to find your way round. formats
 says which challenges it suits (FORMATS: 1v1, 2v2 or a four-player
 free-for-all); the casino's first reel picks one, and only games that suit it
 go on the other reels. A game without formats suits them all; a series suits
@@ -64,7 +65,7 @@ FORMATS = ("1v1", "2v2", "ffa")   # head to head, two teams of two, four for the
 # (/userdata/roms/<system>/...), as the card names it.
 CONSOLES = {
     "dreamcast": "Dreamcast", "fbneo": "Arcade", "gamecube": "GameCube", "n64": "Nintendo 64",
-    "naomi": "Arcade", "nes": "NES", "ports": "PC", "ps2": "PlayStation 2", "psx": "PlayStation",
+    "naomi": "Arcade", "neogeocd": "Neo Geo CD", "nes": "NES", "ports": "PC", "ps2": "PlayStation 2", "psx": "PlayStation",
     "saturn": "Saturn", "snes": "Super Nintendo", "wii": "Wii", "xbox": "Xbox",
 }
 # Its logo, from the Batocera menu's theme (GM_CONSOLE_LOGOS), named <system>.svg
@@ -78,13 +79,15 @@ LOGO_NAMES = {"gamecube": "gc"}
 class Game:
     name: str
     path: Path               # the file the Batocera menu launches
-    image: Path | None = None
+    image: Path | None = None   # a screenshot, or the box when that's all there is
     tagline: str = ""        # what kind of game it is, in a few words
     mode: str = ""           # the game's own name for its head-to-head mode
     steps: list[str] = field(default_factory=list)   # how to get there from the title screen
     formats: list[str] = field(default_factory=lambda: list(FORMATS))   # challenges it suits
     versions: list[Game] = field(default_factory=list)   # a series' games; empty for a single game
     system: str = ""         # the Batocera system it runs on (n64, ps2...), if its link says
+    year: str = ""           # when it came out, from the gamelist's releasedate (a series: none)
+    box: Path | None = None  # the box cover (gamelist thumbnail), when image is a screenshot
 
 
 @dataclass
@@ -152,6 +155,8 @@ def load(folder: str | Path | None) -> list[Category]:
         return []
     names: dict[str, str] = {}
     images: dict[str, Path] = {}
+    years: dict[str, str] = {}
+    boxes: dict[str, Path] = {}
     order: list[str] = []
     rank: dict[str, int] = {}   # each game's place in the gamelist: a series' games keep that order
     gamelist = folder / "gamelist.xml"
@@ -170,9 +175,15 @@ def load(folder: str | Path | None) -> list[Category]:
             rank.setdefault(key, len(rank))
             if entry.findtext("name"):
                 names[key] = entry.findtext("name").strip()
-            img = _media(folder, entry.findtext("image") or entry.findtext("thumbnail"))
-            if img:
-                images[key] = img
+            shot = _media(folder, entry.findtext("image"))
+            box = _media(folder, entry.findtext("thumbnail"))
+            if shot or box:
+                images[key] = shot or box
+            if shot and box:
+                boxes[key] = box
+            released = (entry.findtext("releasedate") or "").strip()   # 20051025T000000
+            if released[:4].isdigit():
+                years[key] = released[:4]
 
     howto = _howto(folder)
     dirs = [d for d in folder.iterdir() if d.is_dir() and d.name not in SKIP_NAMES]
@@ -189,7 +200,8 @@ def load(folder: str | Path | None) -> list[Category]:
             found.append((rank.get(key, len(rank)), Game(
                 names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
                 str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [],
-                _formats(how.get("formats")), system=system_of(f))))
+                _formats(how.get("formats")), system=system_of(f), year=years.get(key, ""),
+                box=boxes.get(key))))
         return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
 
     categories = []
@@ -201,9 +213,7 @@ def load(folder: str | Path | None) -> list[Category]:
                 continue
             key = f"{d.name}/{s.name}"
             versions = games_in(s, key)
-            if len(versions) == 1:   # a series of one is just a game
-                cat.games.extend(versions)
-            elif versions:
+            if versions:   # one game is fine too: the reel shows the folder's name (Hockey)
                 art = images.get(key) or next((v.image for v in versions if v.image), None)
                 tagline = str(howto.get(s.name, {}).get("tagline") or "")
                 formats = [f for f in FORMATS if any(f in v.formats for v in versions)]
@@ -305,9 +315,10 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
 
     def info(g: Game, url: str) -> dict:
         return {"name": g.name, "image": url if g.image else None,
+                "box": url.replace("/image/", "/box/") if g.box else None,
                 "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "formats": g.formats,
                 "system": g.system if g.system in CONSOLES else "", "console": CONSOLES.get(g.system, ""),
-                "logo": f"/api/roulette/logo/{g.system}" if logo_path(g.system) else None}
+                "logo": f"/api/roulette/logo/{g.system}" if logo_path(g.system) else None, "year": g.year}
 
     return [{
         "name": c.name,

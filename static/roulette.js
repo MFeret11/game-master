@@ -39,7 +39,7 @@ import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
 
 const AUTO_PLAY_S = 10;
-const AUTO_PLAY_HOWTO_S = 20;   // longer when there are steps to read
+const AUTO_PLAY_SERIES_S = 20;  // longer for a series, to choose which game
 const SPIN_MS = 5000;
 const FAST_SPIN = 3;             // holding A while a reel spins runs it this many times faster
 const RESPINS = 2;               // spins again allowed on each reel (refilled when the reel refills)
@@ -66,7 +66,7 @@ const CONSOLE_COLORS = {
   ps2: ["#1f44b0", "#0b1440"], psx: ["#8a929c", "#3b4250"], xbox: ["#3fa535", "#123d10"],
   dreamcast: ["#f07018", "#5a2408"], saturn: ["#3b46a8", "#151a40"], snes: ["#7a68c0", "#9a9aa8"],
   nes: ["#c8102e", "#555555"], naomi: ["#c0207e", "#3a0a5a"], fbneo: ["#c0207e", "#3a0a5a"],
-  ports: ["#3a78b8", "#16283c"],
+  ports: ["#3a78b8", "#16283c"], neogeocd: ["#b08a20", "#1a1a1a"],
 };
 const PLAIN_COLORS = ["#5e2a70", "#2a1530"];   // a console we don't know
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
@@ -139,7 +139,7 @@ function suiting(id) {
   const fits = (g) => !g.formats || g.formats.includes(id);
   const cats = categories.map((c, ci) => ({
     ...c, members: [c.name],
-    games: c.games.map((g, gi) => single({
+    games: c.games.map((g, gi) => ({
       ...g, cat: ci, index: gi,
       versions: (g.versions || []).map((v, vi) => ({ ...v, index: vi })).filter(fits),
     })).filter(fits),
@@ -157,15 +157,6 @@ function suiting(id) {
 
 const shown = () => suiting(format);
 
-// A series with only one game that suits the format (Power Stone 2 in a
-// four-player format, say) shows as that game: its name on the reel, no list to
-// choose from. It keeps its one version, which is what the server is asked to play.
-function single(g) {
-  if (g.versions.length !== 1) return g;
-  const v = g.versions[0];
-  return { ...g, name: v.name, image: v.image || g.image,
-    system: v.system, console: v.console, logo: v.logo };
-}
 const gamesText = (n) => `${n} game${n === 1 ? "" : "s"}`;
 
 // The machine as it opens: the format reel, on the last format picked; the
@@ -294,14 +285,15 @@ function drawMachine(main) {
     h("div", { class: "rl-bar" }), h("div", { class: "rl-arrow l" }), h("div", { class: "rl-arrow r" }));
   main.append(h("div", { class: "rl-stage" },
     h("div", { class: "rl-marquee" }, bulbs(), h("h1", { class: "rl-title small" }, "Challenge Casino")),
-    h("p", { class: "rl-sub" }, sideText()),
-    h("p", { class: "rl-played" }, played.length ? `Already played: ${played.join(" \u00b7 ")}` : "\u00a0"),
     h("div", { class: "rl-machine" },
       showCard ? winnerScreen(won()) : h("div", { class: "rl-reels" }, reelBox(0), reelBox(1), reelBox(2)),
       h("div", { class: "rl-lever" }, h("div", { class: "rl-lever-arm" }, h("div", { class: "rl-lever-knob" })),
-        h("div", { class: "rl-lever-base" })))),
+        h("div", { class: "rl-lever-base" }))),
+    h("p", { class: "rl-sub" }, sideText()),
+    h("p", { class: "rl-played" }, played.length ? `Already played: ${played.join(" \u00b7 ")}` : "\u00a0")),
     ...(winner === null && !spinning ? resetQuestion() : []));
-  if (!showCard) reels.forEach((_, k) => paintReel(k));
+  if (showCard) keepVersionInView();
+  else reels.forEach((_, k) => paintReel(k));
   const cats = reels[1] && active !== 1 ? "   Y Categories" : "";
   if (spinning) help("");
   else if (winner !== null) {
@@ -335,7 +327,7 @@ function paintReel(which = active) {
     const i = ((k % n) + n) % n, g = pool[i];
     const off = k - reelPos;   // rows from the bar: 0 is in it
     out.push(h("div", {
-      class: `rl-row${k % 2 ? " dark" : ""}${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
+      class: `rl-row${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
       style: `top: calc(var(--row) * ${off + mid}); opacity: ${Math.max(0.25, 1 - Math.abs(off) * 0.28)}`,
     }, h("span", {}, g.name)));
   }
@@ -367,10 +359,10 @@ function pickRow() {
 }
 
 // The win shows on the machine itself, like a digital slot machine's screen:
-// the reels give way to the game's card, framed by chasing bulbs. Only the
+// the reels give way to the game's card in the same window. Only the
 // card's contents are ever redrawn (moveVersion), so its entrance plays once.
 function winnerScreen(g) {
-  return h("div", { class: "rl-screen", style: screenColors(g) }, bulbs(),
+  return h("div", { class: "rl-screen", style: screenColors(g) },
     h("div", { class: "rl-winner-card" }, ...cardContents(g)));
 }
 
@@ -399,37 +391,54 @@ function bulbs() {
     h("span", { class: `rl-bulb b${i % 3}`, style: `left: ${x * 100}%; top: ${y * 100}%` })));
 }
 
-// The card on the machine's screen: the name across the top with the console's
-// logo, then the art, a series' games to choose from, and how to start it.
-// A series shows the highlighted game's art, console and steps.
-// No nulls in the list: replaceChildren (moveVersion) would print them.
+// The card on the machine's screen. On the left: the name, the year and console,
+// and the challenge. On the right, the full height of the card: the screenshot,
+// with the box cover in front of its corner. A series lists its games on the left
+// instead, and its year, console and challenge go under a smaller screenshot.
+// A series shows the highlighted game's art, year and console. A series with one
+// game (Hockey; Power Stone in a four-player format) names that game, with no list. (howto.yaml's mode
+// and steps are read and sent, but not shown: the games are easy enough to find
+// your way round.) No nulls in the list: replaceChildren (moveVersion) would print them.
 function cardContents(g) {
   const list = g.versions || [];
   const shown = list.length ? list[version] : g;
   const art = shown.image || g.image;
-  return [
-    h("div", { class: "rl-card-head" },
-      h("div", {}, h("p", { class: "rl-sub" }, winSpun ? "Jackpot" : "Your pick"), h("h2", {}, g.name)),
+  const challenge = FORMATS.find((f) => f.id === format);
+  const series = list.length > 1;
+  const details = h("div", { class: "rl-card-details" },
+    h("div", { class: "rl-card-meta" }, shown.year ? h("span", { class: "rl-year" }, shown.year) : null,
       consoleLine(shown)),
-    h("div", { class: "rl-card-body" },
-      art ? h("div", { class: "rl-art" }, h("img", { src: art, alt: "" })) : null,
-      list.length > 1 ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
-        h("li", { class: i === version ? "focus" : "" }, v.name))) : null,
+    challenge ? h("p", { class: "rl-challenge" }, `${challenge.name} \u00b7 ${challenge.note}`) : null);
+  return [
+    h("div", { class: `rl-card-main${series ? " series" : ""}` },
       h("div", { class: "rl-card-info" },
-        shown.mode ? h("p", { class: "rl-mode" }, `Play: ${shown.mode}`) : null,
-        shown.steps?.length ? h("ol", { class: "rl-steps" }, ...shown.steps.map((t) => h("li", {}, t))) : null)),
-    // Its own row along the bottom, so long steps can't push it off the screen.
+        h("p", { class: "rl-sub" }, winSpun ? "Jackpot" : "Your pick"),
+        h("h2", {}, ...wholeWords(list.length === 1 ? list[0].name : g.name)),
+        series ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
+          h("li", { class: i === version ? "focus" : "" }, v.name))) : details),
+      h("div", { class: "rl-art" },
+        art ? h("div", { class: "rl-art-frame" },
+          h("img", { class: "rl-shot", src: art, alt: "" }),
+          shown.box ? h("img", { class: "rl-box", src: shown.box, alt: "" }) : null) : null,
+        series ? details : null)),
+    // Its own row along the bottom, so a long list can't push it off the screen.
     h("div", { class: "rl-card-foot" },
       h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()),
       canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
   ];
 }
 
+// A name as words, with any hyphenated word (a year like 20-03) kept whole, since
+// the browser would break the line at its hyphen.
+function wholeWords(name) {
+  return name.split(/( )/).map((w) => (w.includes("-") ? h("span", { class: "whole" }, w) : w));
+}
+
 // Fetch a series' art and console logos as its card opens, so moving through
 // its games doesn't flash while each picture loads for the first time.
 function preloadCard(g) {
   for (const v of g.versions || []) {
-    for (const src of [v.image, v.logo]) if (src) new Image().src = src;
+    for (const src of [v.image, v.box, v.logo]) if (src) new Image().src = src;
   }
 }
 
@@ -448,8 +457,21 @@ function moveVersion(by) {
   version = (version + by + n) % n;
   sounds.move();
   if (canPlay) startCountdown();
+  refillCard();
+}
+
+// Redraw the card's contents in place (its colors fade to the new game's), with
+// the highlighted game of a series in view: a long list scrolls to it.
+function refillCard() {
   document.querySelector(".rl-winner-card")?.replaceChildren(...cardContents(won()));
   recolorScreen();
+  keepVersionInView();
+}
+
+function keepVersionInView() {
+  const list = document.querySelector(".rl-versions");
+  const item = list?.querySelector("li.focus");
+  if (item) list.scrollTop = Math.max(0, item.offsetTop + item.offsetHeight - list.clientHeight);
 }
 
 // X on a series: flicker through its games, then land on one at random, for
@@ -461,12 +483,10 @@ function shuffleVersion() {
   const target = Math.floor(Math.random() * n);
   const steps = Math.max(n, Math.round(SHUFFLE_MS / SHUFFLE_STEP_MS));
   let step = 0;
-  const card = () => document.querySelector(".rl-winner-card");
   const tick = () => {
     step += 1;
     version = step >= steps ? target : (version + 1) % n;
-    card()?.replaceChildren(...cardContents(won()));
-    recolorScreen();
+    refillCard();
     if (step < steps) {
       sounds.move();
       shuffling = setTimeout(tick, SHUFFLE_STEP_MS + step * 4);   // slows as it goes
@@ -475,8 +495,7 @@ function shuffleVersion() {
     shuffling = null;
     sounds.lockIn();
     if (canPlay) startCountdown();
-    card()?.replaceChildren(...cardContents(won()));
-    recolorScreen();
+    refillCard();
   };
   shuffling = setTimeout(tick, SHUFFLE_STEP_MS);
 }
@@ -607,15 +626,14 @@ function spin() {
   requestAnimationFrame(frame);
 }
 
-// The reel stopped on row i (spun: with the boom and flash), or A picked it.
-// A format or category fills the next reel, which then waits for a pick or a pull.
+// The reel stopped on row i (spun: it clunks into place), or A picked it.
+// A format or category dings and fills the next reel, which then waits for a
+// pick or a pull; a game plays the win's bells instead.
 function land(i, spun) {
-  if (spun) {
-    sounds.boom();
-    document.body.append(h("div", { class: "rl-flash", onanimationend: (e) => e.target.remove() }));
-  } else sounds.lockIn();
+  if (spun) sounds.reelStop();
   const kind = R().kind;
   if (kind !== "game") {
+    sounds.chosen(spun ? 0.08 : 0);
     if (kind === "format") fillCategoryReel(R().pool[i].fmt);
     else fillGameReel(R().pool[i].pick);
     draw();
@@ -658,8 +676,7 @@ function heavyEase(p) {
 function startCountdown() {
   stopCountdown();
   const g = won();
-  const steps = (g?.versions?.[version] || g)?.steps?.length;
-  const seconds = steps || g?.versions?.length > 1 ? AUTO_PLAY_HOWTO_S : AUTO_PLAY_S;
+  const seconds = g?.versions?.length > 1 ? AUTO_PLAY_SERIES_S : AUTO_PLAY_S;
   countdown = { left: seconds * 1000, last: Date.now() };
   // Only the number changes: redrawing the whole card would replay its pop-in
   // animation on every tick and make it flash. The clock stands still while

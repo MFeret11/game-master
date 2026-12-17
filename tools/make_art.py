@@ -9,8 +9,8 @@ Everything is drawn from code with three free fonts in batocera/art/fonts/
   Orbitron      GAME MASTER, pressed silver on black (matches the boot splash)
   Archivo Black Peril!: white letters with a deep blue edge, over a board of clue squares
   Alfa Slab One Household Quarrel!: gold slab letters bursting out of an oval, over a survey board
-  Archivo Black Challenge Casino: gold letters beside a casino roulette wheel
 Each game is its own parody look; the shapes and lettering are our own.
+Challenge Casino's art is drawn by tools/casino_art.py, from the casino's own page.
 """
 
 from __future__ import annotations
@@ -31,10 +31,6 @@ ARCHIVO = str(FONTS / "ArchivoBlack-Regular.ttf")
 SLAB = str(FONTS / "AlfaSlabOne-Regular.ttf")
 
 PERIL_TAGLINE = "THE FAMOUS QUIZ GAME"
-ROULETTE_TAGLINE = "CHALLENGE YOUR FOES"
-WHEEL_COLORS = [(163, 18, 42), (23, 18, 28)]   # blood red and black, like the wheel on the TV (static/roulette.js)
-WHEEL_GOLD = (184, 144, 31)
-BULB_LIT, BULB_OFF = (255, 243, 196), (90, 68, 16)
 QUARREL_TAGLINE = "THE FAMOUS SURVEY GAME"
 
 NAVY = (6, 10, 60)
@@ -326,81 +322,6 @@ def quarrel_logo() -> Image.Image:
     return out
 
 
-# ---------- Challenge Casino: a roulette wheel ----------
-
-def wheel(size: int, slices: int = 24) -> Image.Image:
-    """The roulette wheel: red and black slices with gold seams, a gold rim of
-    bulbs (every other one lit) and a black hub, lit from the top left."""
-    k = 4   # draw big, then shrink, for smooth edges
-    s = size * k
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    rim = s * 0.035
-    box = [rim, rim, s - rim, s - rim]
-    for i in range(slices):
-        a0 = -90 + i * 360 / slices
-        d.pieslice(box, a0, a0 + 360 / slices, fill=WHEEL_COLORS[i % len(WHEEL_COLORS)] + (255,),
-                   outline=(255, 210, 63, 150), width=int(s * 0.003))
-    d.ellipse([rim / 2, rim / 2, s - rim / 2, s - rim / 2], outline=WHEEL_GOLD + (255,), width=int(rim))
-    # Bulbs on the rim, the lit ones with a soft glow.
-    glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glow)
-    bulbs, ring, br = 32, s / 2 - rim / 2, rim * 0.42
-    for i in range(bulbs):
-        a = np.radians(i * 360 / bulbs)
-        x, y = s / 2 + np.cos(a) * ring, s / 2 + np.sin(a) * ring
-        lit = i % 2 == 0
-        d.ellipse([x - br, y - br, x + br, y + br], fill=(BULB_LIT if lit else BULB_OFF) + (255,))
-        if lit:
-            gd.ellipse([x - br * 2.4, y - br * 2.4, x + br * 2.4, y + br * 2.4], fill=(255, 210, 63, 150))
-    img.alpha_composite(glow.filter(ImageFilter.GaussianBlur(br * 1.2)))
-    hub = s * 0.09
-    d = ImageDraw.Draw(img)
-    d.ellipse([s / 2 - hub, s / 2 - hub, s / 2 + hub, s / 2 + hub], fill=(23, 18, 28, 255),
-              outline=(255, 210, 63, 255), width=int(s * 0.012))
-    shade = Image.new("L", (s, s), 0)
-    ImageDraw.Draw(shade).ellipse([s * 0.05, s * 0.05, s * 0.7, s * 0.7], fill=60)
-    shade = shade.filter(ImageFilter.GaussianBlur(s * 0.08))
-    light = Image.new("RGBA", (s, s), (255, 255, 255, 0))
-    light.putalpha(ImageChops.multiply(shade, img.getchannel("A")))
-    img.alpha_composite(light)
-    return img.resize((size, size), Image.LANCZOS)
-
-
-def roulette_logo() -> Image.Image:
-    """CHALLENGE over CASINO: chunky gold letters with a deep navy edge."""
-    lines = [flat_text(word, ARCHIVO, 220, GOLD_TEXT, outline=NAVY, outline_px=12) for word in ("CHALLENGE", "CASINO")]
-    w = max(l.width for l in lines)
-    gap = 20
-    out = Image.new("RGBA", (w, sum(l.height for l in lines) + gap), (0, 0, 0, 0))
-    y = 0
-    for l in lines:
-        out.alpha_composite(l, ((w - l.width) // 2, y))
-        y += l.height + gap
-    return out
-
-
-def roulette_card(w: int, h: int) -> Image.Image:
-    img = vignette(night(w, h), 1.2, 0.3)
-    big = wheel(int(h * 1.15))
-    # A red glow behind the wheel, like its heartbeat on the TV.
-    red = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    cx, cy, rr = w * 0.62 + big.width / 2, h * 0.5, big.width * 0.62
-    ImageDraw.Draw(red).ellipse([cx - rr, cy - rr, cx + rr, cy + rr], fill=(220, 20, 50, 140))
-    img.alpha_composite(red.filter(ImageFilter.GaussianBlur(h * 0.08)))
-    img.alpha_composite(big, (int(w * 0.62), int(h * 0.5 - big.height / 2)))
-    place(img, silver_text("GAME MASTER", 120), w * 0.36, h * 0.12, w * 0.33, h * 0.17)
-    place(img, roulette_logo(), w * 0.58, h * 0.5, w * 0.33, h * 0.5)
-    place(img, flat_text(ROULETTE_TAGLINE, ARCHIVO, 60, GOLD_TEXT), w * 0.4, h * 0.06, w * 0.33, h * 0.84)
-    return img
-
-
-def roulette_art(games: Path) -> None:
-    roulette_card(1280, 720).convert("RGB").save(games / "roulette-image.png", optimize=True)
-    roulette_card(640, 360).convert("RGB").save(games / "roulette-thumb.png", optimize=True)
-    marquee(roulette_logo()).save(games / "roulette-marquee.png", optimize=True)
-
-
 # ---------- whole cards for the menu ----------
 
 def peril_card(w: int, h: int) -> Image.Image:
@@ -452,7 +373,6 @@ def main() -> None:
     quarrel_card(1280, 720).convert("RGB").save(games / "quarrel-image.png", optimize=True)
     quarrel_card(640, 360).convert("RGB").save(games / "quarrel-thumb.png", optimize=True)
     marquee(quarrel_logo()).save(games / "quarrel-marquee.png", optimize=True)
-    roulette_art(games)
 
     # The title screens the TV shows before "Grab a controller", in layers that
     # static/title.js animates: each game's backdrop, GAME MASTER, then the game's logo.

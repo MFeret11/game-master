@@ -259,20 +259,32 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 "last_category": roulette.last_category(data_dir),
                 "can_play": bool(os.environ.get("GM_CHAIN")) and can_quit(request)}
 
+    def roulette_item(category: int, game: int | None, version: int | None):
+        """A category, a game in it, or one of a series' games; None if there isn't one."""
+        cats = roulette_games()
+        try:
+            item = cats[category] if game is None else cats[category].games[game]
+            return item if version is None else item.versions[version]
+        except (IndexError, AttributeError):
+            return None
+
+    def picture(path):
+        if path is None:
+            return JSONResponse({"error": "no_image"}, 404)
+        return FileResponse(path, media_type=roulette.IMAGE_TYPES[path.suffix.lower()])
+
     @app.get("/api/roulette/image/{category}")
     @app.get("/api/roulette/image/{category}/{game}")
     @app.get("/api/roulette/image/{category}/{game}/{version}")
     def roulette_image(category: int, game: int | None = None, version: int | None = None):
-        cats = roulette_games()
-        try:
-            item = cats[category] if game is None else cats[category].games[game]
-            if version is not None:
-                item = item.versions[version]
-        except (IndexError, AttributeError):
-            item = None
-        if item is None or item.image is None:
-            return JSONResponse({"error": "no_image"}, 404)
-        return FileResponse(item.image, media_type=roulette.IMAGE_TYPES[item.image.suffix.lower()])
+        item = roulette_item(category, game, version)
+        return picture(item.image if item else None)
+
+    @app.get("/api/roulette/box/{category}/{game}")
+    @app.get("/api/roulette/box/{category}/{game}/{version}")
+    def roulette_box(category: int, game: int, version: int | None = None):
+        item = roulette_item(category, game, version)
+        return picture(getattr(item, "box", None))
 
     @app.get("/api/roulette/logo/{system}")
     def roulette_logo(system: str):
