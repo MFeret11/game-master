@@ -253,7 +253,9 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.get("/api/roulette")
     def roulette_list(request: Request):
-        return {"categories": roulette.as_json(roulette_games(), roulette.load_played(data_dir)),
+        games = roulette_games()
+        roulette.settle_play(data_dir, games)   # the last game handed off: did it start?
+        return {"categories": roulette.as_json(games, roulette.load_played(data_dir)),
                 "last_category": roulette.last_category(data_dir),
                 "can_play": bool(os.environ.get("GM_CHAIN")) and can_quit(request)}
 
@@ -291,8 +293,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             picked = game.versions[body.version] if game.versions else game
         except (IndexError, TypeError):   # TypeError: a series with no version picked
             return JSONResponse({"error": "no_game", "message": "That game is gone."}, 404)
-        roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"))
-        roulette.mark_played(data_dir, category, game)
+        started = roulette.begin_play(data_dir, category, game)   # crossed off once it starts
+        roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"), started)
         Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
         return {"ok": True, "name": picked.name}
 

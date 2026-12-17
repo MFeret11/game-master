@@ -674,7 +674,7 @@ body.rl {
 .rl-empty h1 { font-family: var(--display); color: var(--gold); font-size: 7vh; margin: 0; }
 .rl-empty p { color: var(--muted); font-size: 3vh; }
 .rl-stage { display: flex; flex-direction: column; align-items: center; width: 100%; }
-/* Life or death: the room darkens and the wheel glows red with a heartbeat while it slows. */
+/* Life or death: the room darkens and glows red with a heartbeat while the reel slows. */
 .rl-dark { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0; transition: opacity 2.5s ease-in;
   background: radial-gradient(circle at 50% 55%, transparent 25%, rgba(0,0,0,.88) 62%); }
 body.rl.tense .rl-dark { opacity: 1; }

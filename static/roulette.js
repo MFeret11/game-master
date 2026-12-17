@@ -32,7 +32,8 @@
 // Keyboard: arrows, Enter = A, Escape/Backspace = B, X, Y, Tab = Back (hold it).
 //
 // Playing a game asks the server, which hands off to batocera/gm-chain and
-// closes this screen; the roulette opens again when the game ends.
+// closes this screen; the casino opens again when the game ends (or straight
+// away if it didn't start, and then the game isn't crossed off).
 
 import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
@@ -75,8 +76,8 @@ const FORMATS = [
   { id: "2v2", name: "2 v 2", note: "Two teams of two" },
   { id: "ffa", name: "Free-for-all", note: "Four players, no teams" },
 ];
-// Small categories share a slice in the four-player formats, so each category on
-// the wheel has a fair number of games. Names are the challenges folder names.
+// Small categories share a row in the four-player formats, so each category on
+// the reel has a fair number of games. Names are the challenges folder names.
 const MERGES = {
   "2v2": [{ name: "Racing & Shooters", of: ["Racing", "Shooters"] },
           { name: "Minigames & Puzzle", of: ["Minigames", "Puzzle"] }],
@@ -181,7 +182,7 @@ function openMachine() {
 // The format reel stopped: its categories fill the middle reel. A category with
 // more games isn't picked more often. The last game's category shows but the
 // reel never stops on it.
-function categoryWheel(fi) {
+function fillCategoryReel(fi) {
   format = FORMATS[fi].id;
   localStorage.setItem(FORMAT_KEY, format);
   const all = shown().map((c, i) => ({ name: c.name, image: c.image, members: c.members, pick: i }));
@@ -193,10 +194,10 @@ function categoryWheel(fi) {
   winner = null;
 }
 
-// Every game of the category goes on the right reel; played ones are crossed off
+// The category reel stopped: every game of the category goes on the right reel; played ones are crossed off
 // and the reel never stops on them. Once all that suit the format have been
 // played, they all count again. i is the category's place among those shown.
-function gameWheel(i) {
+function fillGameReel(i) {
   const cat = shown()[i];
   const all = cat.games.map((g) => ({ ...g, category: g.cat, game: g.index }));
   const fresh = all.some((g) => !g.played);
@@ -615,8 +616,8 @@ function land(i, spun) {
   } else sounds.lockIn();
   const kind = R().kind;
   if (kind !== "game") {
-    if (kind === "format") categoryWheel(R().pool[i].fmt);
-    else gameWheel(R().pool[i].pick);
+    if (kind === "format") fillCategoryReel(R().pool[i].fmt);
+    else fillGameReel(R().pool[i].pick);
     draw();
     document.querySelector(`.rl-reel[data-reel="${active}"]`)?.classList.add("fill");
     return;
@@ -732,7 +733,9 @@ function act(button, source = "keys") {
     quitArmed = Date.now();
     sounds.back();
     draw();
-    setTimeout(draw, 3100);
+    // Take "Press B again" away once it runs out, but only if the machine is still
+    // waiting: redrawing a card would replay its entrance, and a spin would lose its arm swing.
+    setTimeout(() => { if (winner === null && !spinning && !starting) draw(); }, 3100);
   }
 }
 

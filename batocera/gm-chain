@@ -1,13 +1,17 @@
 #!/bin/bash
-# Plays a game for Challenge Casino, then brings the roulette back.
-#   gm-chain GAME_ROM [RETURN_ROM]
-# Started by the server (GM_CHAIN) when the roulette picks a game.
+# Plays a game for Challenge Casino, then brings the casino back.
+#   gm-chain GAME_ROM [RETURN_ROM [STARTED_FILE]]
+# Started by the server (GM_CHAIN) when the casino picks a game.
 # Waits until nothing is running, asks the Batocera menu to launch GAME_ROM
-# (its web API on port 1234), waits for that game to end, then launches
-# RETURN_ROM (a Game Master screen) so the player lands back in it.
+# (its web API on port 1234), creates STARTED_FILE once it is running (the
+# casino crosses the game off only then), waits for that game to end, then
+# launches RETURN_ROM (a Game Master screen) so the players land back in it.
+# If the game doesn't start, the casino comes straight back instead of leaving
+# the room at the Batocera menu. An empty RETURN_ROM means don't bring anything back.
 # Run detached (setsid) so it outlives the screen that asked for the game.
 GAME="$1"
 RETURN="$2"
+STARTED="$3"
 LOG=/userdata/system/logs/gm-chain.log
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
@@ -41,14 +45,24 @@ launch() {
     return 1
 }
 
+# Back to the casino, trying twice: the menu sometimes needs a moment longer.
+come_back() {
+    [[ -n "$RETURN" ]] || return 0
+    sleep 2
+    launch "$RETURN" || { sleep 3; launch "$RETURN"; }
+}
+
 hush
 trap unhush EXIT
+# Something still running a minute on means the casino screen never closed:
+# it is still showing, so there is nothing to bring back.
 wait_until_idle || { log "a game is still running; gave up"; exit 1; }
 sleep 2   # let the menu settle after the previous screen closes
-launch "$GAME" || exit 1
-while running; do sleep 1; done
-log "game ended"
-if [[ -n "$RETURN" ]]; then
-    sleep 2
-    launch "$RETURN"
+if launch "$GAME"; then
+    [[ -n "$STARTED" ]] && touch "$STARTED"
+    while running; do sleep 1; done
+    log "game ended"
+else
+    log "back to the casino without playing"
 fi
+come_back

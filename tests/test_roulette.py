@@ -94,14 +94,16 @@ def test_play_hands_off_and_closes_the_screen(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(quit_file))
     monkeypatch.setenv("GM_RETURN_ROM", "/roms/roulette.sh")
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back: started.append((chain, game.path, back)))
+    monkeypatch.setattr(roulette, "start_game",
+                        lambda chain, game, back, flag: started.append((chain, game.path, back, flag)))
     # The test client's address isn't the console's own: pretend it is, like the TV.
     with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
         assert c.get("/api/roulette").json()["can_play"] is True
         res = c.post("/api/roulette/play", json={"category": 0, "game": 0})
         assert res.status_code == 200, res.text
         assert res.json()["name"] == "Super Kart"
-        assert started == [("/bin/true", folder / "Racing" / "Kart.z64", "/roms/roulette.sh")]
+        assert started == [("/bin/true", folder / "Racing" / "Kart.z64", "/roms/roulette.sh",
+                            tmp_path / "data" / "started")]
         assert quit_file.exists()
         assert c.post("/api/roulette/play", json={"category": 0, "game": 5}).status_code == 404
 
@@ -168,7 +170,7 @@ def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_CHALLENGES", str(folder))
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back: started.append(game.path))
+    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: started.append(game.path))
     with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
         series = c.get("/api/roulette").json()["categories"][1]["games"][2]
         assert [v["name"] for v in series["versions"]] == ["SK2", "SK3"]
@@ -177,7 +179,29 @@ def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
         res = c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 1})
         assert res.json()["name"] == "SK3"
         assert started == [folder / "Fighting" / "Street Kombat" / "SK3.iso"]
+        (tmp_path / "data" / "started").touch()   # gm-chain saw it start
         assert c.get("/api/roulette").json()["categories"][1]["games"][2]["played"] is True
+
+
+def test_a_game_that_never_started_is_not_crossed_off(tmp_path, monkeypatch):
+    folder = make_folder(tmp_path)
+    data = tmp_path / "data"
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    monkeypatch.setenv("GM_CHAIN", "/bin/true")
+    monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
+    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+    with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as c:
+        (data / "started").touch()   # left over from an earlier game: must not count
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 200
+        # The casino comes back without gm-chain having seen the game start.
+        assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
+        assert roulette.last_category(data) is None
+        assert not (data / "playing.json").exists()
+        # Next time it starts, it counts.
+        c.post("/api/roulette/play", json={"category": 0, "game": 0})
+        (data / "started").touch()
+        assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is True
+        assert roulette.last_category(data) == "Racing"
 
 
 def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatch):

@@ -7,35 +7,37 @@ the way the Batocera menu shows a system with folders:
       gamelist.xml          names and box art (optional; file names are used without it)
       howto.yaml            how to start a head-to-head in each game (optional)
       Fighting/<rom>        one folder per category; each game is a ROM or a link to one
-      Fighting/Street Fighter/<rom>   a series: one slice on the wheel, the players pick which
+      Fighting/Street Fighter/<rom>   a series: one row on the games reel, the players pick which
       Racing/<rom>
       ...
 
-A series keeps a long-running series from crowding the wheel: Mario Kart gets
-one slice like any other game, and the winner card lists its games to choose
+A series keeps a long-running series from crowding the reel: Mario Kart gets
+one row like any other game, and the winner card lists its games to choose
 from. Its name and art come from the gamelist's folder entry (or its first game); its games are listed in
 gamelist order (put them oldest first).
 
 Played games sit out (played.json in the data folder): a game, or a whole
 series, doesn't come up again until the rest of its category has been played.
-The category of the last game played sits out of the next Any spin, so the
-same kind of game never comes up twice in a row (but can the time after).
-Start fresh (reset_played) forgets it all, for a new party.
+The category reel never stops on the last game's category, so the same kind of
+game never comes up twice in a row (but can the time after). Start fresh
+(reset_played) forgets it all, for a new party.
 
 Playing a game hands off to batocera/gm-chain: it waits for this screen to
-close, asks the Batocera menu to start the game, and reopens the roulette when
-the game ends (GM_RETURN_ROM).
+close, asks the Batocera menu to start the game, and reopens the casino when
+the game ends (GM_RETURN_ROM), or straight away if the game didn't start. A game
+counts as played only once gm-chain has seen it start (settle_play).
 
-howto.yaml is keyed by the game's file name (a series' own tagline by its folder name). The winner card shows a one-line
-tagline, the mode to pick and a few steps, so nobody has to hunt through the
-game's menus. formats says which challenges it suits (FORMATS: 1v1, 2v2 or a
-four-player free-for-all); the roulette's first screen picks one, and only games
-that suit it go on the wheel. A game without formats suits them all; a series
-suits what any of its games suits.
+howto.yaml is keyed by the game's file name. The winner card shows the mode to
+pick and a few steps, so nobody has to hunt through the game's menus. formats
+says which challenges it suits (FORMATS: 1v1, 2v2 or a four-player
+free-for-all); the casino's first reel picks one, and only games that suit it
+go on the other reels. A game without formats suits them all; a series suits
+what any of its games suits. tagline (a few words on what kind of game it is;
+a series' is keyed by its folder name) is read and sent to the page, but the
+card doesn't show it at the moment.
 
     "Kart Game.iso":
       formats: [1v1, ffa]
-      tagline: Kart racing with items
       mode: Versus
       steps:
         - Main menu, Multiplayer
@@ -243,7 +245,43 @@ def last_category(data_dir: Path) -> str | None:
 
 def reset_played(data_dir: Path) -> None:
     """Every game comes back: forget what has been played."""
-    (Path(data_dir) / PLAYED_FILE).unlink(missing_ok=True)
+    for name in (PLAYED_FILE, PLAYING_FILE, STARTED_FILE):
+        (Path(data_dir) / name).unlink(missing_ok=True)
+
+
+# A game being handed off: written when it is picked, crossed off only if it started.
+# gm-chain creates STARTED_FILE once the Batocera menu has it running; the next
+# time the casino loads its games, settle_play crosses it off or forgets it.
+PLAYING_FILE = "playing.json"
+STARTED_FILE = "started"
+
+
+def begin_play(data_dir: Path, category: Category, game: Game) -> Path:
+    """Note the game being handed off; returns the file gm-chain creates once it starts."""
+    data_dir = Path(data_dir)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    started = data_dir / STARTED_FILE
+    started.unlink(missing_ok=True)
+    (data_dir / PLAYING_FILE).write_text(
+        json.dumps({"category": category.name, "game": game.name}), encoding="utf-8")
+    return started
+
+
+def settle_play(data_dir: Path, categories: list[Category]) -> None:
+    """The last hand-off, if any: cross the game off if it started, else just forget it."""
+    data_dir = Path(data_dir)
+    playing, started = data_dir / PLAYING_FILE, data_dir / STARTED_FILE
+    try:
+        raw = json.loads(playing.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raw = None
+    if isinstance(raw, dict) and started.exists():
+        category = next((c for c in categories if c.name == raw.get("category")), None)
+        game = next((g for g in category.games if g.name == raw.get("game")), None) if category else None
+        if game:
+            mark_played(data_dir, category, game)
+    playing.unlink(missing_ok=True)
+    started.unlink(missing_ok=True)
 
 
 def mark_played(data_dir: Path, category: Category, game: Game) -> None:
@@ -281,8 +319,9 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
     } for ci, c in enumerate(categories)]
 
 
-def start_game(chain: str, game: Game, return_rom: str | None) -> None:
-    """Hand off to gm-chain, detached so it outlives this server."""
-    args = [chain, str(game.path)] + ([return_rom] if return_rom else [])
+def start_game(chain: str, game: Game, return_rom: str | None, started: Path) -> None:
+    """Hand off to gm-chain, detached so it outlives this server. It creates
+    `started` once the game is running (no return_rom: an empty argument)."""
+    args = [chain, str(game.path), return_rom or "", str(started)]
     subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                      stderr=subprocess.DEVNULL, start_new_session=True)
