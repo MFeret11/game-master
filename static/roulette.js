@@ -37,6 +37,7 @@
 
 import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
+import { cabinet, pullStick } from "/static/cabinet.js";
 
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_SERIES_S = 20;  // longer for a series, to choose which game
@@ -88,6 +89,9 @@ const MERGES = {
   ffa: [{ name: "Racing & Shooters", of: ["Racing", "Shooters"] },
         { name: "Minigames & Puzzle", of: ["Minigames", "Puzzle"] }],
 };
+// The look: "cabinet" (the arcade cabinet in cabinet.js) or "classic" (the brass slot
+// machine before it). ?look=classic on the page's address picks the old one for a visit.
+const LOOK = new URLSearchParams(location.search).get("look") === "classic" ? "classic" : "cabinet";
 const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
 const PADS_NEEDED = { "1v1": 2, "2v2": 4, ffa: 4 };   // controllers that must be on before a game starts by itself
 
@@ -290,14 +294,22 @@ function drawMachine(main) {
     h("div", { class: "rl-reel-rows" }, reels[k] ? null : h("div", { class: "rl-row in-bar", style: "top: calc(var(--row) * 2)" },
       h("span", {}, "?"))),
     h("div", { class: "rl-bar" }), h("div", { class: "rl-arrow l" }), h("div", { class: "rl-arrow r" }));
-  main.append(h("div", { class: "rl-stage" },
+  const screen = showCard ? winnerScreen(won()) : h("div", { class: "rl-reels" }, reelBox(0), reelBox(1), reelBox(2));
+  const playedLine = played.length ? `Already played: ${played.join(" \u00b7 ")}` : "\u00a0";
+  if (LOOK === "cabinet") {
+    // The cabinet: the reels (or the card) in its screen.
+    const cab = cabinet(h);
+    cab.querySelector(".rl-cab-screen").append(screen);
+    main.append(cab, ...(winner === null && !spinning ? resetQuestion() : []));
+  }
+  else main.append(h("div", { class: "rl-stage" },
     h("div", { class: "rl-marquee" }, bulbs(), h("h1", { class: "rl-title small" }, "Challenge Casino")),
     h("div", { class: "rl-machine" },
-      showCard ? winnerScreen(won()) : h("div", { class: "rl-reels" }, reelBox(0), reelBox(1), reelBox(2)),
+      screen,
       h("div", { class: "rl-lever" }, h("div", { class: "rl-lever-arm" }, h("div", { class: "rl-lever-knob" })),
         h("div", { class: "rl-lever-base" }))),
     h("p", { class: "rl-sub" }, sideText()),
-    h("p", { class: "rl-played" }, played.length ? `Already played: ${played.join(" \u00b7 ")}` : "\u00a0")),
+    h("p", { class: "rl-played" }, playedLine)),
     ...(winner === null && !spinning ? resetQuestion() : []));
   if (showCard) keepVersionInView();
   else reels.forEach((_, k) => paintReel(k));
@@ -573,10 +585,13 @@ function pull() {
     respins[reel.kind] -= 1;
   }
   reel.pulled = true;
-  const lever = document.querySelector(".rl-lever");
-  lever?.classList.remove("pull");
-  void lever?.offsetWidth;   // restart the animation
-  lever?.classList.add("pull");
+  if (LOOK === "cabinet") pullStick(LEVER_MS);   // the joystick on its wheel is the arm
+  else {
+    const lever = document.querySelector(".rl-lever");
+    lever?.classList.remove("pull");
+    void lever?.offsetWidth;   // restart the animation
+    lever?.classList.add("pull");
+  }
   sounds.lever();
   spinning = true;
   help("");
@@ -871,5 +886,6 @@ const live = new Live({
 });
 live.start();
 
+document.body.classList.toggle("rl-cabinet", LOOK === "cabinet");
 window.addEventListener("resize", () => !spinning && draw());
 loadGames();
