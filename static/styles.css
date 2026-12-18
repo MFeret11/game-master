@@ -952,7 +952,8 @@ body.rl.rl-cabinet .rl-dark { display: none; }
 .rl-cab .rl-reel[data-reel="0"] .rl-row { font-size: calc(var(--u) * 34); letter-spacing: .05em; }
 /* The button help, printed along the control panel's front edge. */
 body.rl-cabinet .rl-help { bottom: calc((100vh - min(100vh, 56.25vw)) / 2 + min(100vh, 56.25vw) * .022);
-  font-family: var(--reel-font); font-size: min(2.8vh, 1.575vw); letter-spacing: .08em; color: var(--cream); }
+  font-family: var(--reel-font); font-size: min(2.8vh, 1.575vw); letter-spacing: .08em; color: var(--cream);
+  text-shadow: 0 0 .3em #17100f, 0 0 .6em #17100f; }
 .rl-cab-front { pointer-events: none; }
 /* The card in the cabinet's screen: a smaller window than the classic machine's,
    so the art column is narrower and the words a little smaller. */
