@@ -9,7 +9,7 @@
 
 const STORAGE_KEY = "gm-sound";
 const VOLUME = 0.9;            // everything at once; each sound sets its own level too
-const CASINO_LOUDER = 1.8;     // Challenge Casino's sounds, against the rest
+const CASINO_LOUDER = 2.3;     // Challenge Casino's sounds, against the rest
 
 // One pitch per team, in team order (Blue, Red, Green, Purple, Orange, Pink),
 // so the room can hear who buzzed: C, D, E, G, A, high C.
@@ -103,6 +103,29 @@ function noise(seconds, { at = 0, volume = 0.12, high = 3000 } = {}) {
     src.buffer = buffer;
     filter.type = "highpass";
     filter.frequency.value = high;
+    gain.gain.value = volume;
+    src.connect(filter).connect(gain).connect(master);
+    src.start(a.currentTime + at);
+  } catch {}
+}
+
+// A struck thing: a short burst of hiss through a narrow band at center Hz, so
+// it rings at that pitch. Low centers sound like a heavy thud, high ones like a
+// metal click; a higher q is a purer, more metallic ring.
+function knock(center, seconds, { at = 0, volume = 0.3, q = 4 } = {}) {
+  if (!on) return;
+  try {
+    const a = audio();
+    const buffer = a.createBuffer(1, Math.ceil(a.sampleRate * seconds), a.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-6 * i / data.length);
+    const src = a.createBufferSource();
+    const filter = a.createBiquadFilter();
+    const gain = a.createGain();
+    src.buffer = buffer;
+    filter.type = "bandpass";
+    filter.frequency.value = center;
+    filter.Q.value = q;
     gain.gain.value = volume;
     src.connect(filter).connect(gain).connect(master);
     src.start(a.currentTime + at);
@@ -217,23 +240,35 @@ export const sounds = {
 
   // Challenge Casino: a mechanical slot machine. Louder than the menu sounds
   // (CASINO_LOUDER), since the reels are the show.
-  clack: () => {   // a row passing the payline
-    tone(320, 0.05, "square", { volume: 0.12 * CASINO_LOUDER, slide: 180 });
-    noise(0.03, { volume: 0.08 * CASINO_LOUDER, high: 2500 });
+  clack: () => {   // a row passing the payline: a soft, weighty tock from a heavy drum
+    tone(150, 0.07, "sine", { volume: 0.16 * CASINO_LOUDER, slide: 95 });
+    knock(700, 0.035, { volume: 0.5 * CASINO_LOUDER, q: 3 });
+    knock(2400, 0.015, { volume: 0.12 * CASINO_LOUDER, q: 6 });
   },
   heartbeat: () => {   // lub-dub, while the reel slows
     tone(70, 0.16, "sine", { volume: 0.5 * CASINO_LOUDER, slide: 40 });
     tone(62, 0.14, "sine", { at: 0.2, volume: 0.38 * CASINO_LOUDER, slide: 38 });
   },
-  lever: () => {   // the arm: a ratchet as it goes down, a heavy clunk at the bottom, a spring back up
-    [0, 0.05, 0.1, 0.15, 0.2, 0.25].forEach((at, i) =>
-      tone(900 - i * 60, 0.03, "square", { at, volume: 0.05 * CASINO_LOUDER }));
-    tone(85, 0.35, "sine", { at: 0.4, volume: 0.6 * CASINO_LOUDER, slide: 45 });
-    noise(0.18, { at: 0.4, volume: 0.2 * CASINO_LOUDER, high: 400 });
-    tone(220, 0.4, "triangle", { at: 0.62, volume: 0.08 * CASINO_LOUDER, slide: 660, wobble: 30 });
+  // The arm, timed to its swing (LEVER_MS in roulette.js; it reaches bottom about
+  // 0.52 s in): a metal ratchet clicking faster as it goes down, a heavy ka-chunk
+  // with a short metallic ring at the bottom, then a latch click when it's back up.
+  lever: () => {
+    [0.06, 0.16, 0.24, 0.31, 0.37, 0.42, 0.46, 0.49].forEach((at, i) => {
+      knock(1900 + i * 40, 0.018, { at, volume: 0.22 * CASINO_LOUDER, q: 7 });
+      knock(4200, 0.008, { at, volume: 0.06 * CASINO_LOUDER, q: 10 });
+    });
+    knock(260, 0.05, { at: 0.5, volume: 0.6 * CASINO_LOUDER, q: 2 });     // ka-
+    knock(180, 0.16, { at: 0.53, volume: 1.1 * CASINO_LOUDER, q: 1.5 });  // -chunk
+    tone(90, 0.25, "sine", { at: 0.53, volume: 0.55 * CASINO_LOUDER, slide: 50 });
+    [[620, 0.05], [1240, 0.03], [1870, 0.02]].forEach(([f, v]) =>          // the cabinet's ring
+      tone(f, 0.4, "sine", { at: 0.54, volume: v * CASINO_LOUDER }));
+    knock(1400, 0.03, { at: 1.24, volume: 0.25 * CASINO_LOUDER, q: 5 });  // the latch
+    tone(230, 0.06, "sine", { at: 1.24, volume: 0.12 * CASINO_LOUDER, slide: 150 });
   },
-  rumble: () => [0, 0.06, 0.12, 0.18, 0.24, 0.3, 0.36, 0.42].forEach((at, i) =>   // drumroll as it starts
-    tone(95 + i * 6, 0.07, "triangle", { at, volume: (0.12 + i * 0.02) * CASINO_LOUDER })),
+  rumble: () => {   // the heavy reel lets go: a low whir that rises as it gets up to speed
+    tone(55, 0.9, "triangle", { volume: 0.18 * CASINO_LOUDER, slide: 85 });
+    tone(110, 0.7, "sine", { volume: 0.06 * CASINO_LOUDER, slide: 170 });
+  },
   reelStop: () => {   // the reel locks: a solid clunk and a click, no hiss
     tone(150, 0.16, "sine", { volume: 0.8 * CASINO_LOUDER, slide: 55 });
     tone(1800, 0.025, "square", { volume: 0.05 * CASINO_LOUDER });

@@ -692,17 +692,12 @@ body.rl {
 .rl-empty h1 { font-family: var(--sign-font); color: var(--cream); font-size: 7vh; margin: 0; }
 .rl-empty p { color: var(--soft-text); font-size: 3vh; }
 .rl-stage { display: flex; flex-direction: column; align-items: center; width: 100%; }
-/* Life or death: the room darkens and glows red with a heartbeat while the reel slows. */
+/* While the reel slows the room dims and a soft brass glow rises round the reels. */
 .rl-dark { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0; transition: opacity 2.5s ease-in;
   background: radial-gradient(circle at 50% 55%, transparent 25%, rgba(0,0,0,.88) 62%); }
 body.rl.tense .rl-dark { opacity: 1; }
-body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
-@keyframes rl-heart {
-  0%, 100% { filter: drop-shadow(0 0 2vh rgba(200,16,46,.35)); }
-  12% { filter: drop-shadow(0 0 7vh rgba(255,30,60,.95)); }
-  30% { filter: drop-shadow(0 0 3vh rgba(200,16,46,.45)); }
-  42% { filter: drop-shadow(0 0 6vh rgba(255,30,60,.8)); }
-}
+.rl-reels { transition: filter 2.5s ease-in; }
+body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 .rl-pointer.tick { animation: rl-tick .12s ease-out; }
 @keyframes rl-tick { 40% { transform: translateX(-50%) rotate(-14deg); } }
 .rl-pointer { position: absolute; top: -1.5vh; left: 50%; transform: translateX(-50%); z-index: 2;
@@ -744,6 +739,9 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
 .rl-challenge { margin: 1.8vh 0 0; padding: .8vh 0; align-self: flex-start; font-family: var(--reel-font); font-size: 3.4vh;
   font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--brass-light);
   border-top: .2vh solid rgba(195,160,90,.5); border-bottom: .2vh solid rgba(195,160,90,.5); }
+/* What to play, when it isn't obvious: a plain line in cream under the challenge. */
+.rl-rule { margin: 1.4vh 0 0; font-family: var(--reel-font); font-size: 3vh; font-weight: 500; letter-spacing: .06em;
+  color: #f6ecd6; }
 .rl-versions { position: relative; flex: 1; min-height: 0; overflow: hidden; list-style: none; margin: 1.8vh 0 0; padding: 0;
   font-size: 3.2vh; line-height: 1.2; font-weight: 700; color: var(--soft-text); }
 .rl-versions li { padding: .3vh 1vw; border-left: .6vh solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -757,6 +755,7 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
 .rl-card-main.series .rl-card-details { display: flex; flex-direction: column; align-items: flex-end; gap: 1.2vh; }
 .rl-card-main.series .rl-card-meta, .rl-card-main.series .rl-challenge { margin: 0; }
 .rl-card-main.series .rl-challenge { align-self: auto; text-align: right; }
+.rl-card-main.series .rl-rule { margin: 0; text-align: right; }
 .rl-art-frame { position: relative; }
 .rl-shot { display: block; max-width: 38vw; max-height: 42vh; border-radius: 1vh;
   box-shadow: 0 0 0 .25vh rgba(195,160,90,.6), 0 1.5vh 3vh rgba(0,0,0,.55); }
@@ -807,12 +806,23 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
 .rl-reel[data-reel="0"] .rl-row { padding: 0 .4vw; white-space: nowrap; font-size: 4.2vh; letter-spacing: .07em; }
 .rl-reel[data-reel="1"] { width: var(--reel-1); }
 .rl-reel[data-reel="2"] { width: var(--reel-2); }
-.rl-reel { position: relative; height: calc(var(--row) * 5); overflow: hidden; border-radius: .5vh; background: var(--reel-paper); }
+.rl-reel { position: relative; height: calc(var(--row) * 5); overflow: hidden; border-radius: .5vh; background:
+  linear-gradient(90deg, #3a2814, #c9a45e 45%, #5e4424) left / .9vw 100% no-repeat,
+  linear-gradient(270deg, #3a2814, #c9a45e 45%, #5e4424) right / .9vw 100% no-repeat, var(--reel-paper); }
 /* Shading that curves the reel away at the top and bottom, with a shine across the middle. */
 .rl-reel::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
   background: linear-gradient(180deg, rgba(20,8,6,.85) 0%, rgba(30,12,8,.35) 20%, rgba(0,0,0,0) 38%,
     rgba(255,255,255,.12) 47%, rgba(0,0,0,0) 62%, rgba(30,12,8,.35) 80%, rgba(20,8,6,.88) 100%); }
 .rl-reel-rows { position: absolute; inset: 0; }
+/* The drum's rims: a brass band down each side of the strip (on the reel), notched
+   once a name (on every row, so the notches roll and squash with the reel). */
+.rl-row { background:
+  linear-gradient(#1c1209, #1c1209) left .25vw center / .4vw .5vh no-repeat,
+  linear-gradient(#1c1209, #1c1209) right .25vw center / .4vw .5vh no-repeat; }
+/* The rims' shadow on the strip, which bows out between them. */
+.rl-reel::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, transparent .9vw, rgba(40,20,8,.45) .9vw, rgba(40,20,8,0) 3vw,
+    rgba(40,20,8,0) calc(100% - 3vw), rgba(40,20,8,.45) calc(100% - .9vw), transparent calc(100% - .9vw)); }
 .rl-row { position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center;
   justify-content: center; padding: 0 2vw; box-sizing: border-box; text-align: center;
   font-family: var(--reel-font); font-weight: 500; font-size: 4.8vh; line-height: 1.05; letter-spacing: .14em;
@@ -824,11 +834,18 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
   background: linear-gradient(90deg, transparent, rgba(120,90,50,.45) 20%, rgba(120,90,50,.45) 80%, transparent); }
 .rl-row::before { content: ""; position: absolute; left: 50%; bottom: -.55vh; width: 1vh; height: 1vh; margin-left: -.5vh;
   transform: rotate(45deg); background: var(--reel-paper); border: .12vh solid rgba(120,90,50,.6); z-index: 1; }
-.rl-row.in-bar { color: var(--reel-red); font-weight: 600; }
-/* On the payline: a small brass diamond either side of the name. */
-.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) span::before,
-.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) span::after {
-  content: "\25C6"; font-size: .4em; color: #b08a45; vertical-align: .45em; margin: 0 .9em; }
+/* On the payline the name turns red and a touch heavier. The stroke thickens it
+   without making it wider, so a name never breaks onto a second line there. */
+.rl-row.in-bar { color: var(--reel-red); -webkit-text-stroke: .025em currentColor; }
+/* On the payline: a small brass diamond either side of the name, hung just outside
+   it so it takes no room and the name never breaks onto a second line. */
+.rl-row > b { position: relative; min-width: 0; font-weight: inherit; }
+.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) > b::before,
+.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) > b::after {
+  content: "\25C6"; position: absolute; top: 50%; transform: translateY(-50%);
+  font-size: .4em; color: #b08a45; -webkit-text-stroke: 0; }
+.rl-row.in-bar > b::before { right: 100%; margin-right: .9em; }
+.rl-row.in-bar > b::after { left: 100%; margin-left: .9em; }
 .rl-row.out { color: #b0a594; text-decoration: line-through; text-decoration-thickness: .3vh; text-decoration-color: rgba(134,19,34,.7); }
 /* Any's reel: the last game's category sits this spin out. */
 .rl-row.skip { color: #b0a594; }
@@ -843,6 +860,10 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
 .rl-reel:not(.active) { filter: brightness(.8) saturate(.85); }
 .rl-reel:not(.active) .rl-bar { border-color: rgba(195,160,90,.45); }
 .rl-reel:not(.active) .rl-arrow { display: none; }
+/* A decided reel: a soft shade over everything but its payline, so the choice
+   stands out. (The payline's shadow spreads over the rest of the reel.) */
+.rl-bar { transition: box-shadow .5s ease-out; }
+.rl-reel.decided .rl-bar { box-shadow: 0 0 0 100vh rgba(28,14,8,.3); }
 /* Before a category is chosen the games reel is blank, with a ? on the payline. */
 .rl-reel.empty .rl-row { color: #cbbfa9; font-family: var(--sign-font); font-size: 8vh; }
 /* The games reel rolls in when it fills. */
@@ -861,29 +882,15 @@ body.rl.tense .rl-reels { animation: rl-heart .85s ease-out infinite; }
 .rl-lever-knob { position: absolute; top: -3vh; left: 50%; width: 6vh; height: 6vh; margin-left: -3vh; border-radius: 50%;
   background: radial-gradient(circle at 34% 30%, #f0a0a8 0%, #b3182c 30%, #6e0c19 70%, #2e050b 100%);
   box-shadow: 0 .8vh 1.6vh rgba(0,0,0,.55); }
-/* The pull: a little wind-up, a hard swing down toward the viewer (the knob grows as it
-   comes at you), a shudder at the bottom, then it springs back past upright and settles. */
+/* The pull: one smooth, weighty swing down toward the viewer (the knob grows as it
+   comes at you), a short rest at the bottom, then an easy return to upright. */
 .rl-lever { perspective: 70vh; }
 .rl-lever.pull .rl-lever-arm { animation: rl-pull 1.3s cubic-bezier(.3, 0, .2, 1); }
 @keyframes rl-pull {
-  0%   { transform: rotateX(0); }
-  12%  { transform: rotateX(14deg); }
-  40%  { transform: rotateX(-172deg); }
-  44%  { transform: rotateX(-160deg); }
-  48%  { transform: rotateX(-170deg); }
-  56%  { transform: rotateX(-166deg); }
-  78%  { transform: rotateX(18deg); }
-  88%  { transform: rotateX(-7deg); }
-  95%  { transform: rotateX(3deg); }
+  0%   { transform: rotateX(0); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  40%  { transform: rotateX(-168deg); }
+  52%  { transform: rotateX(-168deg); animation-timing-function: cubic-bezier(.35, 0, .25, 1); }
   100% { transform: rotateX(0); }
-}
-.rl-lever.pull .rl-lever-knob { animation: rl-knob 1.3s ease-out; }
-@keyframes rl-knob { 0%, 100% { filter: none; } 40% { filter: brightness(1.6) drop-shadow(0 0 3vh #ff5d73); } }
-/* The whole machine jolts when the arm hits bottom. */
-.rl-machine.jolt { animation: rl-jolt .45s ease-out; }
-@keyframes rl-jolt {
-  0% { transform: none; } 15% { transform: translate(0, 2.2vh); } 30% { transform: translate(-1vh, -1vh); }
-  45% { transform: translate(.9vh, .7vh); } 60% { transform: translate(-.5vh, -.3vh); } 100% { transform: none; }
 }
 
 /* The sign's bulbs (bulbs()): small warm lamps round its edge, every third one

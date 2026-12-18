@@ -48,10 +48,14 @@ const LAPS = 3;                  // ...or this many times round a short list, wh
 const SLOW_POWER = 1.2;          // how hard the reel brakes: speed falls with time left to this power (higher = longer crawl at the end)
 const WIND_UP = 0.12;            // share of the spin spent getting up to speed: a heavy reel starts slowly
 const REEL_ROWS = 5;             // names showing on the reel; the middle one is in the bar
+// The reel is drawn as a drum seen from the front: each name sits this far round
+// it from the next (radians), so names away from the bar sit closer together and
+// look squashed, as if the strip curves away. The bar's row stays full size.
+const REEL_CURVE = 0.4;   // 2.5 rows (the window's half height) is then a quarter turn: the drum fills it
 const LONG_NAME = { format: 99, category: 15, game: 20 };   // characters: longer names get smaller letters to fit
 const MOVE_MS = 140;             // up/down slides the reel one name
-const LEVER_MS = 1300;           // the arm's wind-up, slam down and spring back
-const LEVER_SPIN_AT = 0.42;       // share of it when the arm hits bottom and the reel lets go
+const LEVER_MS = 1300;           // the arm's swing down, rest and return
+const LEVER_SPIN_AT = 0.42;       // share of it when the arm reaches bottom and the reel lets go
 // Blood red and black, gold lettering: it should feel like everything rides on it.
 const TENSE_AT = 0.5;             // share of the spin after which the room darkens and the heart beats
 const HEARTBEAT_MS = 850;
@@ -279,7 +283,10 @@ function drawEmpty(main) {
 function drawMachine(main) {
   const played = reels[2] ? reels[2].pool.filter((g) => g.out).map((g) => g.name) : [];
   const showCard = winner !== null && !spinning;
-  const reelBox = (k) => h("div", { class: `rl-reel${k === active ? " active" : ""}${reels[k] ? "" : " empty"}`, "data-reel": k },
+  // A reel is decided once the reel after it is filled; the reel in use never is,
+  // since its names are being looked through again.
+  const decided = (k) => reels[k] && reels[k + 1] && k !== active;
+  const reelBox = (k) => h("div", { class: `rl-reel${k === active ? " active" : ""}${reels[k] ? "" : " empty"}${decided(k) ? " decided" : ""}`, "data-reel": k },
     h("div", { class: "rl-reel-rows" }, reels[k] ? null : h("div", { class: "rl-row in-bar", style: "top: calc(var(--row) * 2)" },
       h("span", {}, "?"))),
     h("div", { class: "rl-bar" }), h("div", { class: "rl-arrow l" }), h("div", { class: "rl-arrow r" }));
@@ -321,15 +328,19 @@ function paintReel(which = active) {
   const { pool, pos: reelPos } = reels[which] || {};
   if (!rows || !pool?.length) return;
   const n = pool.length, mid = Math.floor(REEL_ROWS / 2);
-  const first = Math.floor(reelPos) - mid - 1;
+  // The curve fits more names in the window than a flat strip, so draw two extra each side.
+  const first = Math.floor(reelPos) - mid - 2;
   const out = [];
-  for (let k = first; k <= first + REEL_ROWS + 1; k++) {
+  for (let k = first; k <= first + REEL_ROWS + 3; k++) {
     const i = ((k % n) + n) % n, g = pool[i];
     const off = k - reelPos;   // rows from the bar: 0 is in it
+    const angle = off * REEL_CURVE;   // how far round the drum it is from the bar
+    if (Math.abs(angle) >= Math.PI / 2) continue;   // round the back, out of sight
+    const y = Math.sin(angle) / REEL_CURVE, squash = Math.cos(angle);   // in rows
     out.push(h("div", {
       class: `rl-row${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
-      style: `top: calc(var(--row) * ${off + mid}); opacity: ${Math.max(0.25, 1 - Math.abs(off) * 0.28)}`,
-    }, h("span", {}, g.name)));
+      style: `top: calc(var(--row) * ${y + mid}); transform: scaleY(${squash}); opacity: ${0.3 + 0.7 * squash}`,
+    }, h("b", {}, h("span", {}, g.name))));   // the b carries the payline's diamonds
   }
   rows.replaceChildren(...out);
 }
@@ -408,7 +419,9 @@ function cardContents(g) {
   const details = h("div", { class: "rl-card-details" },
     h("div", { class: "rl-card-meta" }, shown.year ? h("span", { class: "rl-year" }, shown.year) : null,
       consoleLine(shown)),
-    challenge ? h("p", { class: "rl-challenge" }, `${challenge.name} \u00b7 ${challenge.note}`) : null);
+    challenge ? h("p", { class: "rl-challenge" }, `${challenge.name} \u00b7 ${challenge.note}`) : null,
+    // What to play, for games where it isn't obvious (howto.yaml rule): the game's own, else its series'.
+    shown.rule || g.rule ? h("p", { class: "rl-rule" }, shown.rule || g.rule) : null);
   return [
     h("div", { class: `rl-card-main${series ? " series" : ""}` },
       h("div", { class: "rl-card-info" },
@@ -567,13 +580,7 @@ function pull() {
   sounds.lever();
   spinning = true;
   help("");
-  setTimeout(() => {   // the arm hits bottom: the machine jolts and the reel lets go
-    const machine = document.querySelector(".rl-machine");
-    machine?.classList.remove("jolt");
-    void machine?.offsetWidth;
-    machine?.classList.add("jolt");
-    spin();
-  }, LEVER_MS * LEVER_SPIN_AT);
+  setTimeout(spin, LEVER_MS * LEVER_SPIN_AT);   // the arm reaches bottom: the reel lets go
 }
 
 function spin() {

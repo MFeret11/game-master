@@ -35,6 +35,7 @@ Kart.z64:
   tagline: Kart racing
   mode: VS
   steps: [Choose 2 players, Pick VS]
+  rule: One race, not a cup
 Brawl.iso: not a mapping, ignored
 """)
     return folder
@@ -49,6 +50,7 @@ def test_categories_follow_the_gamelist_order(tmp_path):
     kart, brawl = cats[0].games[0], cats[1].games[0]
     assert (kart.tagline, kart.mode, kart.steps) == ("Kart racing", "VS", ["Choose 2 players", "Pick VS"])
     assert (brawl.tagline, brawl.mode, brawl.steps) == ("", "", [])
+    assert (kart.rule, brawl.rule) == ("One race, not a cup", "")   # only where it isn't obvious
 
 
 def test_the_card_gets_the_year_from_the_release_date(tmp_path):
@@ -93,7 +95,7 @@ def client(tmp_path, monkeypatch):
 def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0", "box": None,
-                                                     "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"],
+                                                     "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"], "rule": "One race, not a cup",
                                                      "formats": ["1v1", "2v2", "ffa"], "system": "n64", "console": "Nintendo 64",
                                                      "logo": None, "year": "1996", "played": False, "versions": []}
     assert "challenges" not in str(data)
@@ -139,7 +141,7 @@ def add_series(folder: Path) -> None:
     (folder / "Fighting" / "Lonely").mkdir()
     (folder / "Fighting" / "Lonely" / "Solo.iso").write_bytes(b"rom")
     with (folder / "howto.yaml").open("a") as f:
-        f.write("Street Kombat:\n  tagline: Punching\nSK3.iso:\n  mode: Versus\n  formats: [2v2, 1v1]\n"
+        f.write("Street Kombat:\n  tagline: Punching\n  rule: Two rounds\nSK3.iso:\n  mode: Versus\n  formats: [2v2, 1v1]\n"
                 "SK2.iso:\n  formats: [1v1, team-of-9]\n")
 
 
@@ -151,6 +153,7 @@ def test_a_series_is_one_game_with_versions(tmp_path):
     assert [v.name for v in fighting.games[1].versions] == ["Solo"]
     series = fighting.games[2]
     assert series.tagline == "Punching"
+    assert series.rule == "Two rounds" and series.versions[0].rule == ""   # the page falls back to the series'
     assert [v.name for v in series.versions] == ["SK2", "SK3"]
     assert series.versions[1].mode == "Versus"
 
