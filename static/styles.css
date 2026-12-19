@@ -501,10 +501,10 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; padding-bottom: 6vh;
 }
-.title-small { height: 12vh; margin-bottom: 1vh; animation: title-drop .6s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
+.title-small { height: 6.6vh; margin-bottom: 3vh; animation: title-drop .6s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
 .title-big { position: relative; animation: title-slam .5s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
 .title-big img { display: block; height: 34vh; }
-.title-screen.quarrel .title-small { height: 9vh; margin-bottom: 0; }
+.title-screen.quarrel .title-small { height: 5vh; margin-bottom: 2vh; }
 .title-screen.quarrel .title-big img { height: 52vh; }
 .title-shine {
   position: absolute; inset: 0; mix-blend-mode: overlay;
@@ -733,7 +733,7 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 .rl-year { font-family: var(--reel-font); font-size: 3.4vh; letter-spacing: .2em; color: var(--brass-light); }
 .rl-console { margin: 0; height: 5vh; flex: none; display: flex; align-items: center; }
 .rl-console img { height: 100%; max-width: 16vw; object-fit: contain; object-position: left;
-  filter: drop-shadow(0 0 .5vh rgba(255,255,255,.7)) drop-shadow(0 0 1.5vh rgba(255,255,255,.35)); }   /* dark logos (PS2) stay readable */
+  filter: drop-shadow(0 0 .3vh rgba(255,255,255,.95)) drop-shadow(0 0 .9vh rgba(255,255,255,.8)) drop-shadow(0 0 2vh rgba(255,255,255,.4)); }   /* dark logos (PS2) stay readable */
 .rl-console span { font-size: 3vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 /* The challenge, between brass rules. */
 .rl-challenge { margin: 1.8vh 0 0; padding: .8vh 0; align-self: flex-start; font-family: var(--reel-font); font-size: 3.4vh;
@@ -743,8 +743,8 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 .rl-rule { margin: 1.4vh 0 0; font-family: var(--reel-font); font-size: 3vh; font-weight: 500; letter-spacing: .06em;
   color: #f6ecd6; }
 .rl-versions { position: relative; flex: 1; min-height: 0; overflow: hidden; list-style: none; margin: 1.8vh 0 0; padding: 0;
-  font-size: 3.2vh; line-height: 1.2; font-weight: 700; color: var(--soft-text); }
-.rl-versions li { padding: .3vh 1vw; border-left: .6vh solid transparent; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  font-family: var(--reel-font); font-size: 3.2vh; line-height: 1.25; font-weight: 500; letter-spacing: .04em; color: var(--soft-text); }
+.rl-versions li { padding: .3vh 1vw; border-left: .6vh solid transparent; text-wrap: balance; }   /* a long name takes two lines */
 .rl-versions li.focus { color: #f6ecd6; border-left-color: var(--brass); background: rgba(195,160,90,.14); }
 /* The art: a fixed space, so the card doesn't move as a series' art changes. The
    frame takes the screenshot's own size, so the box sits on its corner. */
@@ -761,8 +761,8 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
   box-shadow: 0 0 0 .25vh rgba(195,160,90,.6), 0 1.5vh 3vh rgba(0,0,0,.55); }
 .rl-box { position: absolute; left: -4vw; bottom: -1.2vh; height: 64%; max-width: 60%; object-fit: contain;
   border-radius: .5vh; box-shadow: 0 0 0 .2vh rgba(0,0,0,.6), 0 1.5vh 3vh rgba(0,0,0,.7); }
-.rl-count { margin: 1.5vh 0 0; font-size: 3vh; color: var(--brass-light); font-weight: 700; }
-.rl-pads { margin: 1.8vh 0 0; font-size: 3vh; font-weight: 700; color: #ff8a8a; }
+.rl-count { margin: 1.5vh 0 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .05em; color: var(--brass-light); font-weight: 500; }
+.rl-pads { margin: 1.8vh 0 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .05em; font-weight: 500; color: #f6ecd6; }
 .rl-pads.ready { color: #8be28b; }
 .rl-card-foot { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 3vw;
   padding-top: 1.5vh; border-top: .2vh solid rgba(195,160,90,.3); }
@@ -918,11 +918,23 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 @font-face { font-family: "League Gothic"; src: url(/static/fonts/LeagueGothic.ttf) format("truetype"); }
 /* One steady dark colour round the cabinet. The room-dimming while a reel slows
    only reached the strips beside the cabinet, so it is off in this look. */
-body.rl.rl-cabinet { background: #120c0f; }
+/* A single warm spotlight from above, as if the cabinet stood on a stage, and
+   the pool it makes on the floor round the cabinet's foot. */
+body.rl.rl-cabinet { background:
+  radial-gradient(ellipse 62% 20% at 50% 100%, rgba(233, 180, 76, .3), rgba(233, 180, 76, .1) 60%, transparent 100%),
+  radial-gradient(ellipse 72% 115% at 50% -15%, rgba(255, 214, 150, .34), rgba(255, 214, 150, .12) 55%, transparent 85%),
+  #0d0809; }
 body.rl.rl-cabinet .rl-dark { display: none; }
+/* Resting (left alone a while): the room dims over everything but the spotlight
+   on the cabinet, and the cabinet drifts slowly, a few pixels at a time. */
+body.rl::after { content: ""; position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 70% 90% at 50% 40%, rgba(0, 0, 0, .55), rgba(0, 0, 0, .8));
+  transition: opacity .4s ease-out; }
+body.rl.resting::after { opacity: 1; transition: opacity 6s ease-in; }
+body.rl.resting .rl-cab { transition: transform 20s ease-in-out; }
 .rl-cab { --u: calc(min(100vw, 177.78vh) / 1600);
   position: fixed; left: 50%; top: 50%; z-index: 2; width: calc(var(--u) * 1600); height: calc(var(--u) * 900);
-  transform: translate(-50%, -50%); }
+  transform: translate(calc(-50% + var(--drift-x, 0px)), calc(-50% + var(--drift-y, 0px))); }
 .rl-cab-drawing, .rl-cab-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .rl-cab-screen, .rl-cab-help { position: absolute; }
 /* The marquee: CHALLENGE CASINO in theatre letter-board tiles, hung straight on two rails. */
@@ -947,22 +959,55 @@ body.rl.rl-cabinet .rl-dark { display: none; }
 .rl-cab-screen .rl-reels { border-radius: calc(var(--u) * 8); }
 /* Narrower reels than the classic machine's, so names are a little smaller and
    tighter; a long one may take two lines. */
-.rl-cab .rl-row { font-size: calc(var(--u) * 38); letter-spacing: .09em; }
-.rl-cab .rl-row.long { font-size: calc(var(--u) * 30); letter-spacing: .05em; }
-.rl-cab .rl-reel[data-reel="0"] .rl-row { font-size: calc(var(--u) * 34); letter-spacing: .05em; }
+.rl-cab .rl-row { --size: calc(var(--u) * 38); letter-spacing: .09em; }
+.rl-cab .rl-row.long { --size: calc(var(--u) * 30); letter-spacing: .05em; }
+.rl-cab .rl-reel[data-reel="0"] .rl-row { --size: calc(var(--u) * 34); letter-spacing: .05em; }
+/* Then smaller still if it must be: until the longest word (--w characters, from
+   fitVars in roulette.js) fits across the reel, and the whole name (--n) fits two
+   lines; a name too long to be read at two lines (Teenage Mutant Ninja Turtles:
+   Tournament Fighters) takes three, as large as three fit in the row. A reel letter
+   is at most about --fit-letter of the font size wide, spacing included; the 1.8 and
+   2.7 allow for lines that don't break evenly. --fit-width is the row less its padding. */
+.rl-cab .rl-reel { container-type: inline-size; --fit-letter: .68; --fit-width: calc(100cqw - 4vw); }
+.rl-cab .rl-reel[data-reel="0"] { --fit-width: calc(100cqw - .8vw); --fit-letter: .55; }   /* less spacing there */
+.rl-cab .rl-reel:not(.empty) .rl-row {
+  --fit-two: calc(var(--fit-width) * 1.8 / (var(--n, 1) * var(--fit-letter)));
+  --fit-three: min(calc(var(--fit-width) * 2.7 / (var(--n, 1) * var(--fit-letter))), calc(var(--row) / 3.3));
+  font-size: min(var(--size), calc(var(--fit-width) / (var(--w, 1) * var(--fit-letter))),
+    max(var(--fit-two), var(--fit-three))); }
+.rl-cab .rl-row span { text-wrap: balance; -webkit-line-clamp: 3; }   /* even lines, never one word left alone */
 /* The button help, printed along the control panel's front edge. */
 body.rl-cabinet .rl-help { bottom: calc((100vh - min(100vh, 56.25vw)) / 2 + min(100vh, 56.25vw) * .022);
-  font-family: var(--reel-font); font-size: min(2.8vh, 1.575vw); letter-spacing: .08em; color: var(--cream);
+  /* Across the front strip (--help-x, --help-w: cabinet.js HELP, set by roulette.js), in the cabinet's units. */
+  --u: calc(min(100vw, 177.78vh) / 1600); right: auto;
+  left: calc((100vw - var(--u) * 1600) / 2 + var(--u) * var(--help-x, 0)); width: calc(var(--u) * var(--help-w, 1600));
+  font-family: var(--reel-font); font-size: min(2.5vh, 1.406vw); letter-spacing: .06em; color: var(--cream);
   text-shadow: 0 0 .3em #17100f, 0 0 .6em #17100f; }
-.rl-cab-front { pointer-events: none; }
+/* The winner's moment (body.celebrate, WIN_MS): the sign's bulbs chase round, the
+   letter tiles light up in a wave, the stars glow and the game's row pulses gold.
+   No flash, no shake. */
+@keyframes rl-chase { 0%, 49% { fill: #fff6c8; filter: url(#rl-glow); } 50%, 100% { fill: #7a6440; filter: none; } }
+body.celebrate .rl-cab-bulb { animation: rl-chase .4s steps(1) infinite; animation-delay: calc(var(--i) * -.04s); }
+@keyframes rl-star-glow { to { fill: #fff2b8; filter: url(#rl-glow); } }
+body.celebrate .rl-cab-star { animation: rl-star-glow .2s ease-in-out infinite alternate; }
+@keyframes rl-tile-glow { 0%, 100% { background: #fffaf0; box-shadow: none; }
+  40% { background: #ffe9a0; box-shadow: 0 0 calc(var(--u) * 10) #fff3c4, 0 0 calc(var(--u) * 26) #ffc23d; } }
+body.celebrate .rl-letter { animation: rl-tile-glow .28s ease-in-out 2; animation-delay: calc(var(--i) * .015s); }
+@keyframes rl-win-row { 0%, 100% { box-shadow: inset 0 0 0 rgba(255, 207, 85, 0); }
+  50% { box-shadow: inset 0 0 calc(var(--row) * .5) rgba(255, 207, 85, .75), 0 0 calc(var(--row) * .4) rgba(255, 207, 85, .6); } }
+body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 3; }
+
+/* The joystick stands in front of the glass, so it goes over the reels and their shading. */
+.rl-cab-front { pointer-events: none; z-index: 10; }
 /* The card in the cabinet's screen: a smaller window than the classic machine's,
    so the art column is narrower and the words a little smaller. */
 .rl-cab .rl-winner-card { gap: 1.8vh; padding: 2.6vh 2.6vw 2.2vh; }
 .rl-cab .rl-card-main { gap: 2vw; }
 .rl-cab .rl-art { width: 25vw; }
-.rl-cab .rl-shot { max-width: 25vw; max-height: 31vh; }
-.rl-cab .rl-card-main.series .rl-art { width: 23vw; }
-.rl-cab .rl-card-main.series .rl-shot { max-width: 23vw; max-height: 20vh; }
+/* Sized by height, so a small screenshot (old consoles' are 320 x 224) is drawn as big as a large one. */
+.rl-cab .rl-shot { height: 31vh; width: auto; max-width: 25vw; object-fit: contain; }
+.rl-cab .rl-card-main.series .rl-art { width: 27vw; }
+.rl-cab .rl-card-main.series .rl-shot { height: 27vh; max-width: 27vw; }
 .rl-cab .rl-box { left: -2.6vw; }
 .rl-cab .rl-card-info h2 { font-size: 4.4vh; }
 .rl-cab .rl-challenge { font-size: 3vh; letter-spacing: .1em; }
@@ -970,3 +1015,30 @@ body.rl-cabinet .rl-help { bottom: calc((100vh - min(100vh, 56.25vw)) / 2 + min(
 .rl-cab .rl-console { height: 4.4vh; }
 .rl-cab .rl-versions { font-size: 2.9vh; }
 .rl-cab .rl-card-foot .rl-pads, .rl-cab .rl-card-foot .rl-count { font-size: 2.5vh; }
+/* The card in the cabinet: black lacquer, cream and gold like the cabinet's own trim,
+   in its lettering (League Gothic names, Oswald details). The console still shows:
+   its colours (CONSOLE_COLORS) run in a stripe along the top of the screen and
+   glow up from the bottom left, behind the words, where the screenshot can't hide them. */
+.rl-cab .rl-screen {
+  background: linear-gradient(90deg, var(--screen-b), var(--screen-a) 50%, var(--screen-b)) top / 100% calc(var(--u) * 9) no-repeat,
+    radial-gradient(ellipse 60% 95% at 18% 92%, color-mix(in srgb, var(--screen-a) 50%, transparent),
+      color-mix(in srgb, var(--screen-b) 28%, transparent) 45%, transparent 75%),
+    radial-gradient(ellipse at 50% 40%, #2c1c1a, #17100f 75%);
+  box-shadow: 0 0 0 .35vh var(--brass), 0 0 0 .55vh var(--brass-dark), inset 0 0 0 .3vh #e9b44c; }
+.rl-cab .rl-winner-card { padding-top: calc(2.6vh + var(--u) * 9); }
+.rl-cab .rl-card-info .rl-sub { font-family: "League Gothic", var(--reel-font); font-size: 3.4vh; line-height: 1;
+  letter-spacing: .08em; color: #e9b44c; }
+.rl-cab .rl-card-info h2 { margin-top: .9vh; font-family: "League Gothic", var(--reel-font); font-weight: 400; font-size: 7.6vh;
+  line-height: .95; letter-spacing: .01em; text-transform: uppercase; color: #fbecd0; }
+.rl-cab .rl-card-info h2.long { font-size: 5.4vh; }
+.rl-cab .rl-card-info { overflow: hidden; }   /* never runs into the controllers line */
+.rl-cab .rl-year { font-size: 2.9vh; font-weight: 500; letter-spacing: .12em; color: #e9b44c; }
+.rl-cab .rl-challenge { font-size: 2.8vh; font-weight: 600; letter-spacing: .1em; color: #fbecd0;
+  border-top: .22vh solid #b8862f; border-bottom: .22vh solid #b8862f; }
+.rl-cab .rl-rule { color: #fbecd0; }
+.rl-cab .rl-versions li.focus { color: #fbecd0; border-left-color: #e9b44c; background: rgba(233,180,76,.14); }
+.rl-cab .rl-shot { box-shadow: 0 0 0 .3vh #e9b44c, 0 1.5vh 3vh rgba(0,0,0,.55); }
+.rl-cab .rl-box { box-shadow: 0 0 0 .3vh #e9b44c, 0 1.5vh 3vh rgba(0,0,0,.7); }
+.rl-cab .rl-card-foot { border-top: .12vh solid #b8862f; }
+.rl-cab .rl-card-foot .rl-pads { color: #d9c8b2; }
+.rl-cab .rl-card-foot .rl-pads.ready { color: #8be28b; }

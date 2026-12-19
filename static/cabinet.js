@@ -67,33 +67,41 @@ const star = (c, r) => closed(Array.from({ length: 10 }, (_, i) => {
   return [c[0] + Math.cos(a) * k, c[1] + Math.sin(a) * k];
 }));
 
-// The top's Deco sunburst: thin gold rays fanning back from the middle of its
-// front edge (they meet under the gold trim), inside a gold inset border. Drawn flat in the top's own units, u
-// across and v back (z), then laid on the top.
-const onRoof = `matrix(${S} 0 ${-0.55 * S} ${-0.18 * S} ${OX} ${OY})`;
+// The top's Deco sunburst: a small gold half-sun at the middle of the gold trim
+// along the top's front edge, thin gold rays fanning back from it, and a gold
+// border round the other three sides. The rays are spaced evenly as the eye sees
+// them (on screen), not on the top itself: laid on the slanted top, even spacing
+// would crowd the rays on the left.
 const ROOF_INSET = 16, RAYS = 23;
+const TRIM_DEPTH = 36;                   // the gold trim along the top's front edge
+const SUN = { rx: 30, ry: 11 };          // the half-sun, in screen units
 function roofDeco() {
-  const [x0, x1, z0, z1] = [ROOF_INSET, W - ROOF_INSET, MZ + 40 + ROOF_INSET * 0.6, DEPTH - ROOF_INSET];
-  const hub = [W / 2, MZ + 40];
-  const reach = 2 * W;   // long enough to cross the border; the clip trims each ray
+  const [x0, x1, z0, z1] = [ROOF_INSET, W - ROOF_INSET, MZ + TRIM_DEPTH, DEPTH - ROOF_INSET];
+  const hub = pt(W / 2, 0, MZ + TRIM_DEPTH);
+  const reach = 2000;   // long enough to cross the border; the clip trims each ray
   const rays = Array.from({ length: RAYS }, (_, i) => {
-    const a = (Math.PI * (i + 1)) / (RAYS + 1);
-    return line(hub, [hub[0] + Math.cos(a) * reach, hub[1] + Math.sin(a) * reach]);
+    const a = (Math.PI * (i + 1)) / (RAYS + 1), c = Math.cos(a), sn = Math.sin(a);
+    const start = 4 + 1 / Math.hypot(c / SUN.rx, sn / SUN.ry);   // just outside the half-sun
+    return line([hub[0] + c * start, hub[1] - sn * start], [hub[0] + c * reach, hub[1] - sn * reach]);
   }).join(" ");
-  const box = `M${x0} ${z0} H${x1} V${z1} H${x0} Z`;
-  const inner = `M${x0 + 7} ${z0 + 7} H${x1 - 7} V${z1 - 7} H${x0 + 7} Z`;
-  return `<g transform="${onRoof}" fill="none" stroke-linecap="butt">
-    <clipPath id="rl-roof-clip"><path d="${inner}"/></clipPath>
-    <path d="${rays}" stroke="${GOLD}" stroke-width="1.6" opacity=".55" clip-path="url(#rl-roof-clip)" vector-effect="non-scaling-stroke"/>
-    <path d="${box}" stroke="${GOLD}" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
-    <path d="${inner}" stroke="${GOLD}" stroke-width="1.2" opacity=".8" vector-effect="non-scaling-stroke"/>
+  // The border runs up the sides and along the back; the gold trim is its front.
+  const border = (k) => `M${pt(x0 + k, 0, z0).join(" ")} L${pt(x0 + k, 0, z1 - k).join(" ")} L${pt(x1 - k, 0, z1 - k).join(" ")} L${pt(x1 - k, 0, z0).join(" ")}`;
+  const sun = `M${hub[0] - SUN.rx} ${hub[1]} A${SUN.rx} ${SUN.ry} 0 0 1 ${hub[0] + SUN.rx} ${hub[1]} Z`;
+  return `<clipPath id="rl-roof-clip"><polygon points="${quad([x0 + 7, 0, z0], [x1 - 7, 0, z0], [x1 - 7, 0, z1 - 7], [x0 + 7, 0, z1 - 7])}"/></clipPath>
+  <g fill="none" stroke="${GOLD}" stroke-linecap="butt" stroke-linejoin="miter">
+    <path d="${rays}" stroke-width="1.6" opacity=".55" clip-path="url(#rl-roof-clip)"/>
+    <path d="${border(0)}" stroke-width="3.8"/>
+    <path d="${border(7)}" stroke-width="1.9" opacity=".8"/>
+    <path d="${sun}" fill="${GOLD}" stroke="none"/>
   </g>`;
 }
 
 // The front strip's Deco fans: rows of half-round fans with ribs, each row laid
 // over the bottom of the one behind it, so only each fan's upper part shows.
-// Faint, so the button help printed over them still reads first.
+// They fade out toward the middle, where the button help is printed, so the
+// help reads on plain lacquer and the fans show as the strip's two ends.
 const FAN_R = 24, FAN_ROW = 16, FAN_RIBS = 8;
+const FAN_ENDS = 0.1;    // how far in from each end the fans fade out, as a share of the strip
 function frontDeco() {
   const [l, t] = pt(T, PY + 50, 0), [r, b] = pt(W - T, PY + 110, 0);
   const arc = (cx, cy, k) => `M${cx - k} ${cy} A${k} ${k} 0 0 1 ${cx + k} ${cy}`;
@@ -110,27 +118,28 @@ function frontDeco() {
     for (let x = l + (row % 2 ? FAN_R : 0); x < r + FAN_R; x += 2 * FAN_R) fans += fan(x, y);
   }
   return `<clipPath id="rl-front-clip"><rect x="${l}" y="${t}" width="${r - l}" height="${b - t}"/></clipPath>
-  <g clip-path="url(#rl-front-clip)" stroke="${GOLD_DARK}" stroke-width="1.3" opacity=".5">${fans}</g>
+  <linearGradient id="rl-front-fade" gradientUnits="userSpaceOnUse" x1="${l}" x2="${r}" y1="0" y2="0">
+    <stop offset="0" stop-color="#fff"/><stop offset="${FAN_ENDS}" stop-color="#fff" stop-opacity="0"/>
+    <stop offset="${1 - FAN_ENDS}" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>
+  <mask id="rl-front-mask"><rect x="${l}" y="${t}" width="${r - l}" height="${b - t}" fill="url(#rl-front-fade)"/></mask>
+  <g clip-path="url(#rl-front-clip)" mask="url(#rl-front-mask)" stroke="${GOLD_DARK}" stroke-width="1.3" opacity=".7">${fans}</g>
   <path d="${line([l, t + 5], [r, t + 5])}" stroke="${GOLD}" stroke-width="2.5"/>`;
 }
 
-// A gold Deco quarter-fan low in the side panel's back corner, the three stripes
-// rising out of it. Drawn flat on the side (the plane x = 0) in its own units,
-// u = z (back) and v = y (down), then laid on the side.
-const onSide = `matrix(${-0.55 * S} ${-0.18 * S} 0 ${S} ${OX} ${OY})`;
-const SIDE_FAN = { y: 540, r: 46, ribs: 5 };   // its corner sits on the back edge, at y
+// A gold Deco quarter-fan in the side panel's bottom back corner, square to the
+// panel's back edge and the bottom of the TV, the three stripes rising out of it.
+// Drawn straight on screen (not laid on the side), so it sits in the corner.
+const SIDE_FAN_R = 54, SIDE_FAN_RIBS = 5;
 function sideFan() {
-  const { y, r, ribs } = SIDE_FAN, z = DEPTH;
-  const quarter = (k) => `M${z - k} ${y} A${k} ${k} 0 0 1 ${z} ${y - k}`;
-  const rib = Array.from({ length: ribs - 1 }, (_, i) => {
-    const a = Math.PI * (1 + (i + 1) / (2 * ribs));
-    return line([z + Math.cos(a) * r * 0.34, y + Math.sin(a) * r * 0.34], [z + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78]);
+  const [cx] = pt(0, 0, DEPTH), cy = 900, r = SIDE_FAN_R;
+  const quarter = (k) => `M${cx} ${cy - k} A${k} ${k} 0 0 1 ${cx + k} ${cy}`;
+  const rib = Array.from({ length: SIDE_FAN_RIBS - 1 }, (_, i) => {
+    const a = (Math.PI / 2) * ((i + 1) / SIDE_FAN_RIBS), c = Math.cos(a), sn = Math.sin(a);
+    return line([cx + c * r * 0.34, cy - sn * r * 0.34], [cx + c * r * 0.78, cy - sn * r * 0.78]);
   }).join(" ");
-  return `<g transform="${onSide}" stroke-linecap="butt" vector-effect="non-scaling-stroke">
-    <path d="${quarter(r)} L${z} ${y} Z" fill="${LACQUER}" stroke="${INK}" stroke-width="4" vector-effect="non-scaling-stroke"/>
-    <path d="${quarter(r * 0.86)} ${rib}" fill="none" stroke="${GOLD}" stroke-width="1.8" vector-effect="non-scaling-stroke"/>
-    <path d="${quarter(r * 0.24)} L${z} ${y} Z" fill="${GOLD}" stroke="none"/>
-  </g>`;
+  return `<path d="${quarter(r)} L${cx} ${cy} Z" fill="${LACQUER}" stroke="${INK}" stroke-width="5"/>
+  <path d="${quarter(r * 0.86)} ${rib}" fill="none" stroke="${GOLD}" stroke-width="2.6" stroke-linecap="butt"/>
+  <path d="${quarter(r * 0.24)} L${cx} ${cy} Z" fill="${GOLD}" stroke="none"/>`;
 }
 
 // The buttons: [x across, t down the panel, colour].
@@ -162,17 +171,34 @@ function button(c, fill) {
     + `<ellipse cx="${(hx - S * 4).toFixed(1)}" cy="${(hy - S * 2.4).toFixed(1)}" rx="${S * 4}" ry="${S * 1.8}" fill="#fff" opacity=".7" stroke="none"/>`;
 }
 
-// The trophy, painted flat on the panel: a gold cup with handles on a stepped
-// base, drawn upright in the panel's own units (its top toward the screen).
-const TROPHY = `<g stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" vector-effect="non-scaling-stroke">
-  <path d="M-15 -26 C-27 -26 -27 -10 -12 -7 M15 -26 C27 -26 27 -10 12 -7" fill="none" stroke="${INK}" stroke-width="7"/>
-  <path d="M-15 -26 C-27 -26 -27 -10 -12 -7 M15 -26 C27 -26 27 -10 12 -7" fill="none" stroke="${GOLD}" stroke-width="3.2"/>
-  <path d="M-17 -30 H17 C17 -12 9 -3 0 -2 C-9 -3 -17 -12 -17 -30 Z" fill="${GOLD}"/>
-  <path d="M-11 -26 C-11 -15 -7 -9 -3 -7" fill="none" stroke="#fbe3a6" stroke-width="2.4"/>
-  <path d="M-3 -2 H3 V7 H-3 Z" fill="${GOLD_DARK}"/>
-  <path d="M-10 7 H10 V12 H-10 Z" fill="${GOLD}"/>
-  <path d="M-14 12 H14 V19 H-14 Z" fill="${GOLD_DARK}"/>
-  <path d="${star([0, -18], 5)}" fill="${CREAM}" stroke-width="1.4"/>
+// The trophy, painted flat on the panel: the party's real one. A tall fluted gold
+// cup with scroll handles, a short fluted stem on a round foot, on a black block
+// whose front is all gold: GAME MASTER across the top, then the winners' plates
+// in two columns of five either side of a black bar (left blank).
+// Drawn upright in the panel's own units, its top toward the screen.
+const PLINTH = "#1d1416";
+const handle = (side) => {
+  const k = side;   // -1 left, 1 right
+  return `M${12 * k} -33 C${17 * k} -39 ${23 * k} -39 ${23 * k} -34 C${23 * k} -31 ${19 * k} -31 ${19 * k} -34 `
+    + `M${21 * k} -32 C${22 * k} -24 ${17 * k} -18 ${9 * k} -16 C${7 * k} -15.5 ${6 * k} -18 ${8 * k} -18.5`;
+};
+const PLATE_ROWS = [1, 2, 3, 4].map((i) => `M-10.4 ${10.6 + i * 2.08} H10.4`).join(" ");   // five rows under the title
+const FLUTES = [-2, -1, 0, 1, 2].map((k) => `M${k * 5.4} -38.5 Q${k * 3.4} -24 ${k * 1.3} -12`).join(" ");
+export const TROPHY = `<g stroke="${INK}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke">
+  <path d="M-15 22 H15 V26 H-15 Z" fill="${PLINTH}"/>
+  <path d="M-13 6 H13 V22 H-13 Z" fill="${PLINTH}"/>
+  <path d="M-11 7.5 H11 V21 H-11 Z" fill="${GOLD}" stroke-width="1.2"/>
+  <path d="M-10.4 10.6 H10.4 ${PLATE_ROWS}" fill="none" stroke="${GOLD_DARK}" stroke-width="0.7" opacity=".5"/>
+  <path d="M-0.6 11.4 H0.6 V21 H-0.6 Z" fill="${PLINTH}" stroke="none"/>
+  <path d="${handle(-1)} ${handle(1)}" fill="none" stroke-width="7"/>
+  <path d="${handle(-1)} ${handle(1)}" fill="none" stroke="${GOLD}" stroke-width="3.2"/>
+  <path d="M-8 6 C-8 2.5 -5 1 0 1 C5 1 8 2.5 8 6 Z" fill="${GOLD}"/>
+  <path d="M-3.2 1 C-1.6 -2.5 -1.6 -6 -3.2 -9 H3.2 C1.6 -6 1.6 -2.5 3.2 1 Z" fill="${GOLD}"/>
+  <path d="M-4.5 -9 H4.5 V-12 H-4.5 Z" fill="${GOLD_DARK}"/>
+  <path d="M-14.5 -40 C-14.5 -25 -8.5 -14 -3.5 -12 H3.5 C8.5 -14 14.5 -25 14.5 -40 Z" fill="${GOLD}"/>
+  <path d="${FLUTES}" fill="none" stroke="${GOLD_DARK}" stroke-width="1.3"/>
+  <path d="M-9.5 -37 C-9.5 -27 -6.5 -19 -3.5 -15" fill="none" stroke="#fbe3a6" stroke-width="2"/>
+  <path d="M-14.5 -40 H14.5" fill="none"/>
 </g>`;
 
 // The joystick, in its own layer over the screen: it stands in front of the glass.
@@ -187,16 +213,24 @@ function stick() {
 }
 
 function drawing() {
-  const edge = (x0, x1) => str([...FRONT.map(([z, y]) => pt(x0, y, z)), ...FRONT.slice().reverse().map(([z, y]) => pt(x1, y, z))]);
+  // A side's gold edge, in two pieces: beside the marquee, then from the screen
+  // down. The step between them faces down, out of sight from above.
+  // On the left, the marquee box's side stands in front of the top of the lower
+  // piece, so that piece goes down before the side panel, whose red cuts it off
+  // along the box's bottom edge.
+  const edge = (x0, x1, pts) => str([...pts.map(([z, y]) => pt(x0, y, z)), ...pts.slice().reverse().map(([z, y]) => pt(x1, y, z))]);
   const sideLight = "M" + FRONT.map(([z, y]) => pt(0, y, z + 10).map((v) => v.toFixed(1)).join(" ")).join(" L");
-  // They end inside the quarter-fan low in the back corner, rising out of it.
-  const stripes = [262, 278, 294].map((z) => line(pt(0, 20, z), pt(0, SIDE_FAN.y - 2, z)));
+  // They run down into the quarter-fan in the bottom back corner, which covers their ends.
+  const stripes = [262, 278, 294].map((z) => line(pt(0, 20, z), pt(0, 900, z)));
   // GAMEMASTER up the side panel (the plane x = 0), reading bottom to top, its
   // tops leaning toward the back like the panel.
   const artAt = pt(0, 267, 180);   // a little nearer the stripes than the front edge
   const art = `matrix(0 -1 0.95 0.31 ${artAt[0].toFixed(1)} ${artAt[1].toFixed(1)})`;
   const bulbY = [0, 0.25, 0.5, 0.75, 1].map((f) => STRIP + 11 + (MH - 2 * STRIP - 22) * f);
-  const bulbs = [T + 9, W - T - 9].flatMap((x) => bulbY.map((y) => oval(pt(x, y, MZ), 6, 6))).join(" ");
+  // Numbered round the sign, up the left side and down the right, so a win's chase runs round.
+  const bulbAt = [...bulbY.slice().reverse().map((y) => pt(T + 9, y, MZ)), ...bulbY.map((y) => pt(W - T - 9, y, MZ))];
+  const bulbs = bulbAt.map(([x, y], i) =>
+    `<circle class="rl-cab-bulb" style="--i: ${i}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6"/>`).join("");
   const stars = [T + 32, W - T - 32].map((x) => star(pt(x, MH / 2, MZ), 20)).join(" ");
   const [left, top, width, height] = SCREEN;
   // The arcade buttons, each a short plunger standing in a dark ring.
@@ -212,39 +246,53 @@ function drawing() {
   const shineFrom = pan(W / 2, 0), shineTo = pan(W / 2, 1);
 
   return `<svg class="rl-cab-art" viewBox="0 0 1600 900" aria-hidden="true" fill="none" stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+  <!-- The screen sits further back than the marquee, and the side
+       panel: it goes first, and the side, its gold edge and the marquee overlap it. -->
+  <polygon points="${quad([T, MH + 5, SZ], [W - T, MH + 5, SZ], [W - T, PY, SZ], [T, PY, SZ])}" fill="#3b2128"/>
+  <rect x="${left - 4}" y="${top - 4}" width="${width + 8}" height="${height + 8}" rx="10" fill="#050304" stroke="${GOLD}" stroke-width="5"/>
+  <polygon points="${edge(0, T, FRONT.slice(2))}" fill="${GOLD}"/>
   <polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}" fill="${CHERRY_DARK}"/>
-  <path d="${sideLight}" stroke="#c73348" stroke-width="10" stroke-linecap="butt"/>
-  <polygon points="${edge(0, T)}" fill="${GOLD}"/>
+  <clipPath id="rl-side-clip"><polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}"/></clipPath>
+  <path d="${sideLight}" stroke="#c73348" stroke-width="10" stroke-linecap="butt" clip-path="url(#rl-side-clip)"/>
+  <path d="M${pt(0, MH, MZ).join(" ")} L${pt(0, MH + 5, SZ).join(" ")} L${pt(0, MH + 60, SZ).join(" ")}" stroke-linejoin="miter"/>
+  <polygon points="${edge(0, T, FRONT.slice(0, 2))}" fill="${GOLD}"/>
   ${[GOLD, ORANGE, CREAM].map((c, i) => `<path d="${stripes[i]}" stroke="${c}" stroke-width="9" stroke-linecap="butt"/>`).join("")}
   ${sideFan()}
   <g transform="${art}" font-family="Shrikhand, serif" font-size="92" letter-spacing="8" text-anchor="middle" dominant-baseline="central">
     <text y="6" stroke="${INK}" stroke-width="24" fill="${INK}">GAMEMASTER</text>
-    <text stroke="${INK}" stroke-width="18" fill="${INK}">GAMEMASTER</text>
+    <text stroke="${INK}" stroke-width="22" fill="${INK}">GAMEMASTER</text>
     <text stroke="${ORANGE}" stroke-width="10" fill="${ORANGE}">GAMEMASTER</text>
     <text stroke="${INK}" stroke-width="4" fill="${CREAM}">GAMEMASTER</text>
   </g>
-  <polygon points="${edge(W - T, W)}" fill="${GOLD}"/>
-  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}" fill="${LACQUER}"/>
+  <polygon points="${edge(W - T, W, FRONT.slice(0, 2))}" fill="${GOLD}"/>
+  <polygon points="${edge(W - T, W, FRONT.slice(2))}" fill="${GOLD}"/>
+  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}" fill="${LACQUER}" stroke="none"/>
   ${roofDeco()}
   <defs><linearGradient id="rl-roof-shine" gradientUnits="userSpaceOnUse" x1="0" y1="${roofFrom[1]}" x2="0" y2="${roofTo[1]}">
     <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient></defs>
   <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}" fill="url(#rl-roof-shine)" stroke="none"/>
-  <polygon points="${quad([3, 0, MZ + 4], [W - 3, 0, MZ + 4], [W - 3, 0, MZ + 40], [3, 0, MZ + 40])}" fill="${GOLD}" stroke="none"/>
+  <polygon points="${quad([0, 0, MZ], [W, 0, MZ], [W, 0, MZ + TRIM_DEPTH], [0, 0, MZ + TRIM_DEPTH])}" fill="${GOLD}" stroke="none"/>
+  <path d="${line(pt(0, 0, MZ + TRIM_DEPTH), pt(W, 0, MZ + TRIM_DEPTH))}" stroke-width="2.5"/>
+  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}"/>
   <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="#ffd98a"/>
-  <polygon points="${quad([T + 70, STRIP + 14, MZ], [W - T - 70, STRIP + 14, MZ], [W - T - 70, MH - STRIP - 14, MZ], [T + 70, MH - STRIP - 14, MZ])}" fill="#fff6dc" stroke="none"/>
+  <defs><radialGradient id="rl-marquee-light"><stop offset="0" stop-color="#fff6dc"/><stop offset=".55" stop-color="#fff6dc" stop-opacity=".85"/>
+    <stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient></defs>
+  <ellipse cx="${MARQUEE[0]}" cy="${MARQUEE[1]}" rx="${S * (W / 2 - T - 30)}" ry="${S * (MH / 2 - STRIP + 6)}" fill="url(#rl-marquee-light)" stroke="none"/>
   <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, STRIP, MZ], [T, STRIP, MZ])}" fill="#c9ccd2"/>
   <polygon points="${quad([T, MH - STRIP, MZ], [W - T, MH - STRIP, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="#c9ccd2"/>
   <path d="${line(pt(T + 10, 4, MZ), pt(W - T - 10, 4, MZ))} ${line(pt(T + 10, MH - STRIP + 4, MZ), pt(W - T - 10, MH - STRIP + 4, MZ))}" stroke="#fff" stroke-width="3"/>
-  <path d="${bulbs}" fill="#fffdf5" stroke-width="3"/>
-  <path d="${stars}" fill="${GOLD}" stroke-width="3"/>
-  <polygon points="${quad([T, MH + 5, SZ], [W - T, MH + 5, SZ], [W - T, PY, SZ], [T, PY, SZ])}" fill="#3b2128"/>
-  <rect x="${left - 4}" y="${top - 4}" width="${width + 8}" height="${height + 8}" rx="10" fill="#050304" stroke="${GOLD}" stroke-width="5"/>
+  <defs><filter id="rl-glow" x="-150%" y="-150%" width="400%" height="400%">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"/>
+    <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 .8 0 0 0  0 0 .3 0 0  0 0 0 1.6 0" result="warm"/>
+    <feMerge><feMergeNode in="warm"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+  <g fill="#fffdf5" stroke-width="3">${bulbs}</g>
+  <path class="rl-cab-star" d="${stars}" fill="${GOLD}" stroke-width="3"/>
   <defs><linearGradient id="rl-panel-shine" gradientUnits="userSpaceOnUse" x1="0" y1="${shineFrom[1]}" x2="0" y2="${shineTo[1]}">
     <stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
   <polygon points="${quad([T, PY, SZ], [W - T, PY, SZ], [W - T, PY + 50, 0], [T, PY + 50, 0])}" fill="${CHERRY}"/>
   <polygon points="${quad([T, PY, SZ], [W - T, PY, SZ], [W - T, PY + 50, 0], [T, PY + 50, 0])}" fill="url(#rl-panel-shine)" stroke="none"/>
   ${trim}
-  <g transform="${onPanel(pan(W * 0.44, 0.52))} scale(1.4)">${TROPHY}</g>
+  <g transform="${onPanel(pan(W * 0.44, 0.48))}">${TROPHY}</g>
   <polygon points="${quad([T, PY + 50, 0], [W - T, PY + 50, 0], [W - T, PY + 110, 0], [T, PY + 110, 0])}" fill="${LACQUER}"/>
   ${frontDeco()}
   <polygon points="${quad([T, PY + 50, 0], [W - T, PY + 50, 0], [W - T, PY + 110, 0], [T, PY + 110, 0])}"/>
@@ -264,7 +312,8 @@ export function cabinet(h) {
   const front = document.createElement("div");
   front.className = "rl-cab-drawing rl-cab-front";
   front.innerHTML = stick();
-  const tiles = [..."CHALLENGE CASINO"].map((ch) => h("span", { class: ch === " " ? "rl-tile-gap" : "rl-letter" }, ch === " " ? "" : ch));
+  const tiles = [..."CHALLENGE CASINO"].map((ch, i) => (ch === " " ? h("span", { class: "rl-tile-gap" })
+    : h("span", { class: "rl-letter", style: `--i: ${i}` }, ch)));
   return h("div", { class: "rl-cab" },
     art,
     h("div", { class: "rl-letters", style: `left: calc(var(--u) * ${MARQUEE[0].toFixed(1)}); top: calc(var(--u) * ${MARQUEE[1].toFixed(1)})` }, ...tiles),

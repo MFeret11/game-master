@@ -3,9 +3,10 @@
     uv run --with pillow python tools/casino_art.py
 
 The menu shows the picture full screen while the casino loads, so it's drawn at
-the TV's own size (1920 x 1080). It's the casino itself: the page's own styles
-(static/styles.css) and fonts, rendered in headless Chromium, so the art always
-matches the machine on the TV. Writes into batocera/art/games/ (roulette-*.png,
+the TV's own size (1920 x 1080). It's the casino itself: the arcade cabinet from
+static/cabinet.js with the page's own styles and fonts, rendered in headless
+Chromium, so the art always matches the machine on the TV. The logo is the
+GAMEMASTER wordmark over the cabinet's CHALLENGE CASINO letter tiles. Writes into batocera/art/games/ (roulette-*.png,
 the names the menu's gamelist uses).
 """
 
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import io
+import math
 import sys
 import tempfile
 import time
@@ -28,86 +30,79 @@ WIDTH, HEIGHT = 1920, 1080
 THUMB = (640, 360)
 LOGO_BOX = (800, 300)   # the menu's logo (marquee) space
 
-TITLE = ("Challenge", "Casino")
-TAGLINE = "Challenge your foes"
-# What the reels show, top to bottom; the middle row is on the payline.
+# What the reels show, around the payline, the way the casino lays out a drum
+# (paintReel in static/roulette.js): each list runs from 3 rows above the bar to
+# 3 below, and the middle name is on the payline. The last reel is the active one.
 REELS = [
-    ["Free-for-all", "2 v 2", "1 v 1", "Free-for-all", "2 v 2"],
-    ["Puzzle", "Racing", "Sports", "Brawlers", "Shooters"],
-    ["Tennis", "Hockey", "Football", "Soccer", "Basketball"],
+    ["1 v 1", "2 v 2", "Free-for-all", "1 v 1", "2 v 2", "Free-for-all", "1 v 1"],
+    ["Brawlers", "Racing", "Shooters", "Sports", "Puzzle", "Minigames", "Brawlers"],
+    ["Soccer", "Tennis", "Basketball", "Football", "Hockey", "Flying Disc", "Skateboarding"],
 ]
-SIGN_BULBS = (14, 5)   # bulbs along the sign's top and side edges
+REEL_CURVE = 0.4   # as in static/roulette.js
+LONG_NAME = 15     # characters; longer names get the smaller letters (static/roulette.js)
 
-# Sizes for a still picture, in place of the page's (the machine is smaller here,
-# to share the screen with the title). Every bulb holds still, every third one lit.
+# A still picture: everything holds still, and the help line under the screen is empty.
 ART_CSS = """
-body.rl { margin: 0; }
-.art { position: fixed; inset: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 8.5vw 0 4.5vw; }
-.art-left { display: flex; flex-direction: column; align-items: center; gap: 3.4vh; }
-.art-left .gm { width: 22vw; filter: drop-shadow(0 .6vh 1.2vh rgba(0,0,0,.6)); }
-.art .rl-marquee { margin: 0; padding: 4vh 3.4vw 3.6vh; border-radius: 2.4vh; }
-.art .rl-bulbs { inset: 1.3vh; }
-.art .rl-bulb { width: 1.2vh; height: 1.2vh; margin: -.6vh 0 0 -.6vh; animation-play-state: paused; }
-.art .rl-title { font-size: 8.2vh; line-height: 1.1; }
-.art-tag { margin: 0; padding: 1.1vh 1.4vw; font-family: var(--reel-font); font-size: 3.2vh; letter-spacing: .32em;
-  text-transform: uppercase; color: var(--brass-light);
-  border-top: .25vh solid rgba(195,160,90,.6); border-bottom: .25vh solid rgba(195,160,90,.6); }
-.art .rl-machine { --row: 10.4vh; --reel-0: 10.5vw; --reel-1: 12.5vw; --reel-2: 14vw; padding: 3vh 1.8vw 4vh; }
-.art .rl-row { font-size: 3.4vh; letter-spacing: .08em; padding: 0 .4vw; white-space: nowrap; }
-.art .rl-row.in-bar span::before, .art .rl-row.in-bar span::after { margin: 0 .5em; }
-.art .rl-reel[data-reel="0"] .rl-row { font-size: 2.9vh; letter-spacing: .05em; }
-.art .rl-reel:not(.active) { filter: none; }
-.art .rl-reel:not(.active) .rl-bar { border-color: var(--brass); }
+*, *::before, *::after { animation-play-state: paused !important; transition: none !important; }
+/* No button help in a still picture, so the front strip keeps its fans all the way across. */
+.rl-cab-art g[mask] { mask: none; }
 """
 
+# The menu's logo: GAMEMASTER in its wordmark over the cabinet's own CHALLENGE CASINO
+# letter tiles. --u is the cabinet's drawing unit (static/styles.css, "Cabinet").
 LOGO_CSS = """
+@font-face { font-family: "Krona One"; src: url(/static/fonts/KronaOne.ttf) format("truetype"); }
 html, body { background: transparent !important; margin: 0; }
-.logo { display: inline-flex; flex-direction: column; align-items: center; gap: 18px; padding: 30px; }
-.logo img { width: 620px; }
-.logo h1 { margin: 0; font-family: var(--sign-font); font-weight: 700; font-size: 150px; line-height: 1.05; text-align: center;
-  letter-spacing: .1em; text-transform: uppercase; color: var(--cream); white-space: nowrap;
-  text-shadow: 0 5px 0 #1a0708, 0 0 10px rgba(0,0,0,.9), 0 0 28px rgba(0,0,0,.7); }
+.logo { display: inline-flex; flex-direction: column; align-items: center; gap: 26px; padding: 40px; --u: 2.1px; }
+.logo .rl-letters { position: relative; left: auto; top: auto; transform: none; }
+.wordmark { font-family: "Krona One", sans-serif; font-size: 80px; line-height: 1.15; letter-spacing: .12em;
+  margin-right: -.12em; white-space: nowrap; color: transparent;
+  background: linear-gradient(180deg, #fff 0%, #fff 35%, #eaf1fb 62%, #8fbfff 100%);
+  -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 0 10px rgba(143,191,255,.45)) drop-shadow(0 2px 0 rgba(0,0,0,.6)); }
 """
-
-
-def bulbs(across: int, down: int) -> str:
-    """The sign's bulbs, the way the page places them (bulbs() in static/roulette.js)."""
-    spots = ([((i + 0.5) / across, 0) for i in range(across)] + [(1, (i + 0.5) / down) for i in range(down)]
-             + [(1 - (i + 0.5) / across, 1) for i in range(across)] + [(0, 1 - (i + 0.5) / down) for i in range(down)])
-    return "".join(f'<span class="rl-bulb b{i % 3}" style="left: {x * 100}%; top: {y * 100}%"></span>'
-                   for i, (x, y) in enumerate(spots))
 
 
 def reel(k: int, names: list[str]) -> str:
-    rows = "".join(
-        f'<div class="rl-row{" in-bar" if i == 2 else ""}" '
-        f'style="top: calc(var(--row) * {i}); opacity: {max(0.25, 1 - abs(i - 2) * 0.28)}"><span>{n}</span></div>'
-        for i, n in enumerate(names))
-    active = " active" if k == len(REELS) - 1 else ""
-    return (f'<div class="rl-reel{active}" data-reel="{k}"><div class="rl-reel-rows">{rows}</div>'
+    """One reel, drawn like paintReel: rows squashed and dimmed as the drum turns away."""
+    mid = len(names) // 2
+    rows = []
+    for i, name in enumerate(names):
+        off = i - mid
+        angle = off * REEL_CURVE
+        y, squash = math.sin(angle) / REEL_CURVE, math.cos(angle)
+        cls = "rl-row" + (" in-bar" if off == 0 else "") + (" long" if len(name) > LONG_NAME else "")
+        rows.append(f'<div class="{cls}" style="top: calc(var(--row) * {y + 2:.3f}); transform: scaleY({squash:.3f}); '
+                    f'opacity: {0.3 + 0.7 * squash:.3f}; --w: {max(map(len, name.split()))}; --n: {len(name)}">'
+                    f'<b><span>{name}</span></b></div>')   # --w, --n: as fitVars in roulette.js
+    last = len(REELS) - 1
+    state = " active" if k == last else " decided"   # the earlier reels are chosen, the last one is up
+    return (f'<div class="rl-reel{state}" data-reel="{k}"><div class="rl-reel-rows">{"".join(rows)}</div>'
             '<div class="rl-bar"></div><div class="rl-arrow l"></div><div class="rl-arrow r"></div></div>')
 
 
 def picture_html() -> str:
+    """The casino as it opens on the TV: the cabinet from static/cabinet.js, reels in its screen."""
     reels = "".join(reel(k, names) for k, names in enumerate(REELS))
     return f"""<!doctype html><html><head><link rel="stylesheet" href="/static/styles.css">
-<style>{ART_CSS}</style></head><body class="rl"><div class="art">
-  <div class="art-left">
-    <img class="gm" src="/static/title/game-master.png" alt="">
-    <div class="rl-marquee"><div class="rl-bulbs">{bulbs(*SIGN_BULBS)}</div>
-      <h1 class="rl-title">{TITLE[0]}<br>{TITLE[1]}</h1></div>
-    <p class="art-tag">{TAGLINE}</p>
-  </div>
-  <div class="rl-machine"><div class="rl-reels">{reels}</div>
-    <div class="rl-lever"><div class="rl-lever-arm"><div class="rl-lever-knob"></div></div><div class="rl-lever-base"></div></div>
-  </div>
-</div></body></html>"""
+<style>{ART_CSS}</style></head><body class="rl rl-cabinet"><div class="rl-dark"></div>
+<main class="rl-main" id="main"></main><footer class="rl-help" id="help"></footer>
+<script type="module">
+import {{ h }} from "/static/live.js";
+import {{ cabinet }} from "/static/cabinet.js";
+const cab = cabinet(h);
+cab.querySelector(".rl-cab-screen").innerHTML = `<div class="rl-reels">{reels}</div>`;
+document.getElementById("main").append(cab);
+document.body.dataset.drawn = "1";
+</script></body></html>"""
 
 
 def logo_html() -> str:
+    tiles = "".join('<span class="rl-tile-gap"></span>' if ch == " " else f'<span class="rl-letter">{ch}</span>'
+                    for ch in "CHALLENGE CASINO")
     return f"""<!doctype html><html><head><link rel="stylesheet" href="/static/styles.css">
-<style>{LOGO_CSS}</style></head><body class="rl" style="background: transparent">
-<div class="logo"><img src="/static/title/game-master.png" alt=""><h1>{TITLE[0]}<br>{TITLE[1]}</h1></div></body></html>"""
+<style>{LOGO_CSS}</style></head><body class="rl rl-cabinet" style="background: transparent">
+<div class="logo"><div class="wordmark">GAMEMASTER</div><div class="rl-letters">{tiles}</div></div></body></html>"""
 
 
 def render(browser: Browser, url: str, html: str, size: tuple[int, int], clear: bool) -> Image.Image:
@@ -119,6 +114,9 @@ def render(browser: Browser, url: str, html: str, size: tuple[int, int], clear: 
     time.sleep(2)
     frame = b.call("Page.getFrameTree", s)["frameTree"]["frame"]["id"]
     b.call("Page.setDocumentContent", s, frameId=frame, html=html)
+    page.js("new Promise((go) => { const t0 = Date.now(); (function wait() { "
+            "if (!document.querySelector('script[type=module]') || document.body.dataset.drawn || Date.now() - t0 > 5000) go(); "
+            "else setTimeout(wait, 50); })(); })")
     page.js("Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => 0))])"
             ".then(() => new Promise((go) => setTimeout(go, 500)))")
     shot = b.call("Page.captureScreenshot", s, format="png")["data"]

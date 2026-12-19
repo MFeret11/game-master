@@ -37,7 +37,7 @@
 
 import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
-import { cabinet, pullStick } from "/static/cabinet.js";
+import { cabinet, pullStick, HELP } from "/static/cabinet.js";
 
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_SERIES_S = 20;  // longer for a series, to choose which game
@@ -56,6 +56,7 @@ const REEL_CURVE = 0.4;   // 2.5 rows (the window's half height) is then a quart
 const LONG_NAME = { format: 99, category: 15, game: 20 };   // characters: longer names get smaller letters to fit
 const MOVE_MS = 140;             // up/down slides the reel one name
 const LEVER_MS = 1300;           // the arm's swing down, rest and return
+const WIN_MS = 800;               // the winner's moment (bulbs chase, letters light) before the card
 const LEVER_SPIN_AT = 0.42;       // share of it when the arm reaches bottom and the reel lets go
 // Blood red and black, gold lettering: it should feel like everything rides on it.
 const TENSE_AT = 0.5;             // share of the spin after which the room darkens and the heart beats
@@ -75,6 +76,8 @@ const CONSOLE_COLORS = {
 };
 const PLAIN_COLORS = ["#5e2a70", "#2a1530"];   // a console we don't know
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
+// A game name longer than this is set smaller on the card, so it keeps to two or three lines.
+const LONG_TITLE = 22;
 
 const FORMATS = [
   { id: "1v1", name: "1 v 1", note: "Head to head" },
@@ -116,6 +119,7 @@ let spinning = false;
 let winner = null;      // index into the games reel's pool once it stops or a row is picked
 let version = 0;        // the highlighted game of a series that won
 let winSpun = false;    // the win came from a pull (Jackpot), not a pick
+let celebrating = false; // the winner's moment: lights on the machine, the card not up yet
 let countdown = null;   // { left (ms), last (time of the last tick), timer }; stands still while controllers are missing
 let quitArmed = 0;      // time of the first B on the format reel
 let starting = false;
@@ -125,11 +129,17 @@ let respins = { format: 0, category: 0, game: 0 };   // spins again left on each
 
 // Data ---------------------------------------------------------------------------
 
+// Some names in the menu's list have a space before their punctuation ("Def Jam :
+// Fight for NY"): shown without it. Only for showing; games are played by index.
+const tidyName = (name) => (name || "").replace(/\s+([:;,!?])/g, "$1");
+const tidyGame = (g) => ({ ...g, name: tidyName(g.name),
+  ...(g.versions ? { versions: g.versions.map((v) => ({ ...v, name: tidyName(v.name) })) } : {}) });
+
 async function loadGames() {
   try {
     const r = await fetch("/api/roulette", { cache: "no-store" });
     const data = await r.json();
-    categories = data.categories || [];
+    categories = (data.categories || []).map((c) => ({ ...c, games: c.games.map(tidyGame) }));
     canPlay = !!data.can_play;
     lastCategory = data.last_category || null;
   } catch {
@@ -299,6 +309,10 @@ function drawMachine(main) {
   if (LOOK === "cabinet") {
     // The cabinet: the reels (or the card) in its screen.
     const cab = cabinet(h);
+    // The help is printed on the cabinet's front strip: its middle, not the TV's.
+    const help = document.getElementById("help");
+    help.style.setProperty("--help-x", HELP[0]);
+    help.style.setProperty("--help-w", HELP[2]);
     cab.querySelector(".rl-cab-screen").append(screen);
     main.append(cab, ...(winner === null && !spinning ? resetQuestion() : []));
   }
@@ -351,10 +365,16 @@ function paintReel(which = active) {
     const y = Math.sin(angle) / REEL_CURVE, squash = Math.cos(angle);   // in rows
     out.push(h("div", {
       class: `rl-row${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
-      style: `top: calc(var(--row) * ${y + mid}); transform: scaleY(${squash}); opacity: ${0.3 + 0.7 * squash}`,
+      style: `top: calc(var(--row) * ${y + mid}); transform: scaleY(${squash}); opacity: ${0.3 + 0.7 * squash}; ${fitVars(g.name)}`,
     }, h("b", {}, h("span", {}, g.name))));   // the b carries the payline's diamonds
   }
   rows.replaceChildren(...out);
+}
+
+// The name's longest word and whole length, in characters, for the styles that
+// shrink a name until its longest word fits the reel and the whole name fits two lines.
+function fitVars(name) {
+  return `--w: ${Math.max(...name.split(" ").map((w) => w.length))}; --n: ${name.length}`;
 }
 
 // Up/down slides the reel one name, wrapping round.
@@ -438,7 +458,10 @@ function cardContents(g) {
     h("div", { class: `rl-card-main${series ? " series" : ""}` },
       h("div", { class: "rl-card-info" },
         h("p", { class: "rl-sub" }, winSpun ? "Jackpot" : "Your pick"),
-        h("h2", {}, ...wholeWords(list.length === 1 ? list[0].name : g.name)),
+        (() => {
+          const name = list.length === 1 ? list[0].name : g.name;
+          return h("h2", { class: name.length > LONG_TITLE ? "long" : "" }, ...wholeWords(name));
+        })(),
         series ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
           h("li", { class: i === version ? "focus" : "" }, v.name))) : details),
       h("div", { class: "rl-art" },
@@ -542,7 +565,7 @@ const padsReady = () => padCount() >= padsNeeded();
 function padsText() {
   const n = padCount(), need = padsNeeded();
   if (n >= need) return `\u2713 ${n} controller${n === 1 ? "" : "s"} on`;
-  return `${n} of ${need} controllers on: everyone press the center button`;
+  return `${n} of ${need} controllers on: press the center button`;
 }
 
 // Refill the controller line and countdown in place when a controller comes or goes.
@@ -663,13 +686,20 @@ function land(i, spun) {
     return;
   }
   R().landed.push(i);
-  winner = i;
   winSpun = spun;
-  version = Math.floor(Math.random() * (won().versions?.length || 1));
-  preloadCard(won());
-  if (canPlay) startCountdown();
-  draw();
+  version = Math.floor(Math.random() * ((R().pool[i].versions?.length) || 1));
+  preloadCard(R().pool[i]);
   sounds.jackpot();
+  // A short winner's moment on the machine before the card comes up.
+  celebrating = true;
+  document.body.classList.add("celebrate");
+  setTimeout(() => {
+    celebrating = false;
+    document.body.classList.remove("celebrate");
+    winner = i;
+    if (canPlay) startCountdown();
+    draw();
+  }, WIN_MS);
 }
 
 // Left/right, B and Y: another reel, if it is filled.
@@ -741,10 +771,56 @@ async function play() {
   }
 }
 
+// Resting ------------------------------------------------------------------------
+// Left alone for a while (a party can leave it up for hours), the room dims and
+// the machine drifts a few pixels now and then, so nothing bright sits on the
+// same spot of the TV. Any button wakes it, and that press does nothing else.
+// ?idle=<seconds> sets a shorter wait, for trying it out.
+
+const IDLE_MS = (Number(new URLSearchParams(location.search).get("idle")) || 10 * 60) * 1000;
+const IDLE_CHECK_MS = 5000;    // how often to see whether it's been left alone long enough
+const DRIFT_MS = 60 * 1000;    // how often the resting machine moves
+const DRIFT_PX = 14;           // how far it may move: either way across, but only down,
+                               // since the cabinet runs off the bottom of the TV
+let lastInput = Date.now();
+let drift = null;              // while resting: the timer that moves the machine
+
+const resting = () => document.body.classList.contains("resting");
+
+function rest() {
+  document.body.classList.add("resting");
+  const move = () => {
+    const px = (from, to) => `${Math.round(from + Math.random() * (to - from))}px`;
+    document.body.style.setProperty("--drift-x", px(-DRIFT_PX, DRIFT_PX));
+    document.body.style.setProperty("--drift-y", px(0, DRIFT_PX));
+  };
+  move();
+  drift = setInterval(move, DRIFT_MS);
+}
+
+// A button was pressed: true if it only woke the machine.
+function wake() {
+  lastInput = Date.now();
+  if (!resting()) return false;
+  clearInterval(drift);
+  drift = null;
+  document.body.classList.remove("resting");
+  document.body.style.removeProperty("--drift-x");
+  document.body.style.removeProperty("--drift-y");
+  return true;
+}
+
+setInterval(() => {
+  const busy = spinning || starting || shuffling || freshHold || celebrating;
+  if (busy) lastInput = Date.now();
+  else if (!resting() && Date.now() - lastInput >= IDLE_MS) rest();
+}, IDLE_CHECK_MS);
+
 // Input --------------------------------------------------------------------------
 
 function act(button, source = "keys") {
-  if (starting) return;
+  if (wake()) return;
+  if (starting || celebrating) return;
   if (freshHold) return;   // nothing else while Select is held for a fresh start
   if (!categories.length) {
     if (button === "b") quit();
