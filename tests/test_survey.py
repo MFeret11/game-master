@@ -48,8 +48,7 @@ def plays(conn, party_id, team):
 
 
 def test_the_repo_question_file_is_valid():
-    bank = survey.load_bank(survey.BANK_FILE)
-    assert len(bank) >= 60
+    assert len(survey.load_bank(survey.BANK_FILE)) >= 30
 
 
 @pytest.mark.parametrize("answers, problem", [
@@ -74,10 +73,15 @@ def test_repeated_questions_are_refused(tmp_path):
         survey.load_bank(path)
 
 
-def test_a_groups_own_file_wins(tmp_path):
-    assert survey.bank_path(tmp_path) == survey.BANK_FILE
-    (tmp_path / "survey.yaml").write_text("[]")
-    assert survey.bank_path(tmp_path) == tmp_path / "survey.yaml"
+def test_a_groups_own_questions_join_the_repos(tmp_path):
+    repo = survey.load_bank(survey.BANK_FILE)
+    assert len(survey.load_questions(tmp_path)) == len(repo)
+    own = [{"question": f"Name thing {n}.", "answers": {"x": 40, "y": 30, "z": 20, "w": 10}} for n in range(3)]
+    own.append({"question": repo[0].question, "answers": {"x": 40, "y": 30, "z": 20, "w": 10}})
+    (tmp_path / "survey.yaml").write_text(yaml.safe_dump(own, sort_keys=False))
+    questions = survey.load_questions(tmp_path)
+    assert len(questions) == len(own) + len(repo) - 1          # the repeat is played once
+    assert questions[0].question == "Name thing 0."
 
 
 # Setting up -------------------------------------------------------------------------------
@@ -462,3 +466,11 @@ def test_play_again_after_an_older_game_stored_too_few_rounds(conn, party_id):
     conn.execute("UPDATE survey_game SET rounds = 2")   # what ending early used to save
     survey.new_game(conn, party_id)
     assert survey.view(conn, party_id)["rounds"] == survey.DEFAULT_ROUNDS
+
+
+def test_a_faceoff_tie_on_points_goes_to_the_first_answer():
+    points = {1: 40, 2: 20, 3: 20, 4: 10}
+    moves = [{"kind": "buzz", "team": 1}, {"kind": "reveal", "rank": 3}, {"kind": "reveal", "rank": 2}]
+    assert survey.replay(points, moves).faceoff_winner == 1      # 20 doesn't beat 20
+    moves[2] = {"kind": "reveal", "rank": 1}
+    assert survey.replay(points, moves).faceoff_winner == 2      # but 40 does

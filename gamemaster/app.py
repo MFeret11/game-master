@@ -134,7 +134,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     clue_db: dict = {}               # opened on first use; may download the clues first
     clue_lock = asyncio.Lock()
     # The Household Quarrel questions, read once (a bad file stops the server with the reason).
-    question_bank = survey.load_bank(survey.bank_path(data_dir))
+    question_bank = survey.load_questions(data_dir)
 
     # On a console (batocera/launch.sh sets GM_GAMEPADS=1) the server reads the
     # game controllers itself and sends them to the TV page; see gamepads.py.

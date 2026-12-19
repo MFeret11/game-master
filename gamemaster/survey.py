@@ -1,6 +1,7 @@
 """Household Quarrel: two teams guess the most popular answers to a survey question.
 
-The questions are written best guesses (games/survey.yaml), not a real survey.
+The questions are real survey answers: games/survey.yaml (from a research survey),
+plus a group's own data/survey.yaml if there is one (see load_questions).
 
 A game is a few rounds, one question each:
 
@@ -56,7 +57,8 @@ SUDDEN_DEATH_MULTIPLIER = 3
 
 
 ROOT = Path(__file__).resolve().parent.parent
-BANK_FILE = ROOT / "games" / "survey.yaml"
+BANK_FILE = ROOT / "games" / "survey.yaml"      # the repo's questions, always in play
+OWN_FILE = "survey.yaml"                         # a group's extra questions, in the data folder
 
 
 # The question bank ------------------------------------------------------------------
@@ -79,7 +81,7 @@ class Question(BaseModel, extra="forbid"):
         return answers
 
 
-def load_bank(path: str | Path) -> list[Question]:
+def load_bank(path: str | Path, enough: int = max(ROUND_CHOICES) + 1) -> list[Question]:
     """Read and check a question file. Raises ValueError saying what's wrong."""
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or []
     if not isinstance(raw, list):
@@ -97,16 +99,18 @@ def load_bank(path: str | Path) -> list[Question]:
             raise ValueError(f"{path}: question {n} is a repeat: {q.question}")
         seen.add(key)
         bank.append(q)
-    enough = max(ROUND_CHOICES) + 1                 # the longest game, plus a sudden-death question
+    # By default a file must hold the longest game, plus a sudden-death question.
     if len(bank) < enough:
         raise ValueError(f"{path}: needs at least {enough} questions")
     return bank
 
 
-def bank_path(data_dir: str | Path) -> Path:
-    """A group's own questions in data/survey.yaml, if there are any; otherwise the repo's."""
-    own = Path(data_dir) / "survey.yaml"
-    return own if own.exists() else BANK_FILE
+def load_questions(data_dir: str | Path) -> list[Question]:
+    """Every question the game draws from: a group's own (if any) plus the repo's, no repeats."""
+    own = Path(data_dir) / OWN_FILE
+    bank = load_bank(own, enough=0) if own.exists() else []
+    seen = {q.question.casefold() for q in bank}
+    return bank + [q for q in load_bank(BANK_FILE) if q.question.casefold() not in seen]
 
 
 # A round, replayed from its moves -----------------------------------------------------
@@ -149,7 +153,7 @@ def replay(points: dict[int, int], moves, sudden_death: bool = False) -> Round:
             if r.phase in ("faceoff", "play"):            # a steal answer wins the bank, adds nothing
                 r.bank += points[m["rank"]]
             if r.phase == "faceoff":
-                _faceoff_answer(r, m["rank"], top=min(points))
+                _faceoff_answer(r, m["rank"], points)
                 if sudden_death and r.phase == "choose":
                     r.winner = r.control = r.faceoff_winner
                     r.phase = "over"
@@ -160,7 +164,7 @@ def replay(points: dict[int, int], moves, sudden_death: bool = False) -> Round:
         elif kind == "strike":
             if r.phase == "faceoff":
                 r.faceoff_misses += 1
-                _faceoff_answer(r, None, top=min(points))
+                _faceoff_answer(r, None, points)
             elif r.phase == "play":
                 r.strikes += 1
                 if r.strikes >= STRIKES_TO_STEAL:
@@ -170,18 +174,22 @@ def replay(points: dict[int, int], moves, sudden_death: bool = False) -> Round:
     return r
 
 
-def _faceoff_answer(r: Round, rank: int | None, top: int) -> None:
-    """The answering face-off player gave this answer (rank None: not on the board)."""
+def _faceoff_answer(r: Round, rank: int | None, points: dict[int, int]) -> None:
+    """The answering face-off player gave this answer (rank None: not on the board).
+
+    The higher-scoring answer wins; answers worth the same points go to the
+    player who answered first, as on the show.
+    """
     team = r.answering
     if r.first_answer is None:
-        if rank == top:
+        if rank == min(points):
             return _won_faceoff(r, team)          # the #1 answer wins on the spot
         r.first_answer = (team, rank)
         r.answering = _other(team)                # the other player gets a go
         return
     first_team, first_rank = r.first_answer
-    if rank is not None and (first_rank is None or rank < first_rank):
-        _won_faceoff(r, team)                     # a higher answer (a lower rank number)
+    if rank is not None and (first_rank is None or points[rank] > points[first_rank]):
+        _won_faceoff(r, team)                     # a higher-scoring answer
     elif first_rank is not None:
         _won_faceoff(r, first_team)
     else:

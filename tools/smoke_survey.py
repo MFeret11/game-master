@@ -137,7 +137,7 @@ def play(browser: Browser, base: str) -> None:
         wait_for(lambda: state(base)["round"]["strikes"] == n, f"strike {n}")
     tv.wait_text("Blue: steal it!")
     judge.tap("Steal missed")
-    tv.wait_text("Red takes it")
+    tv.wait_text("Red keeps it")
     judge.tap("Show the rest")
     tv.wait_text(words[-1].upper())
     ok("a round from the judge's card: answer up, Red plays, three strikes, steal missed, rest shown")

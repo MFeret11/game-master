@@ -62,7 +62,7 @@ Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 5. Tied at the end (or when you end the game early)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
 6. Players can also buzz from their phones: scan the **Phone buzzers** code and pick a team. The setup screen shows how many phones are on each team. The judge's Start menu has **New game**.
 
-The questions in `games/survey.yaml` are written best guesses at what most people would say, not a real survey. Put your own in `data/survey.yaml` (never committed) and check them with `uv run python -m gamemaster.survey check data/survey.yaml`. Questions don't repeat until every one has been played.
+The questions are real survey answers. `games/survey.yaml` holds 33 questions put to about 100 people each by the researchers behind the [ProtoQA dataset](https://github.com/iesl/protoqa-data) (CC BY 4.0). Add more in `data/survey.yaml` (never committed) and they're played alongside; check them with `uv run python -m gamemaster.survey check data/survey.yaml`. `tools/import_protoqa.py` turns ProtoQA's larger set of questions, which fans copied from TV-show surveys, into candidates to pick from for that file. Questions don't repeat until every one has been played.
 
 ## Playing Challenge Casino
 

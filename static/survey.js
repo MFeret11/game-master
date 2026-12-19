@@ -190,39 +190,50 @@ function emptyTiles(count) {
   return out;
 }
 
+// The status line under the board: what just happened (big) and, for anyone who
+// hasn't seen the show, what happens next (small).
 function roundStatus(r) {
+  const status = (team, big, hint) =>
+    h("div", { class: team ? `jp-status buzzed ${teamClass(team)}` : "jp-status open" }, big, h("small", {}, hint));
+  const other_ = (team) => teamName(other(team));
   if (r.phase === "faceoff" && r.sudden_death) {
-    if (!r.answering) return h("div", { class: "jp-status open" }, "Sudden death!", h("small", {}, "first to buzz answers · only the #1 answer counts"));
-    return h("div", { class: `jp-status buzzed ${teamClass(r.answering)}` },
-      r.second_answer ? `${teamName(r.answering)}: your turn` : `${teamName(r.answering)} buzzed!`,
-      h("small", {}, "only the #1 answer wins it"));
+    if (!r.answering) return status(null, "Sudden death!", "One player from each team. First to buzz answers, and only the #1 answer wins the game.");
+    if (!r.second_answer) return status(r.answering, `${teamName(r.answering)} buzzed!`, `Say your answer. Only the #1 answer wins; anything else and ${other_(r.answering)} gets a go.`);
+    return status(r.answering, `${teamName(r.answering)}: your turn`, "Only the #1 answer wins the game.");
   }
   if (r.phase === "faceoff") {
+    const extra = MULTIPLIER_NAMES[r.multiplier] ? ` ${MULTIPLIER_NAMES[r.multiplier]} this round!` : "";
     if (!r.answering) {
-      return h("div", { class: "jp-status open" }, "Face-off!", h("small", {}, "first to buzz answers · the #1 answer wins it"));
+      return status(null, "Face-off!", `One player from each team. First to buzz answers; the #1 answer wins the face-off outright.${extra}`);
     }
     if (!r.second_answer) {
-      return h("div", { class: `jp-status buzzed ${teamClass(r.answering)}` }, `${teamName(r.answering)} buzzed!`, h("small", {}, "answer out loud"));
+      return status(r.answering, `${teamName(r.answering)} buzzed!`, `Say your answer. If it's not #1, ${other_(r.answering)} gets a chance to beat it.`);
     }
-    return h("div", { class: `jp-status buzzed ${teamClass(r.answering)}` },
-      r.to_beat ? `${teamName(r.answering)}: beat it!` : `${teamName(r.answering)}: your turn`,
-      h("small", {}, r.to_beat ? `a higher answer than #${r.to_beat} wins the face-off` : "any answer on the board wins the face-off"));
+    if (r.to_beat) {
+      return status(r.answering, `${teamName(r.answering)}: beat it!`, `An answer worth more than #${r.to_beat} wins the face-off. Anything else and ${other_(r.answering)} wins it.`);
+    }
+    return status(r.answering, `${teamName(r.answering)}: your turn`, `${other_(r.answering)} missed, so any answer on the board wins the face-off.`);
   }
   if (r.phase === "choose") {
-    return h("div", { class: `jp-status buzzed ${teamClass(r.faceoff_winner)}` }, `${teamName(r.faceoff_winner)} wins the face-off!`,
-      h("small", {}, "play or pass?"));
+    return status(r.faceoff_winner, `${teamName(r.faceoff_winner)} wins the face-off!`,
+      `${teamName(r.faceoff_winner)} decides: play the board for the points, or pass it and make ${other_(r.faceoff_winner)} play.`);
   }
   if (r.phase === "play") {
-    return h("div", { class: `jp-status buzzed ${teamClass(r.control)}` }, `${teamName(r.control)} playing`,
-      h("small", {}, "one guess at a time, around the team"));
+    const left = r.strikes_to_steal - r.strikes;
+    const warning = r.strikes === 0 ? `${r.strikes_to_steal} wrong guesses and ${other_(r.control)} can steal the points.`
+      : left === 1 ? `One more wrong guess and ${other_(r.control)} can steal the points!`
+      : `${left} more wrong guesses and ${other_(r.control)} can steal the points.`;
+    return status(r.control, `${teamName(r.control)} playing`, `Take turns guessing, one player at a time. Find every answer to win the round. ${warning}`);
   }
   if (r.phase === "steal") {
-    return h("div", { class: `jp-status buzzed ${teamClass(other(r.control))}` }, `${teamName(other(r.control))}: steal it!`,
-      h("small", {}, "talk it over, then one guess"));
+    return status(other(r.control), `${other_(r.control)}: steal it!`,
+      `Huddle up and agree on ONE answer. If it's on the board, ${other_(r.control)} takes all ${r.pot} points; if not, ${teamName(r.control)} keeps them.`);
   }
-  const word = r.stolen ? "stole it" : "takes it";
-  return h("div", { class: `jp-status buzzed ${teamClass(r.winner)}` }, `${teamName(r.winner)} ${word}`,
-    h("small", {}, `${r.pot} points`));
+  const winner = teamName(r.winner), loser = other_(r.winner);
+  if (r.stolen) return status(r.winner, `${winner} stole it!`, `${winner} takes all ${r.pot} points from ${loser}.`);
+  if (r.steal_missed) return status(r.winner, `${winner} keeps it`, `${loser} missed the steal, so ${winner} keeps all ${r.pot} points.`);
+  if (r.sudden_death) return status(r.winner, `${winner} takes it`, `${winner} got the #1 answer: ${r.pot} points.`);
+  return status(r.winner, `${winner} takes it`, `${winner} found every answer: ${r.pot} points.`);
 }
 
 function drawRound() {
