@@ -1,45 +1,55 @@
 /* Game Master: shared styles for the TV and the phones.
-   Dark on purpose: it's a party, at night, on a TV. No fonts from the web,
-   because the party has no internet: they all ship in static/fonts (SIL Open
-   Font License), and the menu art (tools/make_art.py) draws with the same files.
-     Nunito Sans     everyday text: clues, questions, buttons
-     Archivo Black   Peril!'s display face, as in its logo (also the default)
-     Alfa Slab One   Household Quarrel!'s display face, as in its logo
-     Oswald          tall, narrow labels: Peril categories, Quarrel answers
-     Krona One       the GAMEMASTER name
-   Archivo Black and Alfa Slab One come in one weight; declaring the whole weight
-   range stops the browser from faking a bolder one. */
+   The look is a boardwalk at the shore in December: a cold night sky, warm
+   bulbs, painted signs in cream and red. No fonts from the web, because the party
+   has no internet: they all ship in static/fonts (SIL Open Font License), and the
+   menu art (tools/make_art.py) draws with the same files. One job each:
+     Shrikhand       the Game Master name, like a hand-painted sign
+     Alfa Slab One   big numbers and the games' names: dollars, scores, the bank
+     League Gothic   tall, narrow sign capitals: Peril categories, Quarrel answers
+     Nunito Sans     everything else: clues, questions, buttons, phones
+   The display faces come in one weight; declaring the whole weight range stops
+   the browser from faking a bolder one. (Challenge Casino keeps its own lettering,
+   further down.) */
 
 @font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(/static/fonts/NunitoSans.ttf) format("truetype"); }
-@font-face { font-family: "Archivo Black"; font-weight: 100 900; src: url(/static/fonts/ArchivoBlack.ttf) format("truetype"); }
 @font-face { font-family: "Alfa Slab One"; font-weight: 100 900; src: url(/static/fonts/AlfaSlabOne.ttf) format("truetype"); }
-@font-face { font-family: "Krona One"; font-weight: 100 900; src: url(/static/fonts/KronaOne.ttf) format("truetype"); }
+@font-face { font-family: "League Gothic"; font-weight: 100 900; src: url(/static/fonts/LeagueGothic.ttf) format("truetype"); }
+@font-face { font-family: "Shrikhand"; font-weight: 100 900; src: url(/static/fonts/Shrikhand.ttf) format("truetype"); }
 @font-face { font-family: "Oswald"; font-weight: 200 700; src: url(/static/fonts/Oswald.ttf) format("truetype"); }
 
 :root {
-  --bg: #161936;
-  --surface: #20244a;
-  --surface-2: #2a2f5c;
-  --line: #383e72;
-  --cell: #253078;        /* board squares: a deeper blue than the panels */
-  --text: #f3f2fa;
-  --muted: #a4a6c8;
-  --gold: #ffd23f;
-  --coral: #ff5d73;
-  --mint: #3ddc97;
-  --sky: #5cc8ff;
+  --bg: #0e1726;          /* night: every screen sits on it */
+  --surface: #172338;     /* deep water: panels, cards, unplayed squares */
+  --surface-2: #1e2d46;
+  --line: #2a3a55;
+  --cell: #172338;
+  --text: #f4ead5;        /* salt cream: text and painted signs */
+  --muted: #c9bfa9;
+  --gold: #ffc45c;        /* bulb gold: values, lights, the one thing to look at */
+  --bulb: #ffe3a3;        /* a lit bulb's hot center */
+  --red: #c8363d;         /* boardwalk red: signs, the Game Master name */
+  --red-edge: #e5847f;
+  --ink: #0e1726;         /* text on cream or gold */
+  --shadow: #0a111d;      /* the hard shadow under signs and squares */
+  --coral: #e0524f;
+  --mint: #3fb873;
+  --sky: #4c9be8;
   --radius: 12px;
   --font: "Nunito Sans", system-ui, sans-serif;
-  --display: "Archivo Black", "Arial Black", var(--font);
-  --label: "Oswald", "Arial Narrow", var(--font);
-  /* Board squares and tiles: lit from above, a bevel top and bottom, a shadow under. */
-  --cell-bg: linear-gradient(180deg, #34419e 0%, var(--cell) 42%, #1c2566 100%);
-  --cell-bevel: inset 0 .25vh 0 rgba(255, 255, 255, .16), inset 0 -.45vh 0 rgba(0, 0, 0, .32), 0 .5vh 1vh rgba(0, 0, 0, .35);
-  --panel-bg: linear-gradient(180deg, #282d5e 0%, #1c2047 100%);
-  --panel-bevel: inset 0 1px 0 rgba(255, 255, 255, .09), 0 .5vh 1.4vh rgba(0, 0, 0, .3);
+  --mark: "Shrikhand", Georgia, serif;
+  --display: "Alfa Slab One", Georgia, var(--font);
+  --label: "League Gothic", "Arial Narrow", var(--font);
+  /* Board squares and tiles: deep water with a thin gold rim and a hard shadow under. */
+  --cell-bg: linear-gradient(180deg, #1e2d46 0%, var(--cell) 45%, #121c2e 100%);
+  --cell-bevel: inset 0 0 0 .22vh rgba(255, 196, 92, .32), 0 .55vh 0 var(--shadow);
+  --panel-bg: linear-gradient(180deg, #1e2d46 0%, #172338 100%);
+  --panel-bevel: inset 0 0 0 1px var(--line), 0 .5vh 1.4vh rgba(0, 0, 0, .3);
+  /* A string of bulbs along the top of the TV screens (.jp::before). */
+  --string-lights:
+    radial-gradient(circle at 50% 55%, var(--bulb) 0 .38vh, rgba(255, 196, 92, .55) .55vh, rgba(255, 196, 92, 0) 1.3vh) 1.7vw 0 / 3.4vw 100% repeat-x,
+    linear-gradient(var(--line), var(--line)) 0 55% / 100% 1px no-repeat;
   color-scheme: dark;
 }
-body.quarrel { --display: "Alfa Slab One", Georgia, var(--font); }
 
 * { box-sizing: border-box; }
 
@@ -176,57 +186,52 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .team-1 { --team: var(--sky); }
 .team-2 { --team: var(--coral); }
 .team-3 { --team: var(--mint); }
-.team-4 { --team: #b18cff; }
-.team-5 { --team: #ff9f43; }
-.team-6 { --team: #ff7ad9; }
+.team-4 { --team: #a486f0; }
+.team-5 { --team: #f59a3c; }
+.team-6 { --team: #f27bb0; }
 [class*="team-"] { --team-ink: color-mix(in srgb, var(--team) 18%, #000); }
 
 .jp {
-  height: 100vh; overflow: hidden;
+  position: relative; height: 100vh; overflow: hidden;
   display: grid; grid-template-rows: auto 1fr auto; gap: 2.4vh;
-  padding: 3vh 3vw; font-size: 2.2vh;
-  background: radial-gradient(130% 95% at 50% 0%, #20265c 0%, var(--bg) 55%, #0d0f26 100%);
+  padding: 4.6vh 3vw 3vh; font-size: 2.2vh;
+  background: radial-gradient(130% 95% at 50% 0%, #1b2a44 0%, var(--bg) 55%, #0a111d 100%);
 }
+.jp::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
 
 .jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: center; gap: 2vw; }
 .jp-logo { display: flex; flex-direction: column; align-items: flex-start; }
-/* GAMEMASTER over the game's name, as on the title screen and the menu art. */
+/* The Game Master name over the game's name: a small red painted sign. */
 .gm-mark {
-  font-family: "Krona One", var(--font); font-size: 1.5vh; letter-spacing: .12em; line-height: 1; margin: 0 0 .9vh .2vw;
-  background: linear-gradient(#eaf1fb, #8fbfff); -webkit-background-clip: text; background-clip: text; color: transparent;
-  filter: drop-shadow(0 0 .5vh rgba(110, 160, 255, .55));
+  align-self: flex-start; font-family: var(--mark); font-size: 1.8vh; line-height: 1.25; margin: 0 0 .7vh;
+  padding: .05vh .7vw .25vh; border-radius: .6vh; background: var(--red); color: var(--text);
 }
-/* The game's name in its logo's style: Peril! white with a deep blue extrude, slanted. */
+/* The game's name: gold slab letters with a hard red shadow, like a lit sign. */
 .jp-logo-name {
   display: inline-block; font-family: var(--display); font-size: 5vh; line-height: 1; text-transform: uppercase;
-  color: #f4f7ff; transform: skewX(-8deg);
-  text-shadow: .02em .02em 0 #3248c8, .04em .04em 0 #24339a, .06em .06em 0 #162170, .08em .09em .08em rgba(0, 0, 0, .5);
+  color: var(--gold); text-shadow: .05em .05em 0 var(--red), .09em .1em .1em rgba(0, 0, 0, .5);
 }
-/* Household Quarrel!: gold with a red edge. */
-.quarrel .jp-logo-name {
-  font-size: 3.6vh; line-height: 1.02; transform: none; color: #ffc93c; text-shadow: none;
-  filter: drop-shadow(.14vh 0 0 #b3161f) drop-shadow(-.14vh 0 0 #b3161f) drop-shadow(0 .14vh 0 #b3161f)
-          drop-shadow(0 -.14vh 0 #b3161f) drop-shadow(0 .4vh 0 #5c0a10);
-}
+.quarrel .jp-logo-name { font-size: 3.4vh; line-height: 1.04; }
+/* Scores: cream signs with the team's color down the left edge. */
 .jp-score {
   display: flex; align-items: baseline; justify-content: space-between; gap: 2vw;
   padding: 1.6vh 2vw; border-radius: var(--radius);
-  background: var(--panel-bg); box-shadow: var(--panel-bevel); border: 0; border-left: 1vh solid var(--team);
-  transition: background .15s, color .15s;
+  background: var(--text); color: var(--ink); box-shadow: 0 .6vh 0 var(--shadow); border: 0; border-left: 1.2vh solid var(--team);
+  transition: box-shadow .15s, transform .15s;
 }
-.jp-score-name { font-size: 3.6vh; font-weight: 800; color: var(--team); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jp-score-value { font-family: var(--display); font-size: 5.6vh; font-weight: 800; font-variant-numeric: tabular-nums;
-  text-shadow: .04em .05em 0 rgba(0, 0, 0, .45); }
-.jp-score-value.neg { color: var(--coral); }
-/* The team that buzzed: filled with its color. */
-.jp-score.lit { background: var(--team); color: var(--team-ink); }
-.jp-score.lit .jp-score-name, .jp-score.lit .jp-score-value { color: var(--team-ink); text-shadow: none; }
+.jp-score-name { font-family: var(--label); font-size: 4.4vh; line-height: 1; letter-spacing: .03em; text-transform: uppercase;
+  color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jp-score-value { font-family: var(--display); font-size: 5.4vh; font-variant-numeric: tabular-nums; color: var(--ink); }
+.jp-score-value.neg { color: #b3261e; }
+/* The team that buzzed or is playing: ringed in its color and glowing. */
+.jp-score.lit { transform: translateY(-.4vh);
+  box-shadow: 0 0 0 .55vh var(--team), 0 0 3.4vh color-mix(in srgb, var(--team) 60%, transparent), 0 1vh 0 var(--shadow); }
 /* Four or more teams: name above the score, a bit smaller. */
 .jp-scores.many { gap: 1.2vw; }
 .jp-scores.many .jp-logo-name { font-size: 4vh; }
 .quarrel .jp-scores.many .jp-logo-name { font-size: 3vh; }
 .jp-scores.many .jp-score { flex-direction: column; gap: .2vh; padding: 1.2vh 1.2vw; }
-.jp-scores.many .jp-score-name { font-size: 2.8vh; max-width: 100%; }
+.jp-scores.many .jp-score-name { font-size: 3.4vh; max-width: 100%; }
 .jp-scores.many .jp-score-value { font-size: 4.2vh; }
 
 .jp-main { min-height: 0; display: grid; }
@@ -236,20 +241,22 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   display: grid; place-items: center; text-align: center; border-radius: .8vh;
   background: var(--cell-bg); box-shadow: var(--cell-bevel); border: 0; padding: .6vh .6vw; min-height: 0;
 }
-/* Categories: tall narrow capitals, so long names fit on two lines. */
+/* Categories: red painted signs in tall narrow capitals, so long names fit on two lines. */
 .jp-cell.head {
-  background: var(--panel-bg); box-shadow: var(--panel-bevel);
-  font-family: var(--label); font-weight: 600; text-transform: uppercase; line-height: 1.08;
-  font-size: 3vh; letter-spacing: .05em; text-wrap: balance; text-shadow: .06em .08em 0 rgba(0, 0, 0, .55);
+  background: var(--red); box-shadow: inset 0 0 0 .3vh var(--red-edge), 0 .55vh 0 var(--shadow); color: var(--text);
+  font-family: var(--label); font-weight: 400; text-transform: uppercase; line-height: 1.02;
+  font-size: 3.7vh; letter-spacing: .04em; text-wrap: balance;
 }
-/* Dollar amounts: gold with a hard dark shadow, readable from across the room. */
+/* Dollar amounts: bulb gold with a soft glow and a hard dark shadow, readable from across the room. */
 .jp-cell.value {
-  cursor: pointer; font-family: var(--display); font-weight: 800; font-size: min(6.2vh, 3vw); color: var(--gold);
-  text-shadow: .045em .06em 0 #0a0d2c, 0 0 1.2vh rgba(0, 0, 0, .35);
+  cursor: pointer; font-family: var(--display); font-size: min(6vh, 3vw); color: var(--gold);
+  text-shadow: .045em .06em 0 var(--shadow), 0 0 1.8vh rgba(255, 196, 92, .35);
   transition: background .1s;
 }
-.jp-cell.value:hover, .jp-cell.value:focus-visible { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); color: var(--bg); text-shadow: none; }
-.jp-cell.done { background: rgba(8, 10, 30, .35); box-shadow: none; outline: 1px solid var(--line); outline-offset: -1px; }
+.jp-cell.value:hover, .jp-cell.value:focus-visible { background: var(--gold); color: var(--ink); text-shadow: none; }
+/* A played clue: an empty dashed space, with a dot in the color of the team that won it. */
+.jp-cell.done { background: transparent; box-shadow: none; outline: .25vh dashed var(--line); outline-offset: -.25vh; }
+.jp-won { width: 2.2vh; aspect-ratio: 1; border-radius: 50%; background: var(--team); box-shadow: 0 0 1.4vh color-mix(in srgb, var(--team) 60%, transparent); }
 
 .jp-clue { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 0 4vw; }
 .jp-clue-head { display: flex; gap: 2vw; align-items: baseline; font-family: var(--label); font-size: 3.8vh; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
@@ -352,7 +359,11 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-final-team small { color: var(--muted); }
 .jp-final-team input { width: 9em; padding: 8px 12px; font-size: 2.6vh; }
 
-.jp-controls { display: flex; align-items: center; gap: 1.2vw; min-height: 7vh; }
+.jp-controls { display: flex; align-items: center; gap: 1.2vw; min-height: 7vh; transition: opacity .4s; }
+/* The host's buttons and hints fade away while nobody touches the mouse, keyboard
+   or a controller (brand.js), so the TV shows only the game; they come back on
+   the first touch, and stay while a controller's cursor is on one of them. */
+body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 .jp-controls .spacer { flex: 1; }
 .jp-hint { color: var(--muted); font-size: 2.4vh; }
 .jp .btn { font-size: 2.4vh; padding: 1.4vh 1.8vw; display: inline-flex; align-items: center; gap: .8vw; }
@@ -623,24 +634,24 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .sv-tile.hidden { justify-content: center; cursor: pointer; }
 .sv-tile.hidden:hover, .sv-tile.hidden:focus-visible { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); }
+/* A hidden answer's number: a lit bulb. */
 .sv-tile-rank {
   display: grid; place-items: center; width: 6.4vh; height: 6.4vh; border-radius: 50%;
-  background: radial-gradient(circle at 50% 35%, #1d2350, #0c0f2a); border: .35vh solid var(--gold);
-  color: var(--gold); font-family: var(--display); font-size: 3.4vh; line-height: 1;
-  box-shadow: 0 .3vh .6vh rgba(0, 0, 0, .45);
+  background: var(--bulb); color: var(--ink); font-family: var(--display); font-size: 3.2vh; line-height: 1;
+  box-shadow: 0 0 2vh .4vh rgba(255, 196, 92, .6);
 }
-.sv-tile.empty { background: rgba(8, 10, 30, .35); box-shadow: none; outline: 1px solid var(--line); outline-offset: -1px; }
-.sv-tile.up { background: linear-gradient(180deg, #ffffff 0%, #e6e8f5 100%); color: #13163a; }
+.sv-tile.empty { background: transparent; box-shadow: none; outline: .25vh dashed var(--line); outline-offset: -.25vh; }
+/* An answer that's up: a cream painted sign. */
+.sv-tile.up { background: var(--text); color: var(--ink); box-shadow: 0 .55vh 0 var(--shadow); }
 .sv-tile-text {
   flex: 1; min-width: 0; overflow: hidden; text-transform: uppercase; line-height: 1.1;
-  font-family: var(--label); font-weight: 600; letter-spacing: .04em;
+  font-family: var(--label); font-weight: 400; letter-spacing: .04em;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
 }
-.sv-tile.up { font-size: 3.8vh; }
+.sv-tile.up { font-size: 4.8vh; }
 .sv-tile-points {
-  font-family: var(--display); font-size: 3.8vh; padding: .4vh 1vw; border-radius: .8vh;
-  background: linear-gradient(180deg, #ffe27a, #f5b820); color: #3a1a00; font-variant-numeric: tabular-nums;
-  box-shadow: inset 0 -.3vh 0 rgba(120, 60, 0, .35);
+  font-family: var(--display); font-size: 3.6vh; padding: .3vh 1vw; border-radius: .8vh;
+  background: var(--red); color: var(--text); font-variant-numeric: tabular-nums;
 }
 /* Put up after the round, for no points: still readable, clearly not scored. */
 .sv-tile.up.unscored { background: var(--surface-2); color: var(--muted); }
@@ -649,21 +660,22 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .sv-tile.flip { animation: sv-flip .45s cubic-bezier(.2, 1.3, .4, 1) both, sv-glow 1.1s .35s ease-out; }
 
 .sv-side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3vh; width: 22vw; }
-/* The bank: a double gold frame, like a sign. */
+/* The bank: a red marquee sign with a row of bulbs, ringed in cream and gold. */
 .sv-bank {
-  text-align: center; padding: 2vh 2vw; border-radius: var(--radius); width: 100%;
-  background: var(--panel-bg); border: .35vh solid var(--gold);
-  box-shadow: inset 0 0 0 .5vh #1c2047, inset 0 0 0 .7vh rgba(255, 210, 63, .45), 0 0 3vh rgba(255, 210, 63, .14);
+  text-align: center; padding: 1.4vh 2vw 2vh; border-radius: 1.6vh; width: 100%;
+  background: var(--string-lights), var(--red); background-size: 3.4vw 2.6vh, 0 0; background-position: 0 .6vh, 0 0; background-repeat: space no-repeat, no-repeat;
+  box-shadow: 0 0 0 .5vh var(--text), 0 0 0 .9vh var(--bg), 0 0 0 1.2vh var(--gold), 0 0 4vh rgba(255, 196, 92, .18);
 }
-.sv-bank .jp-label { font-family: var(--label); font-weight: 500; font-size: 2.4vh; letter-spacing: .2em; text-transform: uppercase; }
-.sv-bank-value { font-family: var(--display); font-weight: 900; font-size: 10vh; line-height: 1; color: var(--gold); font-variant-numeric: tabular-nums;
-  text-shadow: .04em .05em 0 #0a0d2c; }
+.sv-bank .jp-label { margin-top: 2.4vh; color: var(--text); font-family: var(--label); font-weight: 400; font-size: 3vh; letter-spacing: .2em; text-transform: uppercase; }
+.sv-bank-value { font-family: var(--display); font-size: 10vh; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums;
+  text-shadow: .05em .05em 0 var(--ink); }
+/* Strikes: three round lights, red when lit. */
 .sv-strikes { display: flex; gap: 1vw; }
 .sv-strikes span {
-  display: grid; place-items: center; width: 7vh; height: 7vh; border-radius: 1vh;
-  font-size: 5vh; font-weight: 900; color: var(--line); border: .4vh solid var(--line);
+  display: grid; place-items: center; width: 7.4vh; height: 7.4vh; border-radius: 50%;
+  font-size: 4.4vh; font-weight: 900; color: var(--line); background: var(--surface); box-shadow: inset 0 0 0 .4vh var(--line);
 }
-.sv-strikes span.on { color: #fff; background: var(--coral); border-color: var(--coral); }
+.sv-strikes span.on { color: var(--text); background: var(--coral); box-shadow: 0 0 3vh .6vh rgba(224, 82, 79, .55); }
 .sv .jp-status { font-size: 4.4vh; }
 
 

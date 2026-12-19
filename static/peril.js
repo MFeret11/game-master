@@ -230,7 +230,8 @@ function drawBoard() {
       h("span", {}, c.name)));
     c.clues.forEach((clue, i) => {
       cells.push(clue.done
-        ? h("div", { class: "jp-cell done", style: `grid-column:${c.col + 1};grid-row:${i + 2}` })
+        ? h("div", { class: `jp-cell done${clue.won_by ? ` team-${clue.won_by}` : ""}`, style: `grid-column:${c.col + 1};grid-row:${i + 2}` },
+          clue.won_by ? h("span", { class: "jp-won" }) : null)
         : h("button", { class: "jp-cell value", style: `grid-column:${c.col + 1};grid-row:${i + 2}`,
             "data-pad-default": clue.id === nearest,
             onclick: () => {

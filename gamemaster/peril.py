@@ -446,12 +446,18 @@ def view(conn, party_id: int) -> dict | None:
     for cat in conn.execute(
         "SELECT * FROM peril_category WHERE game_id = ? ORDER BY col", (game["id"],)
     ):
+        # won_by: the team whose score went up on this clue (the latest change not
+        # undone), so the board can mark a played clue in the winner's color.
         clues = conn.execute(
-            "SELECT id, row, value, done FROM peril_clue WHERE category_id = ? ORDER BY row", (cat["id"],)
+            "SELECT id, row, value, done,"
+            " (SELECT team FROM peril_score s WHERE s.clue_id = peril_clue.id AND s.undone = 0 AND s.delta > 0"
+            "  ORDER BY s.id DESC LIMIT 1) AS won_by"
+            " FROM peril_clue WHERE category_id = ? ORDER BY row", (cat["id"],)
         ).fetchall()
         categories.append({
             "col": cat["col"], "name": cat["name"], "note": cat["note"],
-            "clues": [{"id": c["id"], "value": c["value"], "done": bool(c["done"])} for c in clues],
+            "clues": [{"id": c["id"], "value": c["value"], "done": bool(c["done"]), "won_by": c["won_by"]}
+                      for c in clues],
         })
     clue = None
     if game["clue_id"] is not None:

@@ -296,6 +296,26 @@ def test_wrong_answer_costs_the_value(game):
     assert peril.scores(conn, peril.current_game(conn, party_id)["id"])[1] == -1000
 
 
+def test_a_played_clue_shows_who_won_it(game):
+    conn, _, party_id = started(game)
+    right, wrong, nobody = (first_clue(conn, party_id, row)["id"] for row in (0, 1, 2))
+    peril.open_clue(conn, party_id, right)
+    peril.buzz(conn, party_id, 2)
+    peril.reveal(conn, party_id)
+    peril.judge(conn, party_id, True)
+    peril.open_clue(conn, party_id, wrong)
+    peril.buzz(conn, party_id, 1)
+    peril.reveal(conn, party_id)
+    peril.judge(conn, party_id, False)
+    peril.open_clue(conn, party_id, nobody)
+    peril.reveal(conn, party_id)
+    peril.no_points(conn, party_id)
+    played = {c["id"]: c for c in peril.view(conn, party_id)["categories"][0]["clues"]}
+    assert played[right]["won_by"] == 2
+    assert played[wrong]["won_by"] is None and played[nobody]["won_by"] is None
+    assert first_clue(conn, party_id, 3)["won_by"] is None
+
+
 def test_nobody_buzzes_no_points(game):
     conn, _, party_id = started(game)
     peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
