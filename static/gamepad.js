@@ -136,7 +136,12 @@ function press(index, pad, button) {
   // The title screen takes the first press, then the controller picker shows.
   if (titleShowing()) return dismissTitle();
   if (lobbyOpen || !pad.locked) return lobbyPress(index, pad, button);
-  if (pad.role === JUDGE) return judgePress(button);
+  if (pad.role === JUDGE) {
+    // Any judge press shows the host's buttons again if they faded (brand.js).
+    // A team's buzz doesn't: the buttons are the judge's, not the players'.
+    dispatchEvent(new Event("gm-judge-press"));
+    return judgePress(button);
+  }
   if (FACE_BUTTONS.includes(button)) options.onBuzz(pad.role);
 }
 

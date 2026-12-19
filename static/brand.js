@@ -10,8 +10,9 @@ import { h } from "/static/live.js";
 export const gmMark = () => h("span", { class: "gm-mark" }, "Game Master");
 
 // The host's buttons and hints (.jp-controls) fade away after this long with no
-// mouse, keyboard or controller (a controller moves the focus, so focusin counts),
-// and come back on the next touch. The styles are in styles.css (body.idle).
+// mouse, keyboard or judge's controller (gamepad.js sends gm-judge-press; moving
+// its cursor also moves the focus, so focusin counts too), and come back on the
+// next touch. The styles are in styles.css (body.idle).
 const IDLE_MS = 6000;
 let idleTimer = 0;
 function awake() {
@@ -19,7 +20,7 @@ function awake() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(() => document.body.classList.add("idle"), IDLE_MS);
 }
-for (const event of ["pointermove", "pointerdown", "keydown", "focusin", "wheel"]) {
+for (const event of ["pointermove", "pointerdown", "keydown", "focusin", "wheel", "gm-judge-press"]) {
   addEventListener(event, awake, { passive: true, capture: true });
 }
 awake();

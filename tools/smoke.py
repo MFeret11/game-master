@@ -135,7 +135,8 @@ class Phone:
         return self.js("document.body ? document.body.innerText : ''") or ""
 
     def wait_text(self, *needles: str, timeout: float = 20) -> str:
-        return wait_for(lambda: all(n in self.text() for n in needles) and self.text(),
+        # Case doesn't count: innerText comes back as displayed, and team names on the score signs are capitals.
+        return wait_for(lambda: all(n.casefold() in self.text().casefold() for n in needles) and self.text(),
                         f"page to show {needles!r}", timeout)
 
     def banner_shown(self) -> bool:

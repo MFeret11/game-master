@@ -199,7 +199,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     # The judge's cursor is on a difficulty; A makes a board.
     press(0, A)
     text = tv.wait_text("Purple", "Start the game", timeout=60)
-    assert all(name in text for name in ("Blue", "Red", "Green", "Purple")), text
+    assert all(name.casefold() in text.casefold() for name in ("Blue", "Red", "Green", "Purple")), text
     ok("board made with four teams (Purple was picked, so Red and Green were added)")
 
     press(2, A, START, DOWN)          # team controllers can't touch setup
