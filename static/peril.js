@@ -88,7 +88,10 @@ function drawScores() {
   const buzzed = game?.clue?.buzzed;
   if (!game) return $("scores").replaceChildren();
   $("scores").style.setProperty("--teams", game.teams.length);
-  $("scores").classList.toggle("many", game.teams.length > 3);
+  // Three or more teams: each name over its score, so a long name (up to 16
+  // letters) has the sign's whole width. Three teams get it a little bigger.
+  $("scores").classList.toggle("many", game.teams.length > 2);
+  $("scores").classList.toggle("three", game.teams.length === 3);
   $("scores").replaceChildren(
     gameLogo("Peril!"),
     ...game.teams.map((t) =>

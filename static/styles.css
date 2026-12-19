@@ -199,7 +199,9 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .jp::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
 
-.jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: center; gap: 2vw; }
+/* All the score signs are as tall as the tallest, so a two-line name doesn't make one stick out. */
+.jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: stretch; gap: 2vw; }
+.jp-logo { align-self: center; }
 .jp-logo { display: flex; flex-direction: column; align-items: flex-start; }
 /* The Game Master name over the game's name: a small red painted sign. */
 .gm-mark {
@@ -214,24 +216,30 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .quarrel .jp-logo-name { font-size: 3.4vh; line-height: 1.04; }
 /* Scores: cream signs with the team's color down the left edge. */
 .jp-score {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 2vw;
+  display: flex; align-items: center; justify-content: space-between; gap: 1.4vw;
   padding: 1.6vh 2vw; border-radius: var(--radius);
   background: var(--text); color: var(--ink); box-shadow: 0 .6vh 0 var(--shadow); border: 0; border-left: 1.2vh solid var(--team);
   transition: box-shadow .15s, transform .15s;
 }
+/* A team name (up to 16 letters) takes up to two lines, balanced, rather than being cut off. */
 .jp-score-name { font-family: var(--label); font-size: 4.4vh; line-height: 1; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--ink); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.jp-score-value { font-family: var(--display); font-size: 5.4vh; font-variant-numeric: tabular-nums; color: var(--ink); }
+  color: var(--ink); min-width: 0; overflow: hidden; text-wrap: balance; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The score never wraps: a minus sign stays with its number. */
+.jp-score-value { flex: none; white-space: nowrap; font-family: var(--display); font-size: 5.4vh; font-variant-numeric: tabular-nums; color: var(--ink); }
 .jp-score-value.neg { color: #b3261e; }
 /* The team that buzzed or is playing: ringed in its color and glowing. */
 .jp-score.lit { transform: translateY(-.4vh);
   box-shadow: 0 0 0 .55vh var(--team), 0 0 3.4vh color-mix(in srgb, var(--team) 60%, transparent), 0 1vh 0 var(--shadow); }
-/* Four or more teams: name above the score, a bit smaller. */
+/* Three or more teams: name above the score, a bit smaller (peril.js sets many and three). */
 .jp-scores.many { gap: 1.2vw; }
 .jp-scores.many .jp-logo-name { font-size: 4vh; }
 .quarrel .jp-scores.many .jp-logo-name { font-size: 3vh; }
-.jp-scores.many .jp-score { flex-direction: column; gap: .2vh; padding: 1.2vh 1.2vw; }
-.jp-scores.many .jp-score-name { font-size: 3.4vh; max-width: 100%; }
+.jp-scores.many .jp-score { flex-direction: column; align-items: flex-start; justify-content: center; gap: .4vh; padding: 1.2vh 1.2vw; }
+.jp-scores.many .jp-score-name { font-size: 3vh; max-width: 100%; }
+.jp-scores.many.three .jp-logo-name { font-size: 5vh; }
+.jp-scores.many.three .jp-score-name { font-size: 3.8vh; }
+.jp-scores.many.three .jp-score-value { font-size: 5vh; }
 .jp-scores.many .jp-score-value { font-size: 4.2vh; }
 
 .jp-main { min-height: 0; display: grid; }
