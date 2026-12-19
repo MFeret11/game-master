@@ -105,7 +105,7 @@ function drawPick() {
       ? [h("p", { class: "lede" }, "Which team are you on?"),
          ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
       : [h("p", { class: "lede" }, GAME === "survey" ? "Waiting for the game to be set up on the TV…"
-        : "Waiting for the laptop to set up a Peril board…")]),
+        : "Waiting for a Peril board on the TV…")]),
   );
 }
 

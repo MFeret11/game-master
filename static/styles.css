@@ -44,7 +44,7 @@
   --cell-bevel: inset 0 0 0 .22vh rgba(255, 196, 92, .32), 0 .55vh 0 var(--shadow);
   --panel-bg: linear-gradient(180deg, #1e2d46 0%, #172338 100%);
   --panel-bevel: inset 0 0 0 1px var(--line), 0 .5vh 1.4vh rgba(0, 0, 0, .3);
-  /* A string of bulbs along the top of the TV screens (.jp::before). */
+  /* A string of bulbs along the top of the TV screens (.jp::before, .tv::before). */
   --string-lights:
     radial-gradient(circle at 50% 55%, var(--bulb) 0 .38vh, rgba(255, 196, 92, .55) .55vh, rgba(255, 196, 92, 0) 1.3vh) 1.7vw 0 / 3.4vw 100% repeat-x,
     linear-gradient(var(--line), var(--line)) 0 55% / 100% 1px no-repeat;
@@ -77,16 +77,18 @@ button, input { font: inherit; color: inherit; }
 /* TV ---------------------------------------------------------------------- */
 
 .tv {
-  height: 100vh; overflow: hidden;
+  position: relative; height: 100vh; overflow: hidden;
   display: grid; grid-template-rows: auto 1fr auto; gap: 3vh;
   padding: 4vh 4vw;
   font-size: 2.2vh;
 }
 
 .tv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 2vw; }
+/* The party's name on the lobby screen, as a red painted sign. */
 .tv-title {
-  margin: 0; font-family: var(--display); font-weight: 800; letter-spacing: .02em;
-  font-size: 9vh; line-height: 1; text-transform: uppercase; color: var(--gold);
+  margin: 0; font-family: var(--mark); font-weight: 400; font-size: 7vh; line-height: 1.2;
+  padding: .4vh 2.4vw 1vh; border-radius: 1.4vh; background: var(--red); color: var(--text);
+  text-shadow: .06em .06em 0 var(--ink); box-shadow: 0 0 0 .5vh var(--text), 0 0 0 .9vh var(--bg), 0 0 0 1.2vh var(--gold);
 }
 .tv-sub { color: var(--muted); font-size: 3vh; font-weight: 600; }
 
@@ -140,8 +142,11 @@ button, input { font: inherit; color: inherit; }
   display: flex; flex-direction: column; gap: 22px;
   font-size: 18px;
 }
+/* The party's name at the top of a phone, as a small red painted sign. */
 .brand {
-  margin: 0; font-family: var(--display); font-weight: 800; font-size: 34px; text-transform: uppercase; letter-spacing: .02em; color: var(--gold);
+  align-self: flex-start; margin: 4px 0 0; font-family: var(--mark); font-weight: 400; font-size: 28px; line-height: 1.25;
+  padding: 2px 16px 6px; border-radius: 10px; background: var(--red); color: var(--text); text-shadow: 2px 2px 0 var(--ink);
+  box-shadow: 0 0 0 3px var(--text), 0 0 0 5px var(--bg), 0 0 0 7px var(--gold);
 }
 .lede { margin: 0; color: var(--muted); }
 
@@ -197,7 +202,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   padding: 4.6vh 3vw 3vh; font-size: 2.2vh;
   background: radial-gradient(130% 95% at 50% 0%, #1b2a44 0%, var(--bg) 55%, #0a111d 100%);
 }
-.jp::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
+.jp::before, .tv::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
 
 /* All the score signs are as tall as the tallest, so a two-line name doesn't make one stick out. */
 .jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: stretch; gap: 2vw; }
@@ -312,13 +317,16 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 13vh; line-height: 1; color: var(--gold);
 }
 .jp-big-title[class*="team-"] { color: var(--team); }
-/* The game's name on its start screen, in its logo's style (.jp-logo-name). */
-.jp-big-title.jp-logo-name { color: #f4f7ff; font-size: 15vh; }
-.quarrel .jp-big-title.jp-logo-name {
-  color: #ffc93c; font-size: 12vh; line-height: 1.05; text-align: center;
-  filter: drop-shadow(.4vh 0 0 #b3161f) drop-shadow(-.4vh 0 0 #b3161f) drop-shadow(0 .4vh 0 #b3161f)
-          drop-shadow(0 -.4vh 0 #b3161f) drop-shadow(0 1vh 0 #5c0a10);
+/* The game's name on its start screen, as on its title screen (tools/make_art.py):
+   gold letters with a dark outline and a deep red side. */
+.jp-big-title.jp-logo-name {
+  font-size: 15vh; color: var(--gold); -webkit-text-stroke: .045em var(--ink); paint-order: stroke fill;
+  text-shadow: .02em .02em 0 var(--red), .04em .04em 0 var(--red), .06em .06em 0 #8a1c24, .08em .1em .12em rgba(0, 0, 0, .6);
 }
+/* Peril's name leans forward, a nod to the famous quiz show: 9°, as in its title
+   art (PERIL_LEAN in tools/make_art.py). */
+.jp-logo-name.lean, body:not(.quarrel) .jp-logo .jp-logo-name { transform: skewX(-9deg); }
+.quarrel .jp-big-title.jp-logo-name { font-size: 12vh; line-height: 1.05; text-align: center; }
 
 .jp-difficulty { display: flex; flex-direction: column; gap: 1.2vh; align-items: center; }
 .jp-seg { display: flex; gap: 1vw; }
@@ -573,7 +581,7 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
    Each game sets its own backdrop and logo (--title-bg, --title-logo). */
 .title-screen {
   position: fixed; inset: 0; z-index: 70; overflow: hidden;
-  background: #02040e var(--title-bg) center / cover;
+  background: var(--bg) var(--title-bg) center / cover;
   transition: opacity .4s ease;
   animation: title-shake .35s .72s ease-out both;
 }
@@ -582,11 +590,11 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
   position: absolute; inset: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; padding-bottom: 6vh;
 }
-.title-small { height: 6.6vh; margin-bottom: 3vh; animation: title-drop .6s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
+.title-small { height: 11.5vh; margin-bottom: 2.6vh; animation: title-drop .6s .2s cubic-bezier(.3, 1.5, .5, 1) both; }
 .title-big { position: relative; animation: title-slam .5s .7s cubic-bezier(.2, 1.4, .4, 1) both; }
 .title-big img { display: block; height: 34vh; }
-.title-screen.quarrel .title-small { height: 5vh; margin-bottom: 2vh; }
-.title-screen.quarrel .title-big img { height: 52vh; }
+.title-screen.quarrel .title-small { height: 10vh; margin-bottom: 1.6vh; }
+.title-screen.quarrel .title-big img { height: 40vh; }
 .title-shine {
   position: absolute; inset: 0; mix-blend-mode: overlay;
   background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, .9) 50%, transparent 60%) no-repeat;
@@ -596,15 +604,15 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
   animation: title-shine 4s 1.6s ease-in-out infinite;
 }
 .title-tagline {
-  margin-top: 2vh; font-family: "Archivo Black", var(--display); font-size: 3.2vh; font-weight: 900;
+  margin-top: 2.4vh; font-family: var(--label); font-size: 5vh; font-weight: 400;
   letter-spacing: .4vh; text-transform: uppercase; text-align: center; white-space: nowrap;
-  color: #ffd65a; text-shadow: 0 .3vh 0 #06103c, 0 0 1.5vh #000; animation: title-fade .4s 1.2s both;
+  color: var(--text); text-shadow: 0 .3vh 0 var(--ink), 0 0 1.5vh #000; animation: title-fade .4s 1.2s both;
 }
 .title-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: title-flash .6s .72s ease-out; }
 .title-press {
   position: absolute; bottom: 7vh; left: 0; right: 0; text-align: center;
-  font-family: "Archivo Black", var(--display); font-size: 4vh; font-weight: 700; letter-spacing: .3vh;
-  color: #fff; text-shadow: 0 0 2vh #000, 0 0 1vh #000;
+  font-family: var(--label); font-size: 4.6vh; font-weight: 400; letter-spacing: .5vh; text-transform: uppercase;
+  color: var(--gold); text-shadow: 0 0 2vh #000, 0 0 1vh #000;
   animation: title-fade .4s 1.4s both, title-blink 1.2s ease-in-out 1.8s infinite;
 }
 @keyframes title-fade { from { opacity: 0; } }

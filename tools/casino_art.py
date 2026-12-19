@@ -6,7 +6,8 @@ The menu shows the picture full screen while the casino loads, so it's drawn at
 the TV's own size (1920 x 1080). It's the casino itself: the arcade cabinet from
 static/cabinet.js with the page's own styles and fonts, rendered in headless
 Chromium, so the art always matches the machine on the TV. The logo is the
-GAMEMASTER wordmark over the cabinet's CHALLENGE CASINO letter tiles. Writes into batocera/art/games/ (roulette-*.png,
+GAMEMASTER sign (static/title/game-master.png, drawn by tools/make_art.py, so run
+that first) over the cabinet's CHALLENGE CASINO letter tiles. Writes into batocera/art/games/ (roulette-*.png,
 the names the menu's gamelist uses).
 """
 
@@ -48,18 +49,13 @@ ART_CSS = """
 .rl-cab-art g[mask] { mask: none; }
 """
 
-# The menu's logo: GAMEMASTER in its wordmark over the cabinet's own CHALLENGE CASINO
+# The menu's logo: the GAMEMASTER sign over the cabinet's own CHALLENGE CASINO
 # letter tiles. --u is the cabinet's drawing unit (static/styles.css, "Cabinet").
 LOGO_CSS = """
-@font-face { font-family: "Krona One"; src: url(/static/fonts/KronaOne.ttf) format("truetype"); }
 html, body { background: transparent !important; margin: 0; }
 .logo { display: inline-flex; flex-direction: column; align-items: center; gap: 26px; padding: 40px; --u: 2.1px; }
 .logo .rl-letters { position: relative; left: auto; top: auto; transform: none; }
-.wordmark { font-family: "Krona One", sans-serif; font-size: 80px; line-height: 1.15; letter-spacing: .12em;
-  margin-right: -.12em; white-space: nowrap; color: transparent;
-  background: linear-gradient(180deg, #fff 0%, #fff 35%, #eaf1fb 62%, #8fbfff 100%);
-  -webkit-background-clip: text; background-clip: text;
-  filter: drop-shadow(0 0 10px rgba(143,191,255,.45)) drop-shadow(0 2px 0 rgba(0,0,0,.6)); }
+.wordmark { display: block; height: 120px; }
 """
 
 
@@ -102,7 +98,7 @@ def logo_html() -> str:
                     for ch in "CHALLENGE CASINO")
     return f"""<!doctype html><html><head><link rel="stylesheet" href="/static/styles.css">
 <style>{LOGO_CSS}</style></head><body class="rl rl-cabinet" style="background: transparent">
-<div class="logo"><div class="wordmark">GAMEMASTER</div><div class="rl-letters">{tiles}</div></div></body></html>"""
+<div class="logo"><img class="wordmark" src="/static/title/game-master.png" alt="GAMEMASTER"><div class="rl-letters">{tiles}</div></div></body></html>"""
 
 
 def render(browser: Browser, url: str, html: str, size: tuple[int, int], clear: bool) -> Image.Image:

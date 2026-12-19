@@ -1,4 +1,4 @@
-// The title screen, like a console game's: silver GAME MASTER over the game's
+// The title screen, like a console game's: the GAMEMASTER sign over the game's
 // own logo and backdrop, with a drum roll into a big chord.
 // Shown when the TV page opens and after "Play again". Any controller button
 // (gamepad.js), key or click moves on.

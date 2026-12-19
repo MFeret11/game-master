@@ -6,8 +6,9 @@
 
 import { h } from "/static/live.js";
 
-// The small Game Master sign that sits above a game's logo in its score bar.
-export const gmMark = () => h("span", { class: "gm-mark" }, "Game Master");
+// The small GAMEMASTER sign that sits above a game's logo in its score bar (one
+// word, as on the title screen, the menu art and the casino cabinet).
+export const gmMark = () => h("span", { class: "gm-mark" }, "GAMEMASTER");
 
 // The host's buttons and hints (.jp-controls) fade away after this long with no
 // mouse, keyboard or judge's controller (gamepad.js sends gm-judge-press; moving
