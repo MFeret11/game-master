@@ -4,6 +4,10 @@
 // buzz, "triangle" softer, "sine" softest). Frequencies are in Hz: 440 is the A
 // above middle C, and doubling a number goes up an octave.
 //
+// TV speakers are small: they barely play anything below about 150 Hz. So the
+// jingles' bass and the wrong-answer notes also sound an octave up, quietly, and
+// the ear fills in the low note.
+//
 // Everything plays through a small room (a short reverb), and the buzzy shapes
 // (square, sawtooth) through a soft filter that takes the fizz off their top end,
 // so it sounds like a TV studio instead of an old handheld. Challenge Casino's
@@ -88,7 +92,7 @@ export function setSound(value) {
 }
 
 // One note. at: seconds from now. slide: end on this pitch instead (a swoop).
-// wobble: vibrato depth in Hz, for the sad trombone. detune: in cents (a hundredth
+// wobble: vibrato depth in Hz, for the strike's buzz. detune: in cents (a hundredth
 // of a semitone), to thicken a sound with two slightly different copies.
 function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0, wobble = 0, detune = 0 } = {}) {
   if (!on) return;
@@ -201,7 +205,11 @@ const INSTRUMENT = {
     tone(f, len + 0.6, "sine", { at: t, volume: 0.14 });
     tone(f * 2.76, 0.5, "sine", { at: t, volume: 0.04 });
   },
-  bass: (f, t, len) => tone(f, len, "triangle", { at: t, volume: 0.3 }),
+  // Bass, with the octave above it so TV speakers can carry it.
+  bass: (f, t, len) => {
+    tone(f, len, "triangle", { at: t, volume: 0.26 });
+    tone(f * 2, len, "triangle", { at: t, volume: 0.1 });
+  },
   // Chord stabs, like a game show's horn-and-synth hits.
   stab: (f, t, len) => {
     tone(f, len, "sawtooth", { at: t, volume: 0.024, detune: -10 });
@@ -227,49 +235,54 @@ function play(song) {
   }
 }
 
-// Our own little tunes, in the bright style of a TV game show.
+// Our own little tunes, in the style of a TV game show with a darker edge: they
+// start in C minor and climb through A-flat and B-flat, two chords borrowed from
+// the minor key, to land on C major (or an open chord), so a win sounds like a
+// win but never quite innocent. Each stays short: under about three seconds.
 const JINGLES = {
-  // "Let's play!": up the chord, a pickup, and a big finish.
+  // "Let's play!": up the minor chord, down through A-flat and B-flat, and an
+  // open finish (C with a D on top, neither happy nor sad).
   start: {
     bpm: 160,
     parts: {
-      lead: [["C5", 0, 0.5], ["E5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["A5", 2.5, 0.5], ["B5", 3, 0.5], ["C6", 3.5, 2.5]],
-      stab: [...chord("C4 E4 G4", 0, 0.4), ...chord("F4 A4 C5", 1.5, 0.4), ...chord("G4 B4 D5", 2.5, 0.4), ...chord("C4 E4 G4 C5", 3.5, 2.5)],
-      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["F2", 1.5, 0.5], ["G2", 2.5, 0.5], ["G2", 3, 0.5], ["C3", 3.5, 2]],
+      lead: [["C5", 0, 0.5], ["D#5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["A#5", 2.5, 0.5], ["G#5", 3, 0.5], ["G5", 3.5, 2]],
+      stab: [...chord("C4 D#4 G4", 0, 0.4), ...chord("G#3 C4 D#4", 1.5, 0.4), ...chord("A#3 D4 F4", 2.5, 0.4), ...chord("C4 G4 C5 D5", 3.5, 2)],
+      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["G#2", 1.5, 0.5], ["A#2", 2.5, 0.5], ["A#2", 3, 0.5], ["C3", 3.5, 1.5]],
     },
     drums: { kick: [0, 1, 1.5, 2.5, 3.5], clap: [1, 3], hat: [0.5, 1.5, 2, 2.5, 3], crash: [3.5] },
   },
-  // "Ding ding DING!": a winner's bells.
+  // A right answer: A-flat, B-flat, C major, with bells on top.
   right: {
-    bpm: 180,
+    bpm: 170,
     parts: {
-      bell: [["E6", 0, 0.5], ["G6", 0.5, 0.5], ["C7", 1, 2]],
-      stab: chord("C5 E5 G5", 1, 1),
-      bass: [["C3", 1, 1]],
+      bell: [["D#6", 0, 0.5], ["F6", 0.5, 0.5], ["G6", 1, 2]],
+      stab: [...chord("G#4 C5 D#5", 0, 0.45), ...chord("A#4 D5 F5", 0.5, 0.45), ...chord("C5 E5 G5", 1, 1.2)],
+      bass: [["G#2", 0, 0.5], ["A#2", 0.5, 0.5], ["C3", 1, 1]],
     },
     drums: { kick: [1], crash: [1] },
   },
-  // A slightly different winner's jingle, so it isn't the same every time.
+  // The other right-answer jingle, so it isn't the same every time: a run up
+  // through the borrowed notes to C, over B-flat then C major.
   rightToo: {
     bpm: 180,
     parts: {
-      lead: [["G5", 0, 0.5], ["A5", 0.5, 0.5], ["B5", 1, 0.5], ["D6", 1.5, 0.5], ["C6", 2, 1.5]],
-      stab: chord("C5 E5 G5", 2, 1),
-      bass: [["G2", 0, 1], ["C3", 2, 1]],
+      lead: [["G5", 0, 0.5], ["G#5", 0.5, 0.5], ["A#5", 1, 0.5], ["B5", 1.5, 0.5], ["C6", 2, 1.5]],
+      stab: [...chord("A#4 D5 F5", 1, 0.9), ...chord("C5 E5 G5", 2, 1)],
+      bass: [["A#2", 1, 1], ["C3", 2, 1]],
     },
     drums: { kick: [0, 1, 2], clap: [1], crash: [2] },
   },
-  // The champion: the start tune again, then up a step for a bigger finish.
+  // The champion: the start tune's opening, then the A-flat, B-flat climb to a
+  // big C major with a D on top.
   champion: {
     bpm: 150,
     parts: {
-      lead: [["C5", 0, 0.5], ["E5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["A5", 2.5, 0.5], ["B5", 3, 0.5], ["C6", 3.5, 1],
-        ["D5", 4.5, 0.5], ["F#5", 5, 0.5], ["A5", 5.5, 0.5], ["D6", 6, 3]],
-      stab: [...chord("C4 E4 G4", 0, 0.4), ...chord("F4 A4 C5", 1.5, 0.4), ...chord("G4 B4 D5", 2.5, 0.4),
-        ...chord("C4 E4 G4", 3.5, 0.8), ...chord("D4 F#4 A4 D5", 6, 3)],
-      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["F2", 1.5, 0.5], ["G2", 2.5, 1], ["C3", 3.5, 1], ["A2", 4.5, 1.5], ["D3", 6, 3]],
+      lead: [["C5", 0, 0.5], ["D#5", 0.5, 0.5], ["G5", 1, 0.5], ["C6", 1.5, 1], ["G#5", 2.5, 0.5], ["A#5", 3, 0.5], ["C6", 3.5, 2.5]],
+      stab: [...chord("C4 D#4 G4", 0, 0.4), ...chord("G#3 C4 D#4", 1.5, 0.4), ...chord("G#3 C4 D#4 G#4", 2.5, 0.45),
+        ...chord("A#3 D4 F4 A#4", 3, 0.45), ...chord("C4 E4 G4 D5", 3.5, 2.5)],
+      bass: [["C3", 0, 0.5], ["G2", 1, 0.5], ["G#2", 1.5, 0.5], ["G#2", 2.5, 0.5], ["A#2", 3, 0.5], ["C3", 3.5, 2]],
     },
-    drums: { kick: [0, 1, 1.5, 2.5, 3.5, 4.5, 5, 5.5, 6], clap: [1, 3, 5], hat: [0.5, 1.5, 2, 2.5, 3, 4, 4.5, 5, 5.5], crash: [3.5, 6] },
+    drums: { kick: [0, 1, 1.5, 2.5, 3, 3.5], clap: [1, 3], hat: [0.5, 1.5, 2, 2.5, 3], crash: [3.5] },
   },
 };
 
@@ -336,10 +349,13 @@ export const sounds = {
     tone(f, 0.32, "square", { at: 0.08, volume: 0.14 });
   },
   right: () => run([523, 659, 784, 1047], "triangle", 0.09, 0.3, 0.2),
-  // Wah, wah, wah, waaah.
+  // Two low notes a half step apart (G, then F-sharp sagging flat). Each has its
+  // octave above it, quieter, so TV speakers can carry it.
   wrong: () => {
-    [[392, 0], [370, 0.32], [349, 0.64]].forEach(([f, at]) => tone(f, 0.3, "sawtooth", { at, volume: 0.1 }));
-    tone(330, 1.1, "sawtooth", { at: 0.96, volume: 0.1, wobble: 9 });
+    [[196, 0, 0.3, 0], [185, 0.28, 0.6, 174]].forEach(([f, at, seconds, slide]) => {
+      tone(f, seconds, "triangle", { at, volume: 0.22, slide });
+      tone(f * 2, seconds, "triangle", { at, volume: 0.12, slide: slide * 2 });
+    });
   },
   // Household Quarrel: an answer flips up (a bright two-note ding), and a strike (a harsh low buzz).
   ding: () => {
