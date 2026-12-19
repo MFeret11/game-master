@@ -1,0 +1,26 @@
+// What every Game Master game shares on screen: the GAMEMASTER name over the
+// game's own logo, and the winner's screen with the party's trophy.
+//
+// The trophy picture (static/trophy.png) is drawn by tools/trophy_art.py from the
+// same drawing as the one on the Challenge Casino cabinet (TROPHY in cabinet.js).
+
+import { h } from "/static/live.js";
+
+// The small GAMEMASTER name that sits above a game's logo in its score bar.
+export const gmMark = () => h("span", { class: "gm-mark" }, "GAMEMASTER");
+
+// The score bar's logo: GAMEMASTER, then the game's name (one line per item in lines).
+export const gameLogo = (...lines) =>
+  h("div", { class: "jp-logo" }, gmMark(),
+    h("span", { class: "jp-logo-name" }, ...lines.flatMap((line, i) => (i ? [h("br"), line] : [line]))));
+
+// The end of a game: the trophy, who won, and everyone's final score.
+// winners: the winning teams ({team, name}); label: e.g. "Peril champions"; scores: one line of text.
+export function winnerScreen(winners, label, scores) {
+  const tie = winners.length > 1;
+  return h("div", { class: "jp-center gm-winner" },
+    h("img", { class: "gm-trophy", src: "/static/trophy.png", alt: "" }),
+    h("div", { class: "jp-label" }, tie ? "It's a tie!" : label),
+    h("h1", { class: `jp-big-title ${tie ? "" : `team-${winners[0].team}`}` }, winners.map((t) => t.name).join(" & ")),
+    h("p", { class: "jp-muted big" }, scores));
+}

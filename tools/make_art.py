@@ -6,7 +6,8 @@ Writes into batocera/art/ (menu art) and static/title/ (the title screen).
 
 Everything is drawn from code with free fonts (SIL Open Font License), so there
 is no outside artwork to license:
-  Krona One     GAMEMASTER, white to blue with a soft glow (static/fonts/, as on the TV)
+  (all three in static/fonts/, the same files the TV screens use)
+  Krona One     GAMEMASTER, white to blue with a soft glow
   Archivo Black Peril!: white letters with a deep blue edge, over a board of clue squares
   Alfa Slab One Household Quarrel!: gold slab letters bursting out of an oval, over a survey board
 Each game is its own parody look; the shapes and lettering are our own.
@@ -24,10 +25,10 @@ from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 ART = ROOT / "batocera" / "art"
-FONTS = ART / "fonts"
-KRONA = str(ROOT / "static" / "fonts" / "KronaOne.ttf")   # the app ships it for the TV, so one copy serves both
-ARCHIVO = str(FONTS / "ArchivoBlack-Regular.ttf")
-SLAB = str(FONTS / "AlfaSlabOne-Regular.ttf")
+FONTS = ROOT / "static" / "fonts"   # the app ships these for the TV, so one copy serves both
+KRONA = str(FONTS / "KronaOne.ttf")
+ARCHIVO = str(FONTS / "ArchivoBlack.ttf")
+SLAB = str(FONTS / "AlfaSlabOne.ttf")
 
 OVAL_TALL = 0.42     # Household Quarrel's oval: its height over the width of QUARREL!
 WORDS_AT = 0.56      # where the middle of the two words sits, down the oval

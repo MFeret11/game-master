@@ -16,6 +16,7 @@ import { ask, dialogOpen } from "/static/ask.js";
 import { showTitle, TITLES } from "/static/title.js";
 import { phoneBadge, phonesChanged } from "/static/phones.js";
 import { sounds } from "/static/sounds.js";
+import { gameLogo, winnerScreen } from "/static/brand.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { strike: "x", undo: "u" };
@@ -78,7 +79,7 @@ function drawScores() {
   const lit = r && r.phase !== "over" ? (r.phase === "steal" ? other(r.control) : r.control ?? r.faceoff_winner ?? r.answering) : null;
   $("scores").style.setProperty("--teams", 2);
   $("scores").replaceChildren(
-    h("div", { class: "jp-logo sv-logo" }, "Household", h("br"), "Quarrel!"),
+    gameLogo("Household", "Quarrel!"),
     ...game.teams.map((t) =>
       h("div", { class: `jp-score ${teamClass(t.team)}${lit === t.team ? " lit" : ""}` },
         h("div", { class: "jp-score-name" }, t.name),
@@ -105,7 +106,7 @@ function draw() {
 function drawStart() {
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("h1", { class: "jp-big-title" }, "Household Quarrel!"),
+      h("h1", { class: "jp-big-title jp-logo-name" }, "Household", h("br"), "Quarrel!"),
       h("p", { class: "jp-muted big" }, "Two teams. Guess what most people said."),
       button("New game", () => act("new"), { padDefault: true })));
   $("controls").replaceChildren();
@@ -284,12 +285,8 @@ function drawRound() {
 
 function drawWinner() {
   const winners = game.teams.filter((t) => game.winners.includes(t.team));
-  const tie = winners.length > 1;
   $("main").replaceChildren(
-    h("div", { class: "jp-center" },
-      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Household Quarrel champions"),
-      h("h1", { class: `jp-big-title ${tie ? "" : teamClass(winners[0].team)}` }, winners.map((t) => t.name).join(" & ")),
-      h("p", { class: "jp-muted big" }, game.teams.map((t) => `${t.name} ${t.score}`).join(" · "))));
+    winnerScreen(winners, "Household Quarrel champions", game.teams.map((t) => `${t.name} ${t.score}`).join(" · ")));
   $("controls").replaceChildren(
     button("Undo", async () => (await sure("Undo? This goes back to the last round.", "Undo it")) && act("undo"),
       { kind: "ghost", disabled: !game.can_undo }),

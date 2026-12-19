@@ -8,7 +8,7 @@ The full plan is in [SPEC.md](SPEC.md).
 |---|---|
 | ![The Peril board mid-game: six categories, three team scores, some clues already played](docs/screenshots/peril.png) | ![A Household Quarrel round: three answers up, one strike, Red playing](docs/screenshots/household-quarrel.png) |
 | **Challenge Casino** | **The phones** |
-| ![Challenge Casino's three reels: 1 v 1, Minigames, and a game on the payline](docs/screenshots/challenge-casino.png) | ![A phone buzzer and the judge's card with the survey answers](docs/screenshots/phones.png) |
+| ![Challenge Casino's arcade cabinet, its three reels on 1 v 1, Puzzle, and a game on the payline](docs/screenshots/challenge-casino.png) | ![A phone buzzer and the judge's card with the survey answers](docs/screenshots/phones.png) |
 
 All the names in these pictures are made up.
 
@@ -109,7 +109,7 @@ The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app
 - **Teams only buzz,** with any face button. Phones still join as buzzers by QR code, and can rename their team.
 - **Quitting:** the Judge menu, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
 
-The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Challenge Casino's menu art is the casino itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) with free fonts (SIL Open Font License): Archivo Black and Alfa Slab One for the game logos (in [`batocera/art/fonts/`](batocera/art/fonts/)), and Krona One for the GAMEMASTER name. Krona One and the casino's fonts, League Gothic, Shrikhand, Oswald and Cinzel, are in [`static/fonts/`](static/fonts/), served by the app so no internet is needed; the sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)).
+The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Challenge Casino's menu art is the casino itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) with free fonts (SIL Open Font License): Archivo Black and Alfa Slab One for the game logos, and Krona One for the GAMEMASTER name. The games' screens use the same faces as their logos, with Nunito Sans for everyday text and Oswald for categories and answers; these and the casino's fonts (League Gothic, Shrikhand, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the casino cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
 
 ## Your own games
 
@@ -128,12 +128,12 @@ uv run pytest                             # unit + API + WebSocket tests
 uv run python tools/smoke.py              # two phones in headless Chromium
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
-uv run python tools/render_sounds.py out/ # the jingles as WAV files, to listen to
+uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow python tools/casino_art.py   # Challenge Casino's menu art
 ```
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.
-- **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The two fonts are in `static/fonts`, and nothing is loaded from the internet.
+- **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The fonts are in `static/fonts`, and nothing is loaded from the internet.
 - **Settings (environment):** `GM_PORT` (default 8000), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code.
 
 ## Privacy

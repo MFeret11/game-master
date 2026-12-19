@@ -4,12 +4,27 @@
 // buzz, "triangle" softer, "sine" softest). Frequencies are in Hz: 440 is the A
 // above middle C, and doubling a number goes up an octave.
 //
+// Everything plays through a small room (a short reverb), and the buzzy shapes
+// (square, sawtooth) through a soft filter that takes the fizz off their top end,
+// so it sounds like a TV studio instead of an old handheld. Challenge Casino's
+// mechanical sounds stay dry and bright: they're meant to sound like a machine.
+//
 // The judge turns sound off and on from the Start menu; the choice is saved in
 // this browser (localStorage).
 
 const STORAGE_KEY = "gm-sound";
 const VOLUME = 0.9;            // everything at once; each sound sets its own level too
 const CASINO_LOUDER = 2.3;     // Challenge Casino's sounds, against the rest
+const CASINO = document.body.classList.contains("rl");   // on Challenge Casino's page
+
+// The room: how much reverb is mixed in, and how long it rings (seconds).
+const ROOM = CASINO ? 0.06 : 0.22;
+const ROOM_SECONDS = 1.6;
+// The soft filter on square and sawtooth notes: it lets through this many times
+// the note's pitch (its first few overtones), between these limits in Hz.
+const SOFTEN = CASINO ? 0 : 4;
+const SOFTEN_LOW = 1200, SOFTEN_HIGH = 5000;
+const SOFTEN_LOUDER = 1.35;   // the filter takes some level away; this gives it back
 
 // One pitch per team, in team order (Blue, Red, Green, Purple, Orange, Pink),
 // so the room can hear who buzzed: C, D, E, G, A, high C.
@@ -42,9 +57,25 @@ function audio() {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.1;
     master.connect(limiter).connect(ctx.destination);
+    const room = ctx.createConvolver();
+    room.buffer = roomSound(ctx);
+    const send = ctx.createGain();
+    send.gain.value = ROOM;
+    master.connect(send).connect(room).connect(limiter);
   }
   if (ctx.state === "suspended") ctx.resume();
   return ctx;
+}
+
+// The room's echo: a burst of hiss that dies away, a little different in each ear.
+function roomSound(a) {
+  const length = Math.ceil(a.sampleRate * ROOM_SECONDS);
+  const buffer = a.createBuffer(2, length, a.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = buffer.getChannelData(ch);
+    for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-5 * i / length);
+  }
+  return buffer;
 }
 
 export const soundOn = () => on;
@@ -57,8 +88,9 @@ export function setSound(value) {
 }
 
 // One note. at: seconds from now. slide: end on this pitch instead (a swoop).
-// wobble: vibrato depth in Hz, for the sad trombone.
-function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0, wobble = 0 } = {}) {
+// wobble: vibrato depth in Hz, for the sad trombone. detune: in cents (a hundredth
+// of a semitone), to thicken a sound with two slightly different copies.
+function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0, wobble = 0, detune = 0 } = {}) {
   if (!on) return;
   try {
     const a = audio();
@@ -66,6 +98,7 @@ function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0
     const osc = a.createOscillator();
     const gain = a.createGain();
     osc.type = type;
+    osc.detune.value = detune;
     osc.frequency.setValueAtTime(freq, start);
     if (slide) osc.frequency.exponentialRampToValueAtTime(slide, start + seconds);
     if (wobble) {
@@ -77,10 +110,19 @@ function tone(freq, seconds, type = "square", { at = 0, volume = 0.16, slide = 0
       lfo.start(start);
       lfo.stop(start + seconds);
     }
+    let out = osc;
+    if (SOFTEN && (type === "square" || type === "sawtooth")) {
+      const soft = a.createBiquadFilter();
+      soft.type = "lowpass";
+      soft.frequency.value = Math.min(Math.max(freq * SOFTEN, SOFTEN_LOW), SOFTEN_HIGH);
+      soft.Q.value = 0.7;
+      out = osc.connect(soft);
+      volume *= SOFTEN_LOUDER;
+    }
     gain.gain.setValueAtTime(0.0001, start);
     gain.gain.exponentialRampToValueAtTime(volume, start + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
-    osc.connect(gain).connect(master);
+    out.connect(gain).connect(master);
     osc.start(start);
     osc.stop(start + seconds + 0.02);
     return osc;
@@ -147,10 +189,12 @@ const hz = (name) => {
 
 // The instruments. t: start time in seconds; len: length in seconds.
 const INSTRUMENT = {
-  // Bright lead: a square with a softer square an octave up, quick plucky decay.
+  // Bright lead: two sawtooths a hair apart (a fuller, brassy synth), with a soft
+  // square an octave up for sparkle, quick plucky decay.
   lead: (f, t, len) => {
-    tone(f, Math.max(len, 0.25), "square", { at: t, volume: 0.07 });
-    tone(f * 2, Math.max(len * 0.6, 0.15), "square", { at: t, volume: 0.025 });
+    tone(f, Math.max(len, 0.25), "sawtooth", { at: t, volume: 0.045, detune: -8 });
+    tone(f, Math.max(len, 0.25), "sawtooth", { at: t, volume: 0.045, detune: 8 });
+    tone(f * 2, Math.max(len * 0.6, 0.15), "square", { at: t, volume: 0.018 });
   },
   // Bells: a sine plus a ringing overtone.
   bell: (f, t, len) => {
@@ -159,7 +203,10 @@ const INSTRUMENT = {
   },
   bass: (f, t, len) => tone(f, len, "triangle", { at: t, volume: 0.3 }),
   // Chord stabs, like a game show's horn-and-synth hits.
-  stab: (f, t, len) => tone(f, len, "sawtooth", { at: t, volume: 0.035 }),
+  stab: (f, t, len) => {
+    tone(f, len, "sawtooth", { at: t, volume: 0.024, detune: -10 });
+    tone(f, len, "sawtooth", { at: t, volume: 0.024, detune: 10 });
+  },
 };
 const DRUM = {
   kick: (t) => tone(150, 0.18, "sine", { at: t, volume: 0.45, slide: 45 }),

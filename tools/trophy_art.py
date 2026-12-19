@@ -7,7 +7,8 @@ It's the same trophy the Challenge Casino cabinet has on its control panel (TROP
 in static/cabinet.js), the party's real one: a fluted gold cup with scroll
 handles on a black block with gold nameplates. It's rendered from that drawing in
 headless Chromium, so the menu and the cabinet always match. Writes
-batocera/art/system/character.png and hardware.png.
+batocera/art/system/character.png and hardware.png, and static/trophy.png for the
+games' winner screens (brand.js).
 """
 
 from __future__ import annotations
@@ -31,6 +32,7 @@ SYSTEM = ROOT / "batocera" / "art" / "system"
 VIEW = (-34, -50, 68, 86)
 UNIT_PX = 1.6     # CSS pixels per trophy unit, as on the cabinet, so its outlines keep their weight
 SCALE = 7         # device pixels per CSS pixel: the picture is drawn this much bigger
+TROPHY_PX = 540   # the winner screens' picture (static/trophy.png): this tall, cropped tight
 
 PAGE = """<!doctype html><html><head><style>
 html, body {{ margin: 0; background: transparent; }}
@@ -79,6 +81,7 @@ def main() -> int:
     # The sizes the one4all4one theme's system art uses (as Ports' art does).
     fit(cup, 431, 800).save(SYSTEM / "character.png", optimize=True)
     fit(cup, 617, 278).save(SYSTEM / "hardware.png", optimize=True)
+    cup.resize((round(cup.width * TROPHY_PX / cup.height), TROPHY_PX), Image.LANCZOS).save(ROOT / "static" / "trophy.png", optimize=True)
     print("trophy art written")
     return 0
 

@@ -102,6 +102,7 @@ export function strike(count = 1) {
 
 export function champion(team, names) {
   show("champion", team, TIMING.champion, burst(),
+    h("img", { class: "fx-trophy", src: "/static/trophy.png", alt: "" }),   // the party's trophy (brand.js)
     h("div", { class: "fx-sub" }, names.includes(" & ") ? "It's a tie" : "Champions"),
     h("div", { class: "fx-word" }, names));
   confetti(400, 3800);

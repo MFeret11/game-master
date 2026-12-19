@@ -11,6 +11,7 @@ import { Live, h } from "/static/live.js";
 
 const app = document.getElementById("app");
 const GAME = new URLSearchParams(location.search).get("game") === "survey" ? "survey" : "peril";
+document.body.classList.toggle("quarrel", GAME === "survey");   // Household Quarrel's look (styles.css)
 const TEAM_KEY = GAME === "survey" ? "gm_buzz_team_survey" : "gm_buzz_team";
 
 let game = null;

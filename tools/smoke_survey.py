@@ -97,7 +97,7 @@ def play(browser: Browser, base: str) -> None:
     tv = Page(browser, f"{base}/survey", 1920, 1080, mobile=False)
     tv.wait_text("Press any button")
     tv.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")
-    tv.wait_text("Household Quarrel")
+    tv.wait_text("Quarrel!", "New game")
     tv.tap("New game")
     tv.wait_text("Phone buzzers", "Judge's card", "no phones yet")
     tv.tap("3", exact=True)                                    # three rounds

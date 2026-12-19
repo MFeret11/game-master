@@ -16,6 +16,7 @@ import { ask, dialogOpen } from "/static/ask.js";
 import { showTitle } from "/static/title.js";
 import { phoneBadge, phonesChanged } from "/static/phones.js";
 import { sounds, thinkUntil, stopThinking } from "/static/sounds.js";
+import { gameLogo, winnerScreen } from "/static/brand.js";
 
 const $ = (id) => document.getElementById(id);
 const KEYS = { reveal: " ", right: "r", wrong: "w", noPoints: "n", clearBuzz: "Escape", undo: "u" };
@@ -89,7 +90,7 @@ function drawScores() {
   $("scores").style.setProperty("--teams", game.teams.length);
   $("scores").classList.toggle("many", game.teams.length > 3);
   $("scores").replaceChildren(
-    h("div", { class: "jp-logo" }, "Peril!"),
+    gameLogo("Peril!"),
     ...game.teams.map((t) =>
       h("div", { class: `jp-score ${teamClass(t.team)}${buzzed === t.team ? " lit" : ""}` },
         h("div", { class: "jp-score-name" }, t.name),
@@ -131,7 +132,7 @@ function draw() {
 function drawStart() {
   $("main").replaceChildren(
     h("div", { class: "jp-center" },
-      h("h1", { class: "jp-big-title" }, "Peril!"),
+      h("h1", { class: "jp-big-title jp-logo-name" }, "Peril!"),
       h("p", { class: "jp-muted" }, "The famous quiz game. Real clues, six random categories. Two or more teams, buzzers on your phones."),
       difficultyPicker(game?.difficulty || "mixed", (d) => act("new", { difficulty: d }), "Pick a difficulty to make a board")),
   );
@@ -433,14 +434,9 @@ function startCountdown(secondsLeft, total) {
 
 function drawWinner() {
   const winners = game.teams.filter((t) => game.winners.includes(t.team));
-  const tie = winners.length > 1;
   const ranked = [...game.teams].sort((x, y) => y.score - x.score);
   $("main").replaceChildren(
-    h("div", { class: "jp-center" },
-      h("div", { class: "jp-label" }, tie ? "It's a tie!" : "Peril champions"),
-      h("h1", { class: `jp-big-title ${tie ? "" : teamClass(winners[0].team)}` }, winners.map((t) => t.name).join(" & ")),
-      h("p", { class: "jp-muted big" }, ranked.map((t) => `${t.name} ${money(t.score)}`).join(" · "))),
-  );
+    winnerScreen(winners, "Peril champions", ranked.map((t) => `${t.name} ${money(t.score)}`).join(" · ")));
   // The game is over: the cursor starts on "Play again", and Undo asks first,
   // so pressing A to move on can't reopen Final Peril by accident.
   $("controls").replaceChildren(
