@@ -55,11 +55,12 @@ export function buzz(team, name) {
   show("buzz", team, TIMING.buzz, slab(), h("div", { class: "fx-word" }, name), h("div", { class: "fx-sub" }, "buzzed in"));
 }
 
+// amount: dollars (Peril), or text shown as it is (Household Quarrel's points).
 export function right(team, name, amount, streakCount = 1, word = null) {
   word ||= WORDS.streak[streakCount] || (streakCount > 4 ? WORDS.longStreak : pick(WORDS.right));
   show("right", team, TIMING.right, burst(),
     h("div", { class: "fx-word" }, word),
-    h("div", { class: "fx-amount" }, `${name} +${money(amount)}`));
+    h("div", { class: "fx-amount" }, `${name} +${typeof amount === "number" ? money(amount) : amount}`));
   confetti(streakCount >= 3 ? 220 : 120);
   if (streakCount >= 3) rain(streakCount === 3 ? "🦃" : "🔥");
 }

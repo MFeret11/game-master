@@ -328,7 +328,7 @@ function roundChanges(was, now, after) {
     if (now.steal_missed) sounds.strike();
     else sounds.ding();
     setTimeout(() => sounds.rightAnswer(now.stolen), now.steal_missed ? 700 : 300);
-    return fx.right(team.team, team.name, now.pot, 1, now.stolen ? "Stolen!" : now.steal_missed ? "Safe!" : null);
+    return fx.right(team.team, team.name, `${now.pot.toLocaleString()} points`, 1, now.stolen ? "Stolen!" : now.steal_missed ? "Safe!" : null);
   }
   const struck = now.strikes > was.strikes || now.faceoff_misses > was.faceoff_misses;
   if (struck) {
