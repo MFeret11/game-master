@@ -439,7 +439,11 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 .fx-right { --ray-a: var(--gold); --ray-b: #ffb300; }
 .fx-right .fx-word { color: var(--bg); text-shadow: .05em .05em 0 #fff; }
-.fx-right .fx-amount { background: var(--team); color: var(--team-ink); padding: .4vh 2vw; border-radius: 1vh; }
+/* The amount: a dark plate ringed in the team's color, so it reads on the gold rays. */
+.fx-right .fx-amount {
+  background: var(--bg); color: #fff; padding: .6vh 2.2vw; border-radius: 1.2vh;
+  box-shadow: 0 0 0 .6vh var(--team), 0 1vh 2.4vh rgba(0, 0, 0, .45);
+}
 
 .fx-wrong { background: color-mix(in srgb, var(--coral) 88%, #000); }
 .fx-wrong .fx-word { color: #fff; animation: fx-drop .9s cubic-bezier(.3, 1.5, .5, 1) both; }
