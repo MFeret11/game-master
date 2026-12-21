@@ -36,6 +36,9 @@ Kart.z64:
   mode: VS
   steps: [Choose 2 players, Pick VS]
   rule: One race, not a cup
+  minutes: 4
+  easy: true
+  controls: Hold A to go
 Brawl.iso: not a mapping, ignored
 """)
     return folder
@@ -51,6 +54,16 @@ def test_categories_follow_the_gamelist_order(tmp_path):
     assert (kart.tagline, kart.mode, kart.steps) == ("Kart racing", "VS", ["Choose 2 players", "Pick VS"])
     assert (brawl.tagline, brawl.mode, brawl.steps) == ("", "", [])
     assert (kart.rule, brawl.rule) == ("One race, not a cup", "")   # only where it isn't obvious
+    assert (kart.minutes, kart.easy, kart.controls) == (4, True, "Hold A to go")
+    assert (brawl.minutes, brawl.easy, brawl.controls) == (0, False, "")   # not written down: nothing shown
+
+
+def test_odd_minutes_and_easy_values_mean_none(tmp_path):
+    folder = make_folder(tmp_path)
+    (folder / "howto.yaml").write_text("Kart.z64:\n  minutes: about five\n  easy: yes please\n"
+                                       "Brawl.iso:\n  minutes: true\n")
+    kart, brawl = (c.games[0] for c in roulette.load(folder))
+    assert (kart.minutes, kart.easy, brawl.minutes) == (0, False, 0)
 
 
 def test_the_card_gets_the_year_from_the_release_date(tmp_path):
@@ -96,6 +109,7 @@ def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0", "box": None,
                                                      "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"], "rule": "One race, not a cup",
+                                                     "minutes": 4, "controls": "Hold A to go", "easy": True,
                                                      "formats": ["1v1", "2v2", "ffa"], "system": "n64", "console": "Nintendo 64",
                                                      "logo": None, "year": "1996", "played": False, "versions": []}
     assert "challenges" not in str(data)
@@ -141,7 +155,7 @@ def add_series(folder: Path) -> None:
     (folder / "Fighting" / "Lonely").mkdir()
     (folder / "Fighting" / "Lonely" / "Solo.iso").write_bytes(b"rom")
     with (folder / "howto.yaml").open("a") as f:
-        f.write("Street Kombat:\n  tagline: Punching\n  rule: Two rounds\nSK3.iso:\n  mode: Versus\n  formats: [2v2, 1v1]\n"
+        f.write("Street Kombat:\n  tagline: Punching\n  rule: Two rounds\n  minutes: 3\nSK3.iso:\n  mode: Versus\n  formats: [2v2, 1v1]\n"
                 "SK2.iso:\n  formats: [1v1, team-of-9]\n")
 
 
@@ -154,6 +168,7 @@ def test_a_series_is_one_game_with_versions(tmp_path):
     series = fighting.games[2]
     assert series.tagline == "Punching"
     assert series.rule == "Two rounds" and series.versions[0].rule == ""   # the page falls back to the series'
+    assert series.minutes == 3 and series.versions[0].minutes == 0
     assert [v.name for v in series.versions] == ["SK2", "SK3"]
     assert series.versions[1].mode == "Versus"
 

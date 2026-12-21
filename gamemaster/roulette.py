@@ -38,10 +38,16 @@ a series' is keyed by its folder name) is read and sent to the page, but the
 card doesn't show it at the moment. rule (optional, a few words) is what to play,
 for a game where the obvious choice would be wrong or far too long ("Minigames
 only, not the board"); the card shows it under the challenge. A series' rule is
-keyed by its folder name, and a game's own rule wins over it.
+keyed by its folder name, and a game's own rule wins over it. The same goes
+for minutes (about how long one challenge takes, with the rule followed; the
+card shows "About 5 min"), controls (one plain line for people who don't play
+much, only where the buttons trip people up: "GameCube B is the X button") and
+easy (true for games a non-gamer can pick up at once; the card says so).
 
     "Kart Game.iso":
       formats: [1v1, ffa]
+      minutes: 4
+      easy: true
       mode: Versus
       steps:
         - Main menu, Multiplayer
@@ -92,6 +98,9 @@ class Game:
     year: str = ""           # when it came out, from the gamelist's releasedate (a series: none)
     box: Path | None = None  # the box cover (gamelist thumbnail), when image is a screenshot
     rule: str = ""           # what to play, where it isn't obvious ("One race, not a cup")
+    minutes: int = 0         # about how long one challenge takes; 0 = not written down
+    controls: str = ""       # one plain line on the buttons, for people who don't play much
+    easy: bool = False       # a non-gamer can pick it up at once
 
 
 @dataclass
@@ -142,6 +151,14 @@ def logo_path(system: str) -> Path | None:
     folder = Path(os.environ.get("GM_CONSOLE_LOGOS") or CONSOLE_LOGOS)
     logo = folder / f"{LOGO_NAMES.get(system, system)}.svg"
     return logo if logo.is_file() else None
+
+
+def _extras(how: dict) -> dict:
+    """howto's rule, minutes, controls and easy, as Game fields; anything odd means none."""
+    minutes = how.get("minutes")
+    return {"rule": str(how.get("rule") or ""), "controls": str(how.get("controls") or ""),
+            "minutes": minutes if isinstance(minutes, int) and not isinstance(minutes, bool) and minutes > 0 else 0,
+            "easy": how.get("easy") is True}
 
 
 def _formats(value) -> list[str]:
@@ -205,7 +222,7 @@ def load(folder: str | Path | None) -> list[Category]:
                 names.get(key, f.stem), f, images.get(key), str(how.get("tagline") or ""),
                 str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [],
                 _formats(how.get("formats")), system=system_of(f), year=years.get(key, ""),
-                box=boxes.get(key), rule=str(how.get("rule") or ""))))
+                box=boxes.get(key), **_extras(how))))
         return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
 
     categories = []
@@ -220,10 +237,10 @@ def load(folder: str | Path | None) -> list[Category]:
             if versions:   # one game is fine too: the reel shows the folder's name (Hockey)
                 art = images.get(key) or next((v.image for v in versions if v.image), None)
                 tagline = str(howto.get(s.name, {}).get("tagline") or "")
-                rule = str(howto.get(s.name, {}).get("rule") or "")
+                how = howto.get(s.name, {})
                 formats = [f for f in FORMATS if any(f in v.formats for v in versions)]
                 cat.games.append(Game(names.get(key, s.name), s, art, tagline, versions=versions,
-                                      formats=formats, rule=rule))
+                                      formats=formats, **_extras(how)))
         cat.games.sort(key=lambda g: g.name.lower())
         if cat.games:
             categories.append(cat)
@@ -322,6 +339,7 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
         return {"name": g.name, "image": url if g.image else None,
                 "box": url.replace("/image/", "/box/") if g.box else None,
                 "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "rule": g.rule, "formats": g.formats,
+                "minutes": g.minutes, "controls": g.controls, "easy": g.easy,
                 "system": g.system if g.system in CONSOLES else "", "console": CONSOLES.get(g.system, ""),
                 "logo": f"/api/roulette/logo/{g.system}" if logo_path(g.system) else None, "year": g.year}
 

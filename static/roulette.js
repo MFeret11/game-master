@@ -452,6 +452,8 @@ function cardContents(g) {
     h("div", { class: "rl-card-meta" }, shown.year ? h("span", { class: "rl-year" }, shown.year) : null,
       consoleLine(shown)),
     challenge ? h("p", { class: "rl-challenge" }, `${challenge.name} \u00b7 ${challenge.note}`) : null,
+    // How long it takes and whether a non-gamer can just pick it up (howto.yaml minutes, easy).
+    factsLine(shown, g),
     // What to play, for games where it isn't obvious (howto.yaml rule): the game's own, else its series'.
     shown.rule || g.rule ? h("p", { class: "rl-rule" }, shown.rule || g.rule) : null);
   return [
@@ -469,11 +471,35 @@ function cardContents(g) {
           h("img", { class: "rl-shot", src: art, alt: "" }),
           shown.box ? h("img", { class: "rl-box", src: shown.box, alt: "" }) : null) : null,
         series ? details : null)),
+    // The buttons, across the card above the footer: the game's own line, where they
+    // trip people up (howto.yaml controls), then the console's note (SYSTEM_BUTTONS).
+    controlsLine(shown.controls || g.controls, SYSTEM_BUTTONS[shown.system]),
     // Its own row along the bottom, so a long list can't push it off the screen.
     h("div", { class: "rl-card-foot" },
       h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()),
       canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
   ];
+}
+
+// Consoles whose buttons don't match the pads' labels. Batocera's GameCube
+// "alternative mappings" put the buttons by position, so the game's B is the pad's X.
+const SYSTEM_BUTTONS = {
+  gamecube: "GameCube game: when it says B, press X",
+};
+
+function controlsLine(game, system) {
+  if (!game && !system) return "";   // not null: replaceChildren would print it
+  return h("div", { class: "rl-controls" }, ...[game, system].filter(Boolean).map((t) => h("p", {}, t)));
+}
+
+// "About 5 min · Easy to pick up": the game's own, else its series'. None when neither is written down.
+function factsLine(shown, g) {
+  const minutes = shown.minutes || g.minutes;
+  const easy = shown.easy || g.easy;
+  if (!minutes && !easy) return null;
+  return h("p", { class: "rl-facts" },
+    minutes ? h("span", {}, `About ${minutes} min`) : null,
+    easy ? h("span", { class: "rl-easy" }, "Easy to pick up") : null);
 }
 
 // A name as words, with any hyphenated word (a year like 20-03) kept whole, since
