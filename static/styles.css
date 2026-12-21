@@ -1154,6 +1154,15 @@ body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 
 .rl-cab .rl-facts { font-size: 2.6vh; color: #e9b44c; }
 .rl-cab .rl-easy { color: #8be28b; }
 .rl-cab .rl-controls { font-size: 2.4vh; color: #d9c8b2; }
+/* A card with a controls row across it has a row less for the words: a smaller name. */
+.rl-cab .rl-winner-card:has(> .rl-controls) .rl-card-info h2 { font-size: 6.2vh; }
+.rl-cab .rl-winner-card:has(> .rl-controls) .rl-card-info h2.long { font-size: 4.8vh; }
+/* On a series it sits under the list instead, and may take two lines. */
+.rl-cab .rl-card-info:has(.rl-controls) h2 { font-size: 6.2vh; }
+.rl-cab .rl-card-info:has(.rl-controls) .rl-versions { font-size: 2.6vh; line-height: 1.15; margin-top: 1.2vh; }
+.rl-cab .rl-card-info:has(.rl-controls) .rl-versions li { padding-top: .2vh; padding-bottom: .2vh; }
+.rl-card-info .rl-controls { margin-top: 1vh; }
+.rl-card-info .rl-controls p { white-space: normal; }
 .rl-cab .rl-card-meta { margin-top: .8vh; }
 .rl-cab .rl-challenge { margin-top: 1.2vh; }
 .rl-cab .rl-facts { margin-top: .8vh; }

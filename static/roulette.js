@@ -465,15 +465,17 @@ function cardContents(g) {
           return h("h2", { class: name.length > LONG_TITLE ? "long" : "" }, ...wholeWords(name));
         })(),
         series ? h("ul", { class: "rl-versions" }, ...list.map((v, i) =>
-          h("li", { class: i === version ? "focus" : "" }, v.name))) : details),
+          h("li", { class: i === version ? "focus" : "" }, v.name))) : details,
+        // A series' right side is full (art, year, challenge, time, rule): its buttons go under the list.
+        series ? controlsLine(shown.controls || g.controls, SYSTEM_BUTTONS[shown.system]) : ""),
       h("div", { class: "rl-art" },
         art ? h("div", { class: "rl-art-frame" },
           h("img", { class: "rl-shot", src: art, alt: "" }),
           shown.box ? h("img", { class: "rl-box", src: shown.box, alt: "" }) : null) : null,
         series ? details : null)),
-    // The buttons, across the card above the footer: the game's own line, where they
-    // trip people up (howto.yaml controls), then the console's note (SYSTEM_BUTTONS).
-    controlsLine(shown.controls || g.controls, SYSTEM_BUTTONS[shown.system]),
+    // The buttons, across the card above the footer (under a series' list): the game's own
+    // line, where they trip people up (howto.yaml controls), then the console's note (SYSTEM_BUTTONS).
+    series ? "" : controlsLine(shown.controls || g.controls, SYSTEM_BUTTONS[shown.system]),
     // Its own row along the bottom, so a long list can't push it off the screen.
     h("div", { class: "rl-card-foot" },
       h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()),
@@ -484,12 +486,13 @@ function cardContents(g) {
 // Consoles whose buttons don't match the pads' labels. Batocera's GameCube
 // "alternative mappings" put the buttons by position, so the game's B is the pad's X.
 const SYSTEM_BUTTONS = {
-  gamecube: "GameCube game: when it says B, press X",
+  gamecube: "GameCube: when it says B, press X",
 };
 
+// One line across the card, so it takes as little of its height as it can (under a series' list it wraps).
 function controlsLine(game, system) {
   if (!game && !system) return "";   // not null: replaceChildren would print it
-  return h("div", { class: "rl-controls" }, ...[game, system].filter(Boolean).map((t) => h("p", {}, t)));
+  return h("div", { class: "rl-controls" }, h("p", {}, [game, system].filter(Boolean).join("   \u00b7   ")));
 }
 
 // "About 5 min · Easy to pick up": the game's own, else its series'. None when neither is written down.
