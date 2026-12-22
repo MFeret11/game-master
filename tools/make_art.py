@@ -13,7 +13,7 @@ painted signs in cream and red. The fonts are the same files the TV uses:
                  nod to the show it parodies: PERIL! leans forward over a blue clue
                  board, and HOUSEHOLD QUARREL! arches out of an oval sign.
   League Gothic  the taglines, in tall narrow capitals
-Challenge Casino's art is drawn by tools/casino_art.py, from the casino's own page,
+Cabinet of Challenge's art is drawn by tools/casino_art.py, from the casino's own page,
 and the trophy by tools/trophy_art.py, from the cabinet's drawing of it.
 """
 
@@ -450,14 +450,9 @@ def quarrel_card(w: int, h: int) -> Image.Image:
 
 
 def marquee(logo: Image.Image) -> Image.Image:
-    """The game's logo for the menu: the GAMEMASTER sign above the game's own logo, on clear."""
-    gm = gm_sign(120)
-    gm = gm.resize((int(logo.width * 0.5), int(gm.height * logo.width * 0.5 / gm.width)), Image.LANCZOS)
-    gap = logo.height // 14
-    out = Image.new("RGBA", (logo.width, gm.height + gap + logo.height), (0, 0, 0, 0))
-    out.alpha_composite(gm, ((out.width - gm.width) // 2, 0))
-    out.alpha_composite(logo, (0, gm.height + gap))
-    return fit(out, 800, 300)
+    """The game's own logo for the menu, on clear. No GAMEMASTER sign: the games are
+    already under the Game Master system there."""
+    return fit(logo, 800, 300)
 
 
 def main() -> None:

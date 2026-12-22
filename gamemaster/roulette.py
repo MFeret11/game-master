@@ -1,4 +1,4 @@
-"""Challenge Casino: pull the arm of a three-reel slot machine, play what it stops on.
+"""Cabinet of Challenge: pull the arm of a three-reel slot machine, play what it stops on.
 
 The games come from a folder on a Batocera console (GM_CHALLENGES), laid out
 the way the Batocera menu shows a system with folders:

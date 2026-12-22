@@ -1,4 +1,4 @@
-"""Draws Challenge Casino's art for the Batocera menu: its picture, thumbnail and logo.
+"""Draws Cabinet of Challenge's art for the Batocera menu: its picture, thumbnail and logo.
 
     uv run --with pillow python tools/casino_art.py
 
@@ -6,8 +6,7 @@ The menu shows the picture full screen while the casino loads, so it's drawn at
 the TV's own size (1920 x 1080). It's the casino itself: the arcade cabinet from
 static/cabinet.js with the page's own styles and fonts, rendered in headless
 Chromium, so the art always matches the machine on the TV. The logo is the
-GAMEMASTER sign (static/title/game-master.png, drawn by tools/make_art.py, so run
-that first) over the cabinet's CHALLENGE CASINO letter tiles. Writes into batocera/art/games/ (roulette-*.png,
+cabinet's lit sign. Writes into batocera/art/games/ (roulette-*.png,
 the names the menu's gamelist uses).
 """
 
@@ -49,13 +48,16 @@ ART_CSS = """
 .rl-cab-art g[mask] { mask: none; }
 """
 
-# The menu's logo: the GAMEMASTER sign over the cabinet's own CHALLENGE CASINO
-# letter tiles. --u is the cabinet's drawing unit (static/styles.css, "Cabinet").
+# The menu's logo: the cabinet's own lit letters.
+# On two lines, so it's as big in the menu as the other games' logos.
+# Each word is (text, True when it's the small one), as SIGN_NAME in static/cabinet.js.
+SIGN_LINES = [[("CABINET", False), ("of", True)], [("CHALLENGE", False)]]
+# --u is the cabinet's drawing unit (static/styles.css, "Cabinet").
 LOGO_CSS = """
 html, body { background: transparent !important; margin: 0; }
-.logo { display: inline-flex; flex-direction: column; align-items: center; gap: 26px; padding: 40px; --u: 2.1px; }
-.logo .rl-letters { position: relative; left: auto; top: auto; transform: none; }
-.wordmark { display: block; height: 120px; }
+.logo { display: inline-flex; padding: 40px; --u: 2.1px; }
+.logo .rl-letters { position: relative; left: auto; top: auto; transform: none; flex-direction: column; gap: 0; }
+.logo .line { display: flex; align-items: center; gap: calc(var(--u) * 2); line-height: 1.05; }
 """
 
 
@@ -94,11 +96,14 @@ document.body.dataset.drawn = "1";
 
 
 def logo_html() -> str:
-    tiles = "".join('<span class="rl-tile-gap"></span>' if ch == " " else f'<span class="rl-letter">{ch}</span>'
-                    for ch in "CHALLENGE CASINO")
+    def word(text: str, small: bool) -> str:
+        return "".join(f'<span class="rl-letter{" small" if small else ""}">{ch}</span>' for ch in text)
+
+    tiles = "".join('<div class="line">' + '<span class="rl-tile-gap"></span>'.join(word(*w) for w in line) + "</div>"
+                    for line in SIGN_LINES)
     return f"""<!doctype html><html><head><link rel="stylesheet" href="/static/styles.css">
 <style>{LOGO_CSS}</style></head><body class="rl rl-cabinet" style="background: transparent">
-<div class="logo"><img class="wordmark" src="/static/title/game-master.png" alt="GAMEMASTER"><div class="rl-letters">{tiles}</div></div></body></html>"""
+<div class="logo"><div class="rl-letters">{tiles}</div></div></body></html>"""
 
 
 def render(browser: Browser, url: str, html: str, size: tuple[int, int], clear: bool) -> Image.Image:

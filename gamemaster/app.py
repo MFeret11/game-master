@@ -246,7 +246,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         Path(quit_file).touch()
         return {"ok": True}
 
-    # Challenge Casino: the console's challenge games (GM_CHALLENGES), and a
+    # Cabinet of Challenge: the console's challenge games (GM_CHALLENGES), and a
     # hand-off to batocera/gm-chain (GM_CHAIN) to play one. Like Quit, only the
     # screen on the console itself may start a game.
     def roulette_games() -> list[roulette.Category]:

@@ -10,7 +10,7 @@
 //
 // Everything plays through a small room (a short reverb), and the buzzy shapes
 // (square, sawtooth) through a soft filter that takes the fizz off their top end,
-// so it sounds like a TV studio instead of an old handheld. Challenge Casino's
+// so it sounds like a TV studio instead of an old handheld. Cabinet of Challenge's
 // mechanical sounds stay dry and bright: they're meant to sound like a machine.
 //
 // The judge turns sound off and on from the Start menu; the choice is saved in
@@ -18,8 +18,8 @@
 
 const STORAGE_KEY = "gm-sound";
 const VOLUME = 0.9;            // everything at once; each sound sets its own level too
-const CASINO_LOUDER = 2.3;     // Challenge Casino's sounds, against the rest
-const CASINO = document.body.classList.contains("rl");   // on Challenge Casino's page
+const CASINO_LOUDER = 2.3;     // Cabinet of Challenge's sounds, against the rest
+const CASINO = document.body.classList.contains("rl");   // on Cabinet of Challenge's page
 
 // The room: how much reverb is mixed in, and how long it rings (seconds).
 const ROOM = CASINO ? 0.06 : 0.22;
@@ -298,7 +298,7 @@ export const sounds = {
   back: () => tone(500, 0.08, "square", { volume: 0.05, slide: 330 }),
   lockIn: () => run([660, 990], "square", 0.06, 0.1, 0.07),
 
-  // Challenge Casino: a mechanical slot machine. Louder than the menu sounds
+  // Cabinet of Challenge: a mechanical slot machine. Louder than the menu sounds
   // (CASINO_LOUDER), since the reels are the show.
   clack: () => {   // a row passing the payline: a soft, weighty tock from a heavy drum
     tone(150, 0.07, "sine", { volume: 0.16 * CASINO_LOUDER, slide: 95 });

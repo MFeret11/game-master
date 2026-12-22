@@ -1,4 +1,4 @@
-// Challenge Casino on the TV: a slot machine with three reels and one arm,
+// Cabinet of Challenge on the TV: a slot machine with three reels and one arm,
 // readable from the couch. Pull the arm, play what the reels stop on.
 //
 // The reels, left to right, each filled once the one before it stops:
@@ -187,7 +187,7 @@ const gamesText = (n) => `${n} game${n === 1 ? "" : "s"}`;
 // other two reels blank until it stops.
 function openMachine() {
   const last = Math.max(0, FORMATS.findIndex((f) => f.id === localStorage.getItem(FORMAT_KEY)));
-  reels = [{ ...newReel("format", "Challenge Casino", FORMATS.map((f, i) => ({ name: f.name, fmt: i }))), pos: last }];
+  reels = [{ ...newReel("format", "Cabinet of Challenge", FORMATS.map((f, i) => ({ name: f.name, fmt: i }))), pos: last }];
   active = 0;
   winner = null;
   format = null;
@@ -323,7 +323,7 @@ function drawMachine(main) {
     main.append(cab, ...(winner === null && !spinning ? resetQuestion() : []));
   }
   else main.append(h("div", { class: "rl-stage" },
-    h("div", { class: "rl-marquee" }, bulbs(), h("h1", { class: "rl-title small" }, "Challenge Casino")),
+    h("div", { class: "rl-marquee" }, bulbs(), h("h1", { class: "rl-title small" }, "Cabinet of Challenge")),
     h("div", { class: "rl-machine" },
       screen,
       h("div", { class: "rl-lever" }, h("div", { class: "rl-lever-arm" }, h("div", { class: "rl-lever-knob" })),

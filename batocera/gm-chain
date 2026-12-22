@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plays a game for Challenge Casino, then brings the casino back.
+# Plays a game for Cabinet of Challenge, then brings the casino back.
 #   gm-chain GAME_ROM [RETURN_ROM [STARTED_FILE]]
 # Started by the server (GM_CHAIN) when the casino picks a game.
 # Waits until nothing is running, asks the Batocera menu to launch GAME_ROM

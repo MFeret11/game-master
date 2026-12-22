@@ -7,8 +7,8 @@ The full plan is in [SPEC.md](SPEC.md).
 | *Peril!* | *Household Quarrel* |
 |---|---|
 | ![The Peril board mid-game: six categories, three team scores, some clues already played](docs/screenshots/peril.png) | ![A Household Quarrel round: two answers up, one strike, Red playing](docs/screenshots/household-quarrel.png) |
-| **Challenge Casino** | **The phones** |
-| ![Challenge Casino's arcade cabinet, its three reels on 1 v 1, Puzzle, and a game on the payline](docs/screenshots/challenge-casino.png) | ![A phone buzzer and the judge's card with the survey answers](docs/screenshots/phones.png) |
+| **Cabinet of Challenge** | **The phones** |
+| ![The Cabinet of Challenge: an arcade cabinet with its three reels on 1 v 1, Sports and Football](docs/screenshots/cabinet-of-challenge.png) | ![A phone buzzer and the judge's card with the survey answers](docs/screenshots/phones.png) |
 
 All the names in these pictures are made up.
 
@@ -17,8 +17,8 @@ All the names in these pictures are made up.
 - **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own, and a laptop restart picks the game up where it was.
 - **One source of truth.** Every action is one SQLite transaction, then every screen (TV, phones, the judge's card) gets a fresh snapshot of the game. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
-- **Hands off to an emulator and back.** Challenge Casino asks the console's game menu to launch the game it landed on, waits for it to end, then brings the casino back with that game crossed off.
-- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the casino's splash) is drawn from code with free fonts, so there is no outside artwork to license.
+- **Hands off to an emulator and back.** Cabinet of Challenge asks the console's game menu to launch the game it landed on, waits for it to end, then brings the cabinet back with that game crossed off.
+- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the cabinet's splash) is drawn from code with free fonts, so there is no outside artwork to license.
 - **Tested like a party.** 124 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: two phones, three controllers, and a full Household Quarrel game with the TV, the judge's card and a phone buzzer.
 
 ## Status
@@ -27,7 +27,7 @@ All the names in these pictures are made up.
 
 **Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge reads the answers off a phone.
 
-**Challenge Casino is built** (console only): pick a kind of video game, pull the arm of a three-reel slot machine (challenge kind, category, game) and play what it stops on. The machine comes back when the game ends.
+**Cabinet of Challenge is built** (console only): pick a kind of video game, pull the arm of a three-reel slot machine (challenge kind, category, game) and play what it stops on. The machine comes back when the game ends.
 
 **M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
 
@@ -53,7 +53,7 @@ Categories never repeat from one board to the next.
 
 ## Playing Household Quarrel
 
-Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
+Open `/survey` (on a console: **Household Quarrel** in the Game Master menu).
 
 1. Name the two teams and pick 3 to 6 rounds. The judge scans the **judge's card** QR code: a phone page with every answer, for the judge's eyes only.
 2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, a phone, keys **1** and **2**, or the judge's **Red first** / **Blue first**) answers. The judge taps the answer on the card (or **Not on the board**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
@@ -64,9 +64,9 @@ Open `/survey` (on a console: **Game Master Household Quarrel** in the menu).
 
 The questions are real survey answers. `games/survey.yaml` holds 33 questions put to about 100 people each by the researchers behind the [ProtoQA dataset](https://github.com/iesl/protoqa-data) (CC BY 4.0). Add more in `data/survey.yaml` (never committed) and they're played alongside; check them with `uv run python -m gamemaster.survey check data/survey.yaml`. `tools/import_protoqa.py` turns ProtoQA's larger set of questions, which fans copied from TV-show surveys, into candidates to pick from for that file. Questions don't repeat until every one has been played.
 
-## Playing Challenge Casino
+## Playing Cabinet of Challenge
 
-On a Batocera console: **Game Master Challenge Casino** in the menu. Any controller drives it.
+On a Batocera console: **Cabinet of Challenge** in the Game Master menu. Any controller drives it.
 
 1. The machine is a slot machine with three reels and one arm. The left reel is the kind of challenge: **1 v 1**, **2 v 2** or a four-player **Free-for-all**, starting on the last one picked. **X** pulls the arm and that reel spins onto one at random (hold **A** to spin it faster); up and down look through it, and **A** picks the one in the bar instead. Only games that suit the kind go on the other reels: `formats` in `howto.yaml` lists them for each game (`[1v1, 2v2, ffa]`; a game without it suits all three).
 2. The middle reel then fills with that kind's categories (in 2 v 2 and Free-for-all, small categories share a row), and the next pick or pull works on it. Each category is equally likely however many games it has. Where it stops, the right reel fills with that category's games and waits: look through it and pick one with **A**, or pull the arm with **X** for a random one.
@@ -74,9 +74,9 @@ On a Batocera console: **Game Master Challenge Casino** in the menu. Any control
    A series (every Mario Kart, say) is one row, so it's no likelier than any single game. When it wins, the card lists its games, oldest first, with one picked at random: up and down choose another, **X** picks one at random, **A** plays it.
    A game that has been played is crossed off and the reel won't stop on it until the rest of its category has had a turn, and the categories reel won't stop on the last game's category twice in a row (kept in `data/played.json`).
    Holding **Select** for 5 seconds starts fresh: every played game comes back, for a new party night.
-4. Quit the game as usual (Hotkey + Start) and the casino comes back for the next challenge. **B** twice on the left reel goes back to Batocera.
+4. Quit the game with Hotkey + Start (the card calls Hotkey the center button) and the cabinet comes back for the next challenge. **B** twice on the left reel goes back to Batocera.
 
-The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the casino shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the casino to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the casino when the game ends. If the game doesn't start, the casino comes straight back and the game isn't crossed off. While the screens change hands it lays an empty folder over the menu's music, so the Batocera menu doesn't start a song in the few seconds it shows.
+The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the cabinet shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the cabinet to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the cabinet when the game ends. If the game doesn't start, the cabinet comes straight back and the game isn't crossed off. While the screens change hands it lays an empty folder over the menu's music, so the Batocera menu doesn't start a song in the few seconds it shows.
 
 ## Running it (Mac)
 
@@ -109,7 +109,7 @@ The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app
 - **Teams only buzz,** with any face button. Phones still join as buzzers by QR code, and can rename their team.
 - **Quitting:** the Judge menu, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
 
-The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Challenge Casino's menu art is the casino itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the casino's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the casino cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
+The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Cabinet of Challenge's menu art is the cabinet itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the cabinet's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the cabinet cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
 
 ## Your own games
 
@@ -130,7 +130,7 @@ uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow --with numpy python tools/make_art.py   # the title screens and the other menu art
-uv run --with pillow python tools/casino_art.py   # Challenge Casino's menu art (after make_art.py: it uses the GAMEMASTER sign)
+uv run --with pillow python tools/casino_art.py   # Cabinet of Challenge's menu art
 ```
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.

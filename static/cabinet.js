@@ -1,4 +1,4 @@
-// The Challenge Casino cabinet: a dark purple arcade cabinet with antique gold trim,
+// The Cabinet of Challenge: a dark purple arcade cabinet with antique gold trim,
 // green accents and a lit sign, drawn as one SVG the
 // size of the TV (1600 x 900 units, 16:9). The reels or the winner card go in its
 // screen (SCREEN), and the button help along the control panel's front edge (HELP). The joystick

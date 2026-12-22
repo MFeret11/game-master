@@ -1,4 +1,4 @@
-"""Challenge Casino: reading a challenges folder, and who may start a game."""
+"""Cabinet of Challenge: reading a challenges folder, and who may start a game."""
 
 import json
 from pathlib import Path

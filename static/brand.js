@@ -2,7 +2,7 @@
 // game's own logo, and the winner's screen with the party's trophy.
 //
 // The trophy picture (static/trophy.png) is drawn by tools/trophy_art.py from the
-// same drawing as the one on the Challenge Casino cabinet (TROPHY in cabinet.js).
+// same drawing as the one on the Cabinet of Challenge (TROPHY in cabinet.js).
 
 import { h } from "/static/live.js";
 

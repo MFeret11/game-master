@@ -8,7 +8,7 @@
      League Gothic   tall, narrow sign capitals: Peril categories, Quarrel answers
      Nunito Sans     everything else: clues, questions, buttons, phones
    The display faces come in one weight; declaring the whole weight range stops
-   the browser from faking a bolder one. (Challenge Casino keeps its own lettering,
+   the browser from faking a bolder one. (Cabinet of Challenge keeps its own lettering,
    further down.) */
 
 @font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(/static/fonts/NunitoSans.ttf) format("truetype"); }
@@ -745,7 +745,7 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 .sv-join.judge .jp-muted { color: var(--text); font-weight: 700; }
 @media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }
 
-/* ---------- Challenge Casino (roulette.html) ---------- */
+/* ---------- Cabinet of Challenge (roulette.html) ---------- */
 
 /* A classy slot machine: a burgundy cabinet with brass trim, cream reels behind
    glass, a lit sign on top. Two free fonts ship in static/fonts (SIL Open Font

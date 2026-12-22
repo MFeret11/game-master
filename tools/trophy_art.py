@@ -3,7 +3,7 @@ hardware pictures (the prize shown beside GAME MASTER).
 
     PYTHONPATH=.venv/lib/python3.*/site-packages python3 tools/trophy_art.py
 
-It's the same trophy the Challenge Casino cabinet has on its control panel (TROPHY
+It's the same trophy the Cabinet of Challenge has on its control panel (TROPHY
 in static/cabinet.js), the party's real one: a fluted gold cup with scroll
 handles on a black block with gold nameplates. It's rendered from that drawing in
 headless Chromium, so the menu and the cabinet always match. Writes
