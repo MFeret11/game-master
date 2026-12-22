@@ -111,6 +111,62 @@ function roofDeco() {
   </g>`;
 }
 
+// The same scatter of points every time, so the picture never changes between loads:
+// a small repeatable random generator (each call gives the next number, 0 to 1).
+const scatter = (seed) => () => {
+  seed = (seed * 16807) % 2147483647;
+  return seed / 2147483647;
+};
+
+// Deep space behind the cabinet, seen in the strips either side of it: stars, soft clouds
+// of colour and a few galaxies. All dim, so the sign stays the brightest thing. It is
+// drawn wider than the TV because it drifts with the cabinet while the machine rests.
+const SPACE = { left: -500, right: 2100, top: -60, bottom: 960 };
+const STARS = 900, STAR_COLOURS = ["#e9e4ff", "#e9e4ff", "#bcd4ff", "#ffe3bd"];
+const BEHIND_CABINET = [150, 1430];   // nothing drawn between these shows
+// Clouds: [x, y, half width, half height, turn in degrees, colour, opacity].
+const CLOUDS = [
+  [1560, 250, 190, 300, 20, "#5b2a9a", 0.34], [1500, 640, 130, 230, -18, "#1d6f6a", 0.26],
+  [1590, 800, 150, 170, 0, "#8a2f7a", 0.2], [40, 180, 170, 250, -20, "#1f4f8a", 0.24],
+  [70, 640, 150, 260, 15, "#6a2a94", 0.32],
+];
+// Spiral galaxies: [x, y, radius, flatness (1 is face on), turn in degrees, arm colour].
+const GALAXIES = [
+  [1516, 215, 78, 0.48, -32, "#a58cff"],
+  [70, 610, 56, 0.4, 35, "#7fb4ff"],
+  [1548, 640, 34, 0.24, 20, "#ff9fd6"],
+  [48, 150, 20, 0.3, -40, "#ffd9a0"],
+];
+const ARM_STARS = 230, ARM_TURNS = 1.25;   // stars in each of a galaxy's two arms, and how far an arm winds round
+function galaxy([x, y, r, flat, turn, colour], k, next) {
+  let dots = "";
+  for (let i = 0; i < 2 * ARM_STARS; i++) {
+    const out = next() ** 0.75;   // 0 at the middle, 1 at the arm's end
+    const a = (i % 2) * Math.PI + out * ARM_TURNS * 2 * Math.PI;
+    const loose = () => (next() + next() - 1) * r * (0.07 + 0.12 * out);   // how far off the arm's line
+    const px = Math.cos(a) * out * r + loose(), py = Math.sin(a) * out * r + loose();
+    dots += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${(r * (0.006 + next() * 0.011)).toFixed(2)}" fill="${next() < 0.3 ? "#ffffff" : colour}" opacity="${((1 - out * 0.75) * (0.4 + next() * 0.6)).toFixed(2)}"/>`;
+  }
+  return `<radialGradient id="rl-galaxy-${k}"><stop offset="0" stop-color="#fff0d8" stop-opacity=".95"/><stop offset=".12" stop-color="#ffdcb8" stop-opacity=".55"/>
+    <stop offset=".35" stop-color="${colour}" stop-opacity=".24"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient>
+  <g transform="translate(${x} ${y}) rotate(${turn}) scale(1 ${flat})" opacity=".8"><circle r="${r * 1.15}" fill="url(#rl-galaxy-${k})"/>${dots}</g>`;
+}
+function deepSpace() {
+  const next = scatter(1999);
+  const between = (a, b) => a + (b - a) * next();
+  const stars = Array.from({ length: STARS }, (_, i) => {
+    const x = between(SPACE.left, SPACE.right), y = between(SPACE.top, SPACE.bottom);
+    const r = 0.5 + next() ** 4 * 1.7, bright = between(0.25, 0.85), colour = STAR_COLOURS[Math.floor(next() * STAR_COLOURS.length)];
+    if (x > BEHIND_CABINET[0] && x < BEHIND_CABINET[1]) return "";
+    const twinkle = i % 12 ? "" : ` class="rl-space-star" style="--i: ${i / 12}"`;
+    return `<g opacity="${bright.toFixed(2)}"><circle${twinkle} cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(2)}" fill="${colour}"/></g>`;
+  }).join("");
+  const clouds = CLOUDS.map(([x, y, rx, ry, turn, colour, strength], k) =>
+    `<radialGradient id="rl-cloud-${k}"><stop offset="0" stop-color="${colour}" stop-opacity="${strength}"/><stop offset=".5" stop-color="${colour}" stop-opacity="${strength * 0.45}"/><stop offset="1" stop-color="${colour}" stop-opacity="0"/></radialGradient>
+    <ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" transform="rotate(${turn} ${x} ${y})" fill="url(#rl-cloud-${k})"/>`).join("");
+  return `<svg class="rl-cab-art rl-space" viewBox="0 0 1600 900" aria-hidden="true">${clouds}${stars}${GALAXIES.map((g, k) => galaxy(g, k, next)).join("")}</svg>`;
+}
+
 // The front strip's Deco fans: rows of half-round fans with ribs, each row laid
 // over the bottom of the one behind it, so only each fan's upper part shows.
 // They fade out toward the middle, where the button help is printed, so the
@@ -320,7 +376,7 @@ export function cabinet(h) {
     + `width: calc(var(--u) * ${w.toFixed(1)}); height: calc(var(--u) * ${ht.toFixed(1)})`;
   const art = document.createElement("div");
   art.className = "rl-cab-drawing";
-  art.innerHTML = drawing();   // numbers worked out here only: no outside text goes in
+  art.innerHTML = deepSpace() + drawing();   // numbers worked out here only: no outside text goes in
   const front = document.createElement("div");
   front.className = "rl-cab-drawing rl-cab-front";
   front.innerHTML = stick();

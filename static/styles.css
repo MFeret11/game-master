@@ -1031,12 +1031,8 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 @font-face { font-family: "League Gothic"; src: url(/static/fonts/LeagueGothic.ttf) format("truetype"); }
 /* One steady dark colour round the cabinet. The room-dimming while a reel slows
    only reached the strips beside the cabinet, so it is off in this look. */
-/* A single warm spotlight from above, as if the cabinet stood on a stage, and
-   the pool it makes on the floor round the cabinet's foot. */
-body.rl.rl-cabinet { background:
-  radial-gradient(ellipse 62% 20% at 50% 100%, rgba(184, 137, 58, .18), transparent 100%),
-  radial-gradient(ellipse 72% 115% at 50% -15%, rgba(255, 214, 150, .16), transparent 85%),
-  #0a070c; }
+/* Deep space. The stars, clouds and galaxies are drawn with the cabinet (deepSpace in cabinet.js). */
+body.rl.rl-cabinet { background: #07050f; }
 body.rl.rl-cabinet .rl-dark { display: none; }
 /* Resting (left alone a while): the room dims over everything but the spotlight
    on the cabinet, and the cabinet drifts slowly, a few pixels at a time. */
@@ -1050,6 +1046,12 @@ body.rl.resting .rl-cab { transition: transform 20s ease-in-out; }
   transform: translate(calc(-50% + var(--drift-x, 0px)), calc(-50% + var(--drift-y, 0px))); }
 .rl-cab-drawing, .rl-cab-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .rl-cab-screen, .rl-cab-help { position: absolute; }
+.rl-space { overflow: visible; }   /* drawn past the edges, so none show when the cabinet drifts */
+/* Some of the stars brighten and fade, in a few small steps rather than every frame,
+   to keep the drawing work low. */
+@keyframes rl-twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.rl-space-star { animation: rl-twinkle 9s steps(6) infinite; animation-delay: calc(var(--i) * -1.3s); }
+@media (prefers-reduced-motion: reduce) { .rl-space-star { animation: none; } }
 /* The marquee: a lit sign. The name glows antique gold straight on the dark glass,
    tall capitals with a small script word between them, and a row of warm bulbs
    runs above and below it. */
