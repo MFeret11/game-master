@@ -20,8 +20,10 @@
 // its card lists its games: up/down picks one (a random one to start), X picks one
 // at random with a short shuffle, A plays it. The card counts the controllers that
 // are on: most emulators only see controllers that were awake when the game
-// started, so the countdown waits until enough are (PADS_NEEDED). A still starts
-// it right away.
+// started, so the countdown waits until enough are (PADS_NEEDED). A with too few on
+// opens a popup instead of the game: it counts the controllers as they come on and
+// starts the game once they all are. B closes it; holding A for ANYWAY_HOLD_MS
+// starts the game regardless.
 //
 // Games already played are crossed off and the reel never stops on them until
 // their whole category has had a turn, and the category reel never stops on the
@@ -63,6 +65,8 @@ const TENSE_AT = 0.5;             // share of the spin after which the room dark
 const HEARTBEAT_MS = 850;
 const BUTTON = { a: 0, b: 1, x: 2, y: 3, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const FRESH_HOLD_MS = 5000;     // Select held this long starts fresh
+const ANYWAY_HOLD_MS = 2000;    // A held this long on the controllers popup starts the game with too few on
+const PADS_READY_MS = 1500;     // the popup shows that everyone is on this long, then the game starts
 const SHUFFLE_MS = 1400, SHUFFLE_STEP_MS = 90;   // X on a series: how long the random pick flickers
 const STICK = 0.6;
 const BULBS = { across: 16, down: 4 };   // marquee bulbs along each edge of a sign
@@ -124,6 +128,7 @@ let countdown = null;   // { left (ms), last (time of the last tick), timer }; s
 let quitArmed = 0;      // time of the first B on the format reel
 let starting = false;
 let freshHold = null;    // Select being held to start fresh: { source, since }
+let padCheck = null;     // the controllers popup is open: { heldSince (A held to start anyway), readySince (enough are on) }, times or null
 let shuffling = null;    // X picked a random game of a series: its timer
 let respins = { format: 0, category: 0, game: 0 };   // spins again left on each reel
 
@@ -578,7 +583,7 @@ function shuffleVersion() {
 }
 
 function countdownText() {
-  if (!padsReady()) return "A starts anyway";   // the line beside it says who is missing
+  if (!padsReady()) return "Waiting for controllers";   // the line beside it says how many
   return `Starting in ${Math.max(0, Math.ceil(countdown.left / 1000))}…`;
 }
 
@@ -610,6 +615,54 @@ function updatePads() {
   }
   const count = document.querySelector(".rl-count");
   if (count && countdown) count.textContent = countdownText();
+  if (padCheck) drawPadCheck();
+}
+
+// The controllers popup ------------------------------------------------------------
+// It sits over the card, on the page's body: redrawing the machine would replay the
+// card's entrance.
+
+function openPadCheck() {
+  stopCountdown();
+  padCheck = { heldSince: null, readySince: null };
+  sounds.back();
+  drawPadCheck();
+}
+
+function closePadCheck() {
+  padCheck = null;
+  document.querySelector(".rl-pad-check")?.remove();
+}
+
+function drawPadCheck() {
+  document.querySelector(".rl-pad-check")?.remove();
+  const on = padCount(), need = padsNeeded(), missing = need - on;
+  const challenge = FORMATS.find((f) => f.id === format);
+  document.body.append(h("div", { class: "ask rl-pad-check" }, h("div", { class: "ask-box" },
+    h("p", { class: "ask-question" }, missing > 0
+      ? `Turn on ${missing} more controller${missing === 1 ? "" : "s"}` : "All controllers are on"),
+    h("div", { class: "rl-pad-lights" }, ...Array.from({ length: need }, (_, i) =>
+      h("span", { class: i < on ? "on" : "" }, String(i + 1)))),
+    h("p", { class: "rl-sub" }, missing > 0
+      ? `${challenge.name} needs ${need}, and ${on === 1 ? "1 is" : `${on} are`} on. Press the center button on each one that's off.`
+      : "Starting the game…"),
+    h("p", { class: "rl-pad-keys" }, missing > 0
+      ? [h("span", { class: "rl-pad-anyway" }, "Hold A to start anyway"), h("span", {}, "B Go back")]
+      : h("span", {}, "B Go back")))));
+}
+
+// Each frame while the popup is open: start the game once enough controllers have
+// been on for a moment, or once A has been held long enough.
+function tickPadCheck(now) {
+  if (!padCheck) return;
+  if (padsReady()) padCheck.readySince ??= now;
+  else padCheck.readySince = null;
+  if (!aHeld()) padCheck.heldSince = null;
+  const { heldSince, readySince } = padCheck;
+  document.querySelector(".rl-pad-anyway")?.style
+    .setProperty("--held", heldSince === null ? 0 : Math.min(1, (now - heldSince) / ANYWAY_HOLD_MS));
+  if ((readySince !== null && now - readySince >= PADS_READY_MS)
+    || (heldSince !== null && now - heldSince >= ANYWAY_HOLD_MS)) play();
 }
 
 function help(text) {
@@ -779,6 +832,7 @@ function stopCountdown() {
 
 async function play() {
   stopCountdown();
+  closePadCheck();
   if (winner === null || starting) return;
   if (!canPlay) return toast("Games start only from the console.");
   starting = true;
@@ -857,10 +911,23 @@ function act(button, source = "keys") {
   }
   if (spinning) return;
   if (shuffling) return;
+  if (padCheck) {   // the controllers popup, over the winner card
+    if (button === "a") padCheck.heldSince = performance.now();
+    if (button === "b") {
+      closePadCheck();
+      sounds.back();
+      startCountdown();
+      refillCard();
+    }
+    return;
+  }
   if (winner !== null) {   // the winner card
     if (button === "x") return shuffleVersion();
     if (button === "up" || button === "down") return moveVersion(button === "up" ? -1 : 1);
-    if (button === "a") return canPlay ? play() : toast("Games start only from the console.");
+    if (button === "a") {
+      if (!canPlay) return toast("Games start only from the console.");
+      return padsReady() ? play() : openPadCheck();
+    }
     if (button === "b") return closeCard();
     if (button === "y") { closeCard(); return switchReel(1); }
     return;
@@ -967,6 +1034,7 @@ function update(id, now, current) {
 function poll(now) {
   updatePads();
   tickFreshHold();
+  tickPadCheck(now);
   if (serverPads) {
     for (const p of serverPads) update(`server:${p.id}`, now, new Set(p.pressed));
   } else {

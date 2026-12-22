@@ -889,6 +889,21 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 /* Start fresh: a faint note in the corner; holding Select shows the countdown. */
 .rl-fresh-hint { position: fixed; top: 1.6vh; right: 1.6vw; margin: 0; font-size: 1.5vh; opacity: 0.3; color: var(--hint-text); }
 
+/* The controllers popup: one light per controller the challenge needs, lit as each
+   comes on. "Hold A" fills with gold while A is held (--held, 0 to 1). */
+.rl-pad-check .ask-box { background: #1a1024; border: .35vh solid #b8893a; border-radius: 1.4vh; padding: 5vh 4vw; color: #fbecd0;
+  box-shadow: 0 2vh 6vh rgba(0,0,0,.7); }
+.rl-pad-check .ask-question { font-family: "League Gothic", var(--reel-font); font-size: 8vh; line-height: 1; letter-spacing: .03em; }
+.rl-pad-check .rl-sub { margin: 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .02em; text-transform: none; color: #d9c8b2; }
+.rl-pad-lights { display: flex; justify-content: center; gap: 2vw; margin: 0 0 3.5vh; }
+.rl-pad-lights span { width: 9vh; height: 9vh; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--reel-font); font-size: 4vh; border: .4vh dashed #7a6a80; color: #a898ae; }
+.rl-pad-lights span.on { border: .4vh solid #8be28b; background: #2fae6e; color: #0e0716; }
+.rl-pad-keys { display: flex; justify-content: center; gap: 2vw; margin: 4vh 0 0; font-family: var(--reel-font); font-size: 2.6vh; color: #fbecd0; }
+.rl-pad-keys span { padding: .8vh 1.4vw; }
+.rl-pad-anyway { border-radius: .8vh; box-shadow: inset 0 0 0 .2vh rgba(212,168,90,.5);
+  background: linear-gradient(rgba(212,168,90,.55), rgba(212,168,90,.55)) no-repeat 0 0 / calc(var(--held, 0) * 100%) 100%; }
+
 /* Under the cabinet: what's on the reels (in small capitals), then the games
    reel's played games on one line. */
 .rl-machine + .rl-sub { margin-top: 2vh; font-family: var(--reel-font); font-size: 3vh;
