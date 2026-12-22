@@ -284,8 +284,11 @@ def reset_played(data_dir: Path) -> None:
 
 
 # A game being handed off: written when it is picked, crossed off only if it started.
-# gm-chain creates STARTED_FILE once the Batocera menu has it running; the next
-# time the casino loads its games, settle_play crosses it off or forgets it.
+# gm-chain creates STARTED_FILE once the Batocera menu has it running, and the next
+# time the casino loads its games settle_play crosses it off. If it couldn't start,
+# gm-chain deletes PLAYING_FILE itself. Without STARTED_FILE settle_play leaves the
+# note alone: the hand-off may still be under way (a stray button press can open the
+# casino again before the game starts).
 PLAYING_FILE = "playing.json"
 STARTED_FILE = "started"
 
@@ -306,14 +309,16 @@ def begin_play(data_dir: Path, category: Category, game: Game,
 
 
 def settle_play(data_dir: Path, categories: list[Category]) -> None:
-    """The last hand-off, if any: cross the game off if it started, else just forget it."""
+    """Cross off the last game handed off, once it has started."""
     data_dir = Path(data_dir)
     playing, started = data_dir / PLAYING_FILE, data_dir / STARTED_FILE
+    if not started.exists():
+        return
     try:
         raw = json.loads(playing.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         raw = None
-    if isinstance(raw, dict) and started.exists():
+    if isinstance(raw, dict):
         category = next((c for c in categories if c.name == raw.get("category")), None)
         game = next((g for g in category.games if g.name == raw.get("game")), None) if category else None
         if game:

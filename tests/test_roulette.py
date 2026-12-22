@@ -1,6 +1,7 @@
 """Cabinet of Challenge: reading a challenges folder, and who may start a game."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -244,12 +245,41 @@ def test_a_game_that_never_started_is_not_crossed_off(tmp_path, monkeypatch):
         # The casino comes back without gm-chain having seen the game start.
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
         assert roulette.last_category(data) is None
-        assert not (data / "playing.json").exists()
         # Next time it starts, it counts.
         c.post("/api/roulette/play", json={"category": 0, "game": 0})
         (data / "started").touch()
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is True
         assert roulette.last_category(data) == "Racing"
+
+
+def test_opening_the_cabinet_during_a_hand_off_does_not_lose_the_game(tmp_path, monkeypatch):
+    """A stray button press can open the cabinet again before the picked game starts
+    (gm-chain closes it). Loading its page must not forget which game was picked."""
+    folder = make_folder(tmp_path)
+    data = tmp_path / "data"
+    monkeypatch.setenv("GM_CHALLENGES", str(folder))
+    monkeypatch.setenv("GM_CHAIN", "/bin/true")
+    monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
+    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+    with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as c:
+        c.post("/api/roulette/play", json={"category": 0, "game": 0, "format": "1v1"})
+        assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
+        assert json.loads((data / "playing.json").read_text())["format"] == "1v1"   # challenge-launch still needs it
+        (data / "started").touch()   # the game starts after all
+        assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is True
+        assert not (data / "playing.json").exists() and not (data / "started").exists()
+
+
+def test_gm_chain_forgets_a_game_that_could_not_start(tmp_path):
+    """gm-chain clears the note itself when the launch fails, and only then."""
+    script = (Path(__file__).resolve().parent.parent / "batocera" / "gm-chain").read_text()
+    forget = next(line for line in script.splitlines() if line.startswith("forget()"))
+    (tmp_path / "playing.json").write_text("{}")
+    (tmp_path / "played.json").write_text("{}")
+    subprocess.run(["bash", "-c", f'STARTED="$1"; {forget}\nforget', "_", str(tmp_path / "started")], check=True)
+    assert [f.name for f in tmp_path.iterdir()] == ["played.json"]
+    subprocess.run(["bash", "-c", f'STARTED=""; {forget}\nforget'], check=True, cwd=tmp_path)   # no file given: nothing to do
+    assert script.count("\n    forget\n") == 1 and "gave up\"; forget; exit 1" in script
 
 
 def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatch):

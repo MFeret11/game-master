@@ -45,6 +45,9 @@ wait_until_over() {   # kill -0 only asks whether it still runs, and costs a gam
 }
 cabinet_running() { [[ -n "$RETURN" ]] && launched | grep -qF -- "-rom $RETURN "; }
 
+# The game couldn't start: delete the server's note of it (PLAYING_FILE in roulette.py).
+forget() { [[ -z "$STARTED" ]] || rm -f "$(dirname "$STARTED")/playing.json"; }
+
 wait_until_idle() {   # up to 60 s
     for _ in $(seq 1 120); do running || return 0; sleep 0.5; done
     return 1
@@ -95,7 +98,7 @@ quiet
 trap 'unquiet; unhush' EXIT
 # Something still running a minute on means the casino screen never closed:
 # it is still showing, so there is nothing to bring back.
-wait_until_idle || { log "a game is still running; gave up"; exit 1; }
+wait_until_idle || { log "a game is still running; gave up"; forget; exit 1; }
 sleep 2   # let the menu settle after the previous screen closes
 if launch "$GAME"; then
     unquiet
@@ -104,6 +107,7 @@ if launch "$GAME"; then
     quiet
     log "game ended"
 else
+    forget
     log "back to the casino without playing"
 fi
 come_back
