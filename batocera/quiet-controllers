@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+"""Keeps button presses from reaching anything until it is stopped.
+
+gm-chain runs this while the screens change hands: the Batocera menu shows for a
+few seconds then, and a stray press would open whatever is selected there. It takes
+every game controller for itself (the kernel's "grab", EVIOCGRAB), also ones turned
+on meanwhile. The kernel gives them back as soon as this program ends, however it
+ends; MAX_SECONDS and the check on gm-chain are there so that can never be missed.
+"""
+
+import fcntl
+import os
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gamemaster.gamepads import INPUT_DIR, is_gamepad  # noqa: E402
+
+EVIOCGRAB = 0x40044590
+MAX_SECONDS = 90          # longer than any change of screens
+LOOK_AGAIN_SECONDS = 0.2  # how often to look for controllers turned on meanwhile
+
+
+def main() -> None:
+    gm_chain = os.getppid()
+    held: dict[str, int] = {}   # "event18" -> its open file
+    stop_at = time.monotonic() + MAX_SECONDS
+    while time.monotonic() < stop_at and os.getppid() == gm_chain:
+        present = {p.name for p in INPUT_DIR.glob("event*")}
+        for name in set(held) - present:   # turned off
+            os.close(held.pop(name))
+        for name in present - set(held):
+            if not is_gamepad(name):
+                continue
+            try:
+                fd = os.open(INPUT_DIR / name, os.O_RDONLY | os.O_NONBLOCK)
+            except OSError:
+                continue
+            try:
+                fcntl.ioctl(fd, EVIOCGRAB, 1)
+                held[name] = fd
+            except OSError:   # something else holds it: try again next time round
+                os.close(fd)
+        time.sleep(LOOK_AGAIN_SECONDS)
+
+
+if __name__ == "__main__":
+    main()

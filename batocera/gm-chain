@@ -29,18 +29,47 @@ hush() {
 }
 unhush() { while hidden; do umount "$MUSIC" || umount -l "$MUSIC" || break; done; }
 
-running() { ps -eo args | grep -v grep | grep -q "^/usr/bin/python /usr/bin/batocera-launch"; }
+# No button presses while the screens change hands (see quiet-controllers).
+QUIET=
+quiet() { [[ -n "$QUIET" ]] || { python3 "$(dirname "$0")/quiet-controllers" 2>>"$LOG" 9>&- & QUIET=$!; }; }
+unquiet() { [[ -n "$QUIET" ]] && kill "$QUIET" 2>/dev/null; QUIET=; }
+
+# What the menu has running, if anything: its process number and command line.
+launched() { ps -eo pid,args | grep "^ *[0-9]* /usr/bin/python /usr/bin/batocera-launch"; }
+running() { launched >/dev/null; }
+wait_until_over() {   # kill -0 only asks whether it still runs, and costs a game nothing
+    local pid
+    while read -r pid _ < <(launched); do
+        while kill -0 "$pid" 2>/dev/null; do sleep 0.2; done
+    done
+}
+cabinet_running() { [[ -n "$RETURN" ]] && launched | grep -qF -- "-rom $RETURN "; }
 
 wait_until_idle() {   # up to 60 s
     for _ in $(seq 1 120); do running || return 0; sleep 0.5; done
     return 1
 }
 
+# While the screens change hands the Batocera menu shows for a few seconds with the
+# cabinet still selected, so a button press that gets past quiet-controllers (a
+# keyboard's, say) opens the cabinet again. The menu then holds our game until the
+# cabinet closes, so close it and the game starts.
+QUIT_FILE=/tmp/gamemaster.quit   # as in launch.sh: closes a Game Master screen
 launch() {
+    local reopened=no
     log "launch $1"
     curl -s -X POST --data-binary "$1" http://127.0.0.1:1234/launch >> "$LOG" 2>&1
     echo >> "$LOG"
-    for _ in $(seq 1 40); do running && return 0; sleep 0.5; done   # started within 20 s?
+    for _ in $(seq 1 80); do   # started within 40 s?
+        if [[ "$1" != "$RETURN" ]] && cabinet_running; then
+            [[ $reopened == no ]] && log "the cabinet was opened again by a button press; closing it"
+            reopened=yes
+            touch "$QUIT_FILE"   # every time round: launch.sh clears it as it starts
+        elif running; then
+            return 0
+        fi
+        sleep 0.5
+    done
     log "did not start"
     return 1
 }
@@ -49,6 +78,8 @@ launch() {
 come_back() {
     [[ -n "$RETURN" ]] || return 0
     sleep 2
+    # Already open, by a button press on the menu: asking again would queue a second one.
+    cabinet_running && { log "the cabinet is already open"; return 0; }
     launch "$RETURN" || { sleep 3; launch "$RETURN"; }
 }
 
@@ -60,14 +91,17 @@ exec 9>"$LOCK"
 flock -n 9 || { log "another hand-off is running; ignored $GAME"; exit 0; }
 
 hush
-trap unhush EXIT
+quiet
+trap 'unquiet; unhush' EXIT
 # Something still running a minute on means the casino screen never closed:
 # it is still showing, so there is nothing to bring back.
 wait_until_idle || { log "a game is still running; gave up"; exit 1; }
 sleep 2   # let the menu settle after the previous screen closes
 if launch "$GAME"; then
+    unquiet
     [[ -n "$STARTED" ]] && touch "$STARTED"
-    while running; do sleep 1; done
+    wait_until_over
+    quiet
     log "game ended"
 else
     log "back to the casino without playing"
