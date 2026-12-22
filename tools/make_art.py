@@ -432,21 +432,21 @@ def darken(img: Image.Image, amount: float) -> Image.Image:
 
 def card(board: Image.Image, logo: Image.Image, line: str, logo_box: float, logo_at: float,
          shade: float = 0.45) -> Image.Image:
+    """A game's picture for the menu: its logo and tagline over its board. No GAMEMASTER sign, as in marquee."""
     w, h = board.size
     img = darken(board, shade)
     string_of_lights(img, h * 0.012, h * 0.03)   # after darkening, so the bulbs stay bright
-    place(img, gm_sign(120), w * 0.42, h * 0.19, w / 2, h * 0.15)
-    place(img, logo, w * 0.8, h * logo_box, w / 2, h * logo_at)
+    place(img, logo, w * 0.86, h * logo_box, w / 2, h * logo_at)
     place(img, tagline(line), w * 0.5, h * 0.07, w / 2, h * 0.88)
     return img
 
 
 def peril_card(w: int, h: int) -> Image.Image:
-    return card(clue_board(w, h, lights=False), peril_logo(), PERIL_TAGLINE, 0.42, 0.56, shade=0.2)   # lighter: the blue board is the nod
+    return card(clue_board(w, h, lights=False), peril_logo(), PERIL_TAGLINE, 0.5, 0.47, shade=0.2)   # lighter: the blue board is the nod
 
 
 def quarrel_card(w: int, h: int) -> Image.Image:
-    return card(answer_board(w, h, lights=False), quarrel_logo(), QUARREL_TAGLINE, 0.6, 0.56)
+    return card(answer_board(w, h, lights=False), quarrel_logo(), QUARREL_TAGLINE, 0.68, 0.46)
 
 
 def marquee(logo: Image.Image) -> Image.Image:
