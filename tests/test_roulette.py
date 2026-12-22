@@ -185,7 +185,7 @@ def test_formats_say_which_challenges_a_game_suits(tmp_path):
     assert games[2]["formats"] == ["1v1", "2v2"] and games[2]["versions"][0]["formats"] == ["1v1"]
 
 
-def test_played_games_sit_out_until_the_category_is_done(tmp_path):
+def test_played_games_sit_out_until_start_fresh(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
     data = tmp_path / "data"
@@ -197,9 +197,11 @@ def test_played_games_sit_out_until_the_category_is_done(tmp_path):
     assert roulette.last_category(data) == "Fighting"
     flags = [g["played"] for g in roulette.as_json(roulette.load(folder), roulette.load_played(data))[1]["games"]]
     assert flags == [True, False, True]
-    # The last one starts the category over, and sits out itself.
+    # Nothing comes back by itself, even once the whole category has been played.
     roulette.mark_played(data, fighting, lonely)
-    assert roulette.load_played(data) == {"Fighting": ["Lonely"]}
+    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl", "Lonely"]}
+    roulette.mark_played(data, fighting, brawl)   # picked by hand again: noted once
+    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Lonely", "Brawl"]}
     (data / "played.json").write_text("not json")
     assert roulette.load_played(data) == {}
     assert roulette.last_category(data) is None

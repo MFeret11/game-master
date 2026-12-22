@@ -17,7 +17,7 @@ from. Its name and art come from the gamelist's folder entry (or its first game)
 gamelist order (put them oldest first).
 
 Played games sit out (played.json in the data folder): a game, or a whole
-series, doesn't come up again until the rest of its category has been played.
+series, doesn't come up again in any format until Start fresh.
 The category reel never stops on the last game's category, so the same kind of
 game never comes up twice in a row (but can the time after). Start fresh
 (reset_played) forgets it all, for a new party.
@@ -250,7 +250,7 @@ def load(folder: str | Path | None) -> list[Category]:
 
 
 # Played games -------------------------------------------------------------------
-# {category name: [game or series names played since the category last started over],
+# {category name: [game or series names played since the last Start fresh],
 #  LAST_KEY: the category of the last game played}
 
 PLAYED_FILE = "played.json"
@@ -323,12 +323,9 @@ def settle_play(data_dir: Path, categories: list[Category]) -> None:
 
 
 def mark_played(data_dir: Path, category: Category, game: Game) -> None:
-    """Note a game as played. Once every game in its category has had a turn, the
-    category starts over, with only this one sitting out so it can't come straight back."""
+    """Note a game as played: it sits out, whatever the format, until reset_played."""
     played = load_played(data_dir)
-    names = {g.name for g in category.games}
-    done = [n for n in played.get(category.name, []) if n in names and n != game.name] + [game.name]
-    played[category.name] = [game.name] if set(done) >= names else done
+    played[category.name] = [n for n in played.get(category.name, []) if n != game.name] + [game.name]
     played[LAST_KEY] = category.name
     path = Path(data_dir) / PLAYED_FILE
     path.parent.mkdir(parents=True, exist_ok=True)

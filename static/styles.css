@@ -979,6 +979,7 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 /* Any's reel: the last game's category sits this spin out. */
 .rl-row.skip { color: #b0a594; }
 .rl-row.skip span::after { content: " \00b7  just played"; font-size: .55em; letter-spacing: .05em; text-transform: none; }
+.rl-row.skip.done span::after { content: " \00b7  all played"; }
 /* The payline: brass rules above and below the middle row, with arrows on the reel in use. */
 .rl-bar { position: absolute; left: 0; right: 0; top: calc(var(--row) * 2); height: var(--row); box-sizing: border-box;
   border-top: .3vh solid var(--brass); border-bottom: .3vh solid var(--brass); pointer-events: none; z-index: 4; }

@@ -25,9 +25,10 @@
 // starts the game once they all are. B closes it; holding A for ANYWAY_HOLD_MS
 // starts the game regardless.
 //
-// Games already played are crossed off and the reel never stops on them until
-// their whole category has had a turn, and the category reel never stops on the
-// last game's category twice in a row (the server keeps track).
+// Games already played are crossed off in every format, and the reel never stops on
+// them until Start fresh (players can still pick one by hand). The category reel
+// never stops on a category with nothing left to play, or on the last game's
+// category twice in a row (the server keeps track).
 //
 // Any controller drives it (no roles, unlike Peril). Controllers come from the
 // browser and, on a console, from the server (gamepads.py) over the WebSocket.
@@ -195,14 +196,21 @@ function openMachine() {
 }
 
 // The format reel stopped: its categories fill the middle reel. A category with
-// more games isn't picked more often. The last game's category shows but the
-// reel never stops on it.
+// more games isn't picked more often. The last game's category, and any with every
+// game played, show but the reel never stops on them.
 function fillCategoryReel(fi) {
   format = FORMATS[fi].id;
   localStorage.setItem(FORMAT_KEY, format);
-  const all = shown().map((c, i) => ({ name: c.name, image: c.image, members: c.members, pick: i }));
-  const skip = all.some((c) => !c.members.includes(lastCategory));
-  const pool = all.map((c) => ({ ...c, out: skip && c.members.includes(lastCategory) }));
+  const all = shown().map((c, i) => ({ name: c.name, image: c.image, members: c.members, pick: i,
+    done: c.games.every((g) => g.played) }));
+  // Which categories the reel may stop on: those with a game left to play, but not the
+  // last game's. If that leaves none, the last one again; if every game that suits
+  // the format has been played, they all count again.
+  const justPlayed = (c) => c.members.includes(lastCategory);
+  const left = all.filter((c) => !c.done);
+  let can = left.length ? left : all;
+  if (can.some((c) => !justPlayed(c))) can = can.filter((c) => !justPlayed(c));
+  const pool = all.map((c) => ({ ...c, done: c.done && left.length > 0, out: !can.includes(c) }));
   reels = [reels[0], newReel("category", FORMATS[fi].name, pool)];
   respins.category = RESPINS;
   active = 1;
@@ -210,8 +218,8 @@ function fillCategoryReel(fi) {
 }
 
 // The category reel stopped: every game of the category goes on the right reel; played ones are crossed off
-// and the reel never stops on them. Once all that suit the format have been
-// played, they all count again. i is the category's place among those shown.
+// and the reel never stops on them. A category with all of them played can still be
+// picked by hand, and then they all count again. i is the category's place among those shown.
 function fillGameReel(i) {
   const cat = shown()[i];
   const all = cat.games.map((g) => ({ ...g, category: g.cat, game: g.index }));
@@ -370,7 +378,7 @@ function paintReel(which = active) {
     if (Math.abs(angle) >= Math.PI / 2) continue;   // round the back, out of sight
     const y = Math.sin(angle) / REEL_CURVE, squash = Math.cos(angle);   // in rows
     out.push(h("div", {
-      class: `rl-row${g.out ? (g.pick !== undefined ? " skip" : " out") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
+      class: `rl-row${g.out ? (g.pick === undefined ? " out" : g.done ? " skip done" : " skip") : ""}${Math.abs(off) < 0.5 ? " in-bar" : ""}${g.name.length > LONG_NAME[reels[which].kind] ? " long" : ""}`,
       style: `top: calc(var(--row) * ${y + mid}); transform: scaleY(${squash}); opacity: ${0.3 + 0.7 * squash}; ${fitVars(g.name)}`,
     }, h("b", {}, h("span", {}, g.name))));   // the b carries the payline's diamonds
   }
