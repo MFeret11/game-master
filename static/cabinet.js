@@ -25,12 +25,13 @@ const INK = "#0e0716", PURPLE = "#3d1a5c", PURPLE_DARK = "#241038";
 const SIDE_LIGHT = "#542580";   // the light catching the side panel's front edge
 const JADE = "#2fae6e";         // the joystick ball, the side stripe and GAMEMASTER's outline
 const GOLD = "#b8893a", GOLD_DARK = "#7a5520", CREAM = "#fbecd0";   // antique gold
+const ROOF = "#1b0e29", ROOF_BAND = "#32164c";   // the top's two purples
 const SCREEN_SURROUND = "#1a1024", STICK_BASE = "#2a1f3a";
 // The sign: dark glass behind the lit letters (styles.css, "The marquee"), dark brass
 // rails above and below it, and warm bulbs.
 const SIGN_GLASS = "#2a1838", RAIL = "#3a2a1c", BULB = "#e6d4a8";
-// The top and the front strip under the controls: black lacquer with thin gold
-// Art Deco linework, a nod to the old movie palaces.
+// The front strip under the controls: black lacquer with thin gold Art Deco
+// linework, a nod to the old movie palaces.
 const LACQUER = "#17100f";
 // The name on the sign, word by word: [word, true when it's the small one].
 const SIGN_NAME = [["CABINET"], ["of", true], ["CHALLENGE"]];
@@ -42,10 +43,23 @@ const line = (a, b) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)} L${b[0].toFixed(1
 const oval = (p, rx, ry) => `M${p[0] - rx} ${p[1]} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0`;
 const closed = (pts) => "M" + pts.map((p) => p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" L") + " Z";
 
+// The top bows up a little between its front and back edges: lift is how far, at depth z.
+const ROOF_BOW = 12;
+const lift = (z) => ROOF_BOW * Math.sin((Math.PI * (z - MZ)) / (DEPTH - MZ));
+const ROOF_STEPS = 24;   // short straight pieces that make up the curve
+// The curve at x, from depth za to zb, and the piece of the top between two of them.
+const roofLine = (x, za, zb) => Array.from({ length: ROOF_STEPS + 1 }, (_, i) => {
+  const z = za + ((zb - za) * i) / ROOF_STEPS;
+  return pt(x, -lift(z), z);
+});
+const roofPatch = (xa, xb, za, zb) => str([...roofLine(xa, zb, za), ...roofLine(xb, za, zb)]);
+
 // The side profile, back top first, round the front, to the back bottom: [z, y].
 const PROFILE = [[DEPTH, 0], [MZ, 0], [MZ, MH], [SZ, MH + 5], [SZ, PY], [0, PY + 50], [0, PY + 110],
   [30, PY + 120], [30, 900], [DEPTH, 900]];
 const FRONT = PROFILE.slice(1, 9);
+// The side panel's outline on screen: the profile, its top edge following the roof's curve.
+const SIDE_PANEL = str([...roofLine(0, DEPTH, MZ), ...PROFILE.slice(2).map(([z, y]) => pt(0, y, z))]);
 // A point on the control panel's top, t from its back (0) to its front edge (1).
 const pan = (x, t) => pt(x, PY + 50 * t, SZ - SZ * t);
 // Something lying flat on the control panel: drawn in its own units, u across
@@ -77,32 +91,23 @@ const star = (c, r) => closed(Array.from({ length: 10 }, (_, i) => {
   return [c[0] + Math.cos(a) * k, c[1] + Math.sin(a) * k];
 }));
 
-// The top's Deco sunburst: a small gold half-sun at the middle of the gold trim
-// along the top's front edge, thin gold rays fanning back from it, and a gold
-// border round the other three sides. The rays are spaced evenly as the eye sees
-// them (on screen), not on the top itself: laid on the slanted top, even spacing
-// would crowd the rays on the left.
-const ROOF_INSET = 16, RAYS = 23;
+// The top's decoration: bands of two dark purples running front to back with thin gold
+// lines between them, inside a double gold border. Bands stay even on a top seen at a
+// slant, where anything fanning out from the middle looks lopsided.
+const ROOF_INSET = 16, ROOF_BANDS = 15;   // an odd number, so both outer bands match
 const TRIM_DEPTH = 36;                   // the gold trim along the top's front edge
-const SUN = { rx: 30, ry: 11 };          // the half-sun, in screen units
 function roofDeco() {
   const [x0, x1, z0, z1] = [ROOF_INSET, W - ROOF_INSET, MZ + TRIM_DEPTH, DEPTH - ROOF_INSET];
-  const hub = pt(W / 2, 0, MZ + TRIM_DEPTH);
-  const reach = 2000;   // long enough to cross the border; the clip trims each ray
-  const rays = Array.from({ length: RAYS }, (_, i) => {
-    const a = (Math.PI * (i + 1)) / (RAYS + 1), c = Math.cos(a), sn = Math.sin(a);
-    const start = 4 + 1 / Math.hypot(c / SUN.rx, sn / SUN.ry);   // just outside the half-sun
-    return line([hub[0] + c * start, hub[1] - sn * start], [hub[0] + c * reach, hub[1] - sn * reach]);
-  }).join(" ");
+  const gap = 7;   // between the border's two lines; the bands fill the inside
+  const bandEdge = (k) => x0 + gap + ((x1 - x0 - 2 * gap) * k) / ROOF_BANDS;
+  const bands = Array.from({ length: ROOF_BANDS }, (_, k) => (k % 2 ? ""
+    : `<polygon points="${roofPatch(bandEdge(k), bandEdge(k + 1), z0, z1 - gap)}" fill="${ROOF_BAND}" stroke-width="1.6" stroke-opacity=".6"/>`)).join("");
   // The border runs up the sides and along the back; the gold trim is its front.
-  const border = (k) => `M${pt(x0 + k, 0, z0).join(" ")} L${pt(x0 + k, 0, z1 - k).join(" ")} L${pt(x1 - k, 0, z1 - k).join(" ")} L${pt(x1 - k, 0, z0).join(" ")}`;
-  const sun = `M${hub[0] - SUN.rx} ${hub[1]} A${SUN.rx} ${SUN.ry} 0 0 1 ${hub[0] + SUN.rx} ${hub[1]} Z`;
-  return `<clipPath id="rl-roof-clip"><polygon points="${quad([x0 + 7, 0, z0], [x1 - 7, 0, z0], [x1 - 7, 0, z1 - 7], [x0 + 7, 0, z1 - 7])}"/></clipPath>
-  <g fill="none" stroke="${GOLD}" stroke-linecap="butt" stroke-linejoin="miter">
-    <path d="${rays}" stroke-width="1.6" opacity=".55" clip-path="url(#rl-roof-clip)"/>
+  const border = (k) => "M" + [...roofLine(x0 + k, z0, z1 - k), ...roofLine(x1 - k, z1 - k, z0)].map((c) => c.join(" ")).join(" L");
+  return `<g fill="none" stroke="${GOLD}" stroke-linecap="butt" stroke-linejoin="miter">
+    ${bands}
     <path d="${border(0)}" stroke-width="3.8"/>
-    <path d="${border(7)}" stroke-width="1.9" opacity=".8"/>
-    <path d="${sun}" fill="${GOLD}" stroke="none"/>
+    <path d="${border(gap)}" stroke-width="1.9" opacity=".8"/>
   </g>`;
 }
 
@@ -251,7 +256,7 @@ function drawing() {
   const band = (t0, t1, fill) =>
     `<polygon points="${str([pan(T + 2, t0), pan(W - T - 2, t0), pan(W - T - 2, t1), pan(T + 2, t1)])}" fill="${fill}" stroke="none"/>`;
   const trim = band(0.8, 0.9, GOLD) + band(0.93, 0.97, LACQUER);
-  // The top: a soft light toward its front, and a thin gold trim along the front edge.
+  // The top: a soft light where it curves, and a gold trim along the front edge.
   const roofFrom = pt(W / 2, 0, DEPTH), roofTo = pt(W / 2, 0, MZ);
   const shineFrom = pan(W / 2, 0), shineTo = pan(W / 2, 1);
 
@@ -261,8 +266,8 @@ function drawing() {
   <polygon points="${quad([T, MH + 5, SZ], [W - T, MH + 5, SZ], [W - T, PY, SZ], [T, PY, SZ])}" fill="${SCREEN_SURROUND}"/>
   <rect x="${left - 4}" y="${top - 4}" width="${width + 8}" height="${height + 8}" rx="10" fill="#050304" stroke="${GOLD}" stroke-width="5"/>
   <polygon points="${edge(0, T, FRONT.slice(2))}" fill="${GOLD}"/>
-  <polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}" fill="${PURPLE_DARK}"/>
-  <clipPath id="rl-side-clip"><polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}"/></clipPath>
+  <polygon points="${SIDE_PANEL}" fill="${PURPLE_DARK}"/>
+  <clipPath id="rl-side-clip"><polygon points="${SIDE_PANEL}"/></clipPath>
   <path d="${sideLight}" stroke="${SIDE_LIGHT}" stroke-width="10" stroke-linecap="butt" clip-path="url(#rl-side-clip)"/>
   <path d="M${pt(0, MH, MZ).join(" ")} L${pt(0, MH + 5, SZ).join(" ")} L${pt(0, MH + 60, SZ).join(" ")}" stroke-linejoin="miter"/>
   <polygon points="${edge(0, T, FRONT.slice(0, 2))}" fill="${GOLD}"/>
@@ -276,14 +281,14 @@ function drawing() {
   </g>
   <polygon points="${edge(W - T, W, FRONT.slice(0, 2))}" fill="${GOLD}"/>
   <polygon points="${edge(W - T, W, FRONT.slice(2))}" fill="${GOLD}"/>
-  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}" fill="${LACQUER}" stroke="none"/>
+  <polygon points="${roofPatch(0, W, MZ, DEPTH)}" fill="${ROOF}" stroke="none"/>
   ${roofDeco()}
   <defs><linearGradient id="rl-roof-shine" gradientUnits="userSpaceOnUse" x1="0" y1="${roofFrom[1]}" x2="0" y2="${roofTo[1]}">
-    <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".1"/></linearGradient></defs>
-  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}" fill="url(#rl-roof-shine)" stroke="none"/>
-  <polygon points="${quad([0, 0, MZ], [W, 0, MZ], [W, 0, MZ + TRIM_DEPTH], [0, 0, MZ + TRIM_DEPTH])}" fill="${GOLD}" stroke="none"/>
-  <path d="${line(pt(0, 0, MZ + TRIM_DEPTH), pt(W, 0, MZ + TRIM_DEPTH))}" stroke-width="2.5"/>
-  <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}"/>
+    <stop offset="0" stop-color="#000" stop-opacity=".35"/><stop offset=".6" stop-color="#fff" stop-opacity=".05"/><stop offset="1" stop-color="#000" stop-opacity=".1"/></linearGradient></defs>
+  <polygon points="${roofPatch(0, W, MZ, DEPTH)}" fill="url(#rl-roof-shine)" stroke="none"/>
+  <polygon points="${roofPatch(0, W, MZ, MZ + TRIM_DEPTH)}" fill="${GOLD}" stroke="none"/>
+  <path d="${line(roofLine(0, MZ + TRIM_DEPTH, MZ)[0], roofLine(W, MZ + TRIM_DEPTH, MZ)[0])}" stroke-width="2.5"/>
+  <polygon points="${roofPatch(0, W, MZ, DEPTH)}"/>
   <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="${SIGN_GLASS}"/>
     <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, STRIP, MZ], [T, STRIP, MZ])}" fill="${RAIL}"/>
   <polygon points="${quad([T, MH - STRIP, MZ], [W - T, MH - STRIP, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="${RAIL}"/>
