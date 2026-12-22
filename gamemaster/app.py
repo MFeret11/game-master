@@ -93,6 +93,7 @@ class RoulettePlay(BaseModel):
     category: int   # index into the roulette's categories
     game: int       # index into that category's games
     version: int | None = None   # for a series: which of its games
+    format: str | None = None    # the challenge it was picked for (roulette.FORMATS)
 
 
 class JoinBody(BaseModel):
@@ -305,7 +306,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             picked = game.versions[body.version] if game.versions else game
         except (IndexError, TypeError):   # TypeError: a series with no version picked
             return JSONResponse({"error": "no_game", "message": "That game is gone."}, 404)
-        started = roulette.begin_play(data_dir, category, game)   # crossed off once it starts
+        fmt = body.format if body.format in roulette.FORMATS else None
+        started = roulette.begin_play(data_dir, category, game, picked, fmt)   # crossed off once it starts
         roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"), started)
         Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
         return {"ok": True, "name": picked.name}

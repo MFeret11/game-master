@@ -52,6 +52,13 @@ come_back() {
     launch "$RETURN" || { sleep 3; launch "$RETURN"; }
 }
 
+# One hand-off at a time. A second one for the same pick (it happens now and
+# then) would launch its game just as the first brings the casino back: the two
+# launches collide, the game is dropped and the players land in the casino again.
+LOCK=/tmp/gm-chain.lock
+exec 9>"$LOCK"
+flock -n 9 || { log "another hand-off is running; ignored $GAME"; exit 0; }
+
 hush
 trap unhush EXIT
 # Something still running a minute on means the casino screen never closed:

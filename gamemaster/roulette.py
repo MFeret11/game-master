@@ -179,7 +179,7 @@ def load(folder: str | Path | None) -> list[Category]:
     years: dict[str, str] = {}
     boxes: dict[str, Path] = {}
     order: list[str] = []
-    rank: dict[str, int] = {}   # each game's place in the gamelist: a series' games keep that order
+    rank: dict[str, int] = {}   # each game's place in the gamelist: ties after the year keep that order
     gamelist = folder / "gamelist.xml"
     if gamelist.is_file():
         try:
@@ -223,7 +223,9 @@ def load(folder: str | Path | None) -> list[Category]:
                 str(how.get("mode") or ""), [str(x) for x in steps] if isinstance(steps, list) else [],
                 _formats(how.get("formats")), system=system_of(f), year=years.get(key, ""),
                 box=boxes.get(key), **_extras(how))))
-        return [g for _, g in sorted(found, key=lambda x: (x[0], x[1].name.lower()))]
+        # Oldest first (a series reads in release order); no year goes last. Then the
+        # gamelist's order, which the Batocera menu may shuffle when it rewrites the file.
+        return [g for _, g in sorted(found, key=lambda x: (x[1].year or "9999", x[0], x[1].name.lower()))]
 
     categories = []
     for d in dirs:
@@ -288,14 +290,18 @@ PLAYING_FILE = "playing.json"
 STARTED_FILE = "started"
 
 
-def begin_play(data_dir: Path, category: Category, game: Game) -> Path:
-    """Note the game being handed off; returns the file gm-chain creates once it starts."""
+def begin_play(data_dir: Path, category: Category, game: Game,
+               picked: Game | None = None, format: str | None = None) -> Path:
+    """Note the game being handed off; returns the file gm-chain creates once it starts.
+    `file` (the picked game's file name) and `format` tell Batocera's challenge-launch
+    which ready-to-play save to load: one made for that format, if there is one."""
     data_dir = Path(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     started = data_dir / STARTED_FILE
     started.unlink(missing_ok=True)
     (data_dir / PLAYING_FILE).write_text(
-        json.dumps({"category": category.name, "game": game.name}), encoding="utf-8")
+        json.dumps({"category": category.name, "game": game.name,
+                    "file": (picked or game).path.name, "format": format}), encoding="utf-8")
     return started
 
 

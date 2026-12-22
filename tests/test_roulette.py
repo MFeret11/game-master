@@ -1,5 +1,6 @@
 """Challenge Casino: reading a challenges folder, and who may start a game."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -217,8 +218,11 @@ def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
         assert [v["name"] for v in series["versions"]] == ["SK2", "SK3"]
         assert c.post("/api/roulette/play", json={"category": 1, "game": 2}).status_code == 404
         assert c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 7}).status_code == 404
-        res = c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 1})
+        res = c.post("/api/roulette/play", json={"category": 1, "game": 2, "version": 1, "format": "ffa"})
         assert res.json()["name"] == "SK3"
+        # challenge-launch reads the picked file and format to choose a ready-to-play save.
+        playing = json.loads((tmp_path / "data" / "playing.json").read_text())
+        assert (playing["file"], playing["format"]) == ("SK3.iso", "ffa")
         assert started == [folder / "Fighting" / "Street Kombat" / "SK3.iso"]
         (tmp_path / "data" / "started").touch()   # gm-chain saw it start
         assert c.get("/api/roulette").json()["categories"][1]["games"][2]["played"] is True
@@ -233,7 +237,8 @@ def test_a_game_that_never_started_is_not_crossed_off(tmp_path, monkeypatch):
     monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
     with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as c:
         (data / "started").touch()   # left over from an earlier game: must not count
-        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 200
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0, "format": "bogus"}).status_code == 200
+        assert json.loads((data / "playing.json").read_text())["format"] is None   # unknown format: none
         # The casino comes back without gm-chain having seen the game start.
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
         assert roulette.last_category(data) is None

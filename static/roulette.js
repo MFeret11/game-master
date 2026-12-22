@@ -790,7 +790,7 @@ async function play() {
   try {
     const r = await fetch("/api/roulette/play", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: g.category, game: g.game, version: v }),
+      body: JSON.stringify({ category: g.category, game: g.game, version: v, format }),
     });
     if (!r.ok) throw new Error((await r.json()).message || "Couldn't start it.");
   } catch (e) {
