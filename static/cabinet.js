@@ -1,4 +1,5 @@
-// The Challenge Casino cabinet: a cherry-red arcade cabinet, drawn as one SVG the
+// The Challenge Casino cabinet: a dark purple arcade cabinet with antique gold trim,
+// green accents and a lit sign, drawn as one SVG the
 // size of the TV (1600 x 900 units, 16:9). The reels or the winner card go in its
 // screen (SCREEN), and the button help along the control panel's front edge (HELP). The joystick
 // is the casino's arm: pullStick() swings it toward the player.
@@ -18,12 +19,21 @@ const SZ = 80;                       // the screen's depth: upright, set back un
 const PY = 410;                      // where the screen ends and the control panel starts
 const DEPTH = 300;                   // the back of the cabinet
 
-const INK = "#2a1418", CHERRY = "#d7263d", CHERRY_DARK = "#a81d32";
-const BALL = "#8e1022";   // the joystick ball: deeper than the panel, so it stands out
-const GOLD = "#e9b44c", GOLD_DARK = "#b8862f", ORANGE = "#f08a24", CREAM = "#fbecd0";
+// Dark and low-key on purpose: the cabinet stays on the TV for hours, late into the
+// night, so only the sign and the picked row are bright.
+const INK = "#0e0716", PURPLE = "#3d1a5c", PURPLE_DARK = "#241038";
+const SIDE_LIGHT = "#542580";   // the light catching the side panel's front edge
+const JADE = "#2fae6e";         // the joystick ball, the side stripe and GAMEMASTER's outline
+const GOLD = "#b8893a", GOLD_DARK = "#7a5520", CREAM = "#fbecd0";   // antique gold
+const SCREEN_SURROUND = "#1a1024", STICK_BASE = "#2a1f3a";
+// The sign: dark glass behind the lit letters (styles.css, "The marquee"), dark brass
+// rails above and below it, and warm bulbs.
+const SIGN_GLASS = "#2a1838", RAIL = "#3a2a1c", BULB = "#e6d4a8";
 // The top and the front strip under the controls: black lacquer with thin gold
 // Art Deco linework, a nod to the old movie palaces.
 const LACQUER = "#17100f";
+// The name on the sign, word by word: [word, true when it's the small one].
+const SIGN_NAME = [["CABINET"], ["of", true], ["CHALLENGE"]];
 
 const pt = (x, y, z) => [OX + S * (x - 0.55 * z), OY + S * (y - 0.18 * z)];
 const str = (pts) => pts.map((p) => p[0].toFixed(1) + "," + p[1].toFixed(1)).join(" ");
@@ -176,7 +186,7 @@ function button(c, fill) {
 // whose front is all gold: GAME MASTER across the top, then the winners' plates
 // in two columns of five either side of a black bar (left blank).
 // Drawn upright in the panel's own units, its top toward the screen.
-const PLINTH = "#1d1416";
+const PLINTH = "#120c1a";
 const handle = (side) => {
   const k = side;   // -1 left, 1 right
   return `M${12 * k} -33 C${17 * k} -39 ${23 * k} -39 ${23 * k} -34 C${23 * k} -31 ${19 * k} -31 ${19 * k} -34 `
@@ -207,7 +217,7 @@ function stick() {
   return `<svg class="rl-cab-art" viewBox="0 0 1600 900" aria-hidden="true" fill="none" stroke="${INK}" stroke-linecap="round">
   <line class="rl-stick-rod" x1="${base[0]}" y1="${base[1]}" x2="${rest[0]}" y2="${rest[1]}" stroke-width="14"/>
   <line class="rl-stick-rod" x1="${base[0]}" y1="${base[1]}" x2="${rest[0]}" y2="${rest[1]}" stroke="#d6dae0" stroke-width="6"/>
-  <circle class="rl-stick-ball" cx="${rest[0]}" cy="${rest[1]}" r="${BALL_R}" fill="${BALL}" stroke-width="5"/>
+  <circle class="rl-stick-ball" cx="${rest[0]}" cy="${rest[1]}" r="${BALL_R}" fill="${JADE}" stroke-width="5"/>
   <circle class="rl-stick-shine" cx="${rest[0] - 7}" cy="${rest[1] - 8}" r="6" fill="#fff" stroke="none" opacity=".85"/>
 </svg>`;
 }
@@ -248,20 +258,20 @@ function drawing() {
   return `<svg class="rl-cab-art" viewBox="0 0 1600 900" aria-hidden="true" fill="none" stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
   <!-- The screen sits further back than the marquee, and the side
        panel: it goes first, and the side, its gold edge and the marquee overlap it. -->
-  <polygon points="${quad([T, MH + 5, SZ], [W - T, MH + 5, SZ], [W - T, PY, SZ], [T, PY, SZ])}" fill="#3b2128"/>
+  <polygon points="${quad([T, MH + 5, SZ], [W - T, MH + 5, SZ], [W - T, PY, SZ], [T, PY, SZ])}" fill="${SCREEN_SURROUND}"/>
   <rect x="${left - 4}" y="${top - 4}" width="${width + 8}" height="${height + 8}" rx="10" fill="#050304" stroke="${GOLD}" stroke-width="5"/>
   <polygon points="${edge(0, T, FRONT.slice(2))}" fill="${GOLD}"/>
-  <polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}" fill="${CHERRY_DARK}"/>
+  <polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}" fill="${PURPLE_DARK}"/>
   <clipPath id="rl-side-clip"><polygon points="${str(PROFILE.map(([z, y]) => pt(0, y, z)))}"/></clipPath>
-  <path d="${sideLight}" stroke="#c73348" stroke-width="10" stroke-linecap="butt" clip-path="url(#rl-side-clip)"/>
+  <path d="${sideLight}" stroke="${SIDE_LIGHT}" stroke-width="10" stroke-linecap="butt" clip-path="url(#rl-side-clip)"/>
   <path d="M${pt(0, MH, MZ).join(" ")} L${pt(0, MH + 5, SZ).join(" ")} L${pt(0, MH + 60, SZ).join(" ")}" stroke-linejoin="miter"/>
   <polygon points="${edge(0, T, FRONT.slice(0, 2))}" fill="${GOLD}"/>
-  ${[GOLD, ORANGE, CREAM].map((c, i) => `<path d="${stripes[i]}" stroke="${c}" stroke-width="9" stroke-linecap="butt"/>`).join("")}
+  ${[GOLD, JADE, CREAM].map((c, i) => `<path d="${stripes[i]}" stroke="${c}" stroke-width="9" stroke-linecap="butt"/>`).join("")}
   ${sideFan()}
   <g transform="${art}" font-family="Shrikhand, serif" font-size="92" letter-spacing="8" text-anchor="middle" dominant-baseline="central">
     <text y="6" stroke="${INK}" stroke-width="24" fill="${INK}">GAMEMASTER</text>
     <text stroke="${INK}" stroke-width="22" fill="${INK}">GAMEMASTER</text>
-    <text stroke="${ORANGE}" stroke-width="10" fill="${ORANGE}">GAMEMASTER</text>
+    <text stroke="${JADE}" stroke-width="10" fill="${JADE}">GAMEMASTER</text>
     <text stroke="${INK}" stroke-width="4" fill="${CREAM}">GAMEMASTER</text>
   </g>
   <polygon points="${edge(W - T, W, FRONT.slice(0, 2))}" fill="${GOLD}"/>
@@ -274,29 +284,26 @@ function drawing() {
   <polygon points="${quad([0, 0, MZ], [W, 0, MZ], [W, 0, MZ + TRIM_DEPTH], [0, 0, MZ + TRIM_DEPTH])}" fill="${GOLD}" stroke="none"/>
   <path d="${line(pt(0, 0, MZ + TRIM_DEPTH), pt(W, 0, MZ + TRIM_DEPTH))}" stroke-width="2.5"/>
   <polygon points="${quad([0, 0, DEPTH], [W, 0, DEPTH], [W, 0, MZ], [0, 0, MZ])}"/>
-  <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="#ffd98a"/>
-  <defs><radialGradient id="rl-marquee-light"><stop offset="0" stop-color="#fff6dc"/><stop offset=".55" stop-color="#fff6dc" stop-opacity=".85"/>
-    <stop offset="1" stop-color="#fff6dc" stop-opacity="0"/></radialGradient></defs>
-  <ellipse cx="${MARQUEE[0]}" cy="${MARQUEE[1]}" rx="${S * (W / 2 - T - 30)}" ry="${S * (MH / 2 - STRIP + 6)}" fill="url(#rl-marquee-light)" stroke="none"/>
-  <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, STRIP, MZ], [T, STRIP, MZ])}" fill="#c9ccd2"/>
-  <polygon points="${quad([T, MH - STRIP, MZ], [W - T, MH - STRIP, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="#c9ccd2"/>
-  <path d="${line(pt(T + 10, 4, MZ), pt(W - T - 10, 4, MZ))} ${line(pt(T + 10, MH - STRIP + 4, MZ), pt(W - T - 10, MH - STRIP + 4, MZ))}" stroke="#fff" stroke-width="3"/>
+  <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="${SIGN_GLASS}"/>
+    <polygon points="${quad([T, 0, MZ], [W - T, 0, MZ], [W - T, STRIP, MZ], [T, STRIP, MZ])}" fill="${RAIL}"/>
+  <polygon points="${quad([T, MH - STRIP, MZ], [W - T, MH - STRIP, MZ], [W - T, MH, MZ], [T, MH, MZ])}" fill="${RAIL}"/>
+  <path d="${line(pt(T + 10, 4, MZ), pt(W - T - 10, 4, MZ))} ${line(pt(T + 10, MH - STRIP + 4, MZ), pt(W - T - 10, MH - STRIP + 4, MZ))}" stroke="${GOLD}" stroke-width="2"/>
   <defs><filter id="rl-glow" x="-150%" y="-150%" width="400%" height="400%">
     <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blur"/>
     <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 .8 0 0 0  0 0 .3 0 0  0 0 0 1.6 0" result="warm"/>
     <feMerge><feMergeNode in="warm"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
-  <g fill="#fffdf5" stroke-width="3">${bulbs}</g>
+  <g fill="${BULB}" stroke-width="3">${bulbs}</g>
   <path class="rl-cab-star" d="${stars}" fill="${GOLD}" stroke-width="3"/>
   <defs><linearGradient id="rl-panel-shine" gradientUnits="userSpaceOnUse" x1="0" y1="${shineFrom[1]}" x2="0" y2="${shineTo[1]}">
     <stop offset="0" stop-color="#fff" stop-opacity=".24"/><stop offset=".6" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-  <polygon points="${quad([T, PY, SZ], [W - T, PY, SZ], [W - T, PY + 50, 0], [T, PY + 50, 0])}" fill="${CHERRY}"/>
+  <polygon points="${quad([T, PY, SZ], [W - T, PY, SZ], [W - T, PY + 50, 0], [T, PY + 50, 0])}" fill="${PURPLE}"/>
   <polygon points="${quad([T, PY, SZ], [W - T, PY, SZ], [W - T, PY + 50, 0], [T, PY + 50, 0])}" fill="url(#rl-panel-shine)" stroke="none"/>
   ${trim}
   <g transform="${onPanel(pan(W * 0.44, 0.48))}">${TROPHY}</g>
   <polygon points="${quad([T, PY + 50, 0], [W - T, PY + 50, 0], [W - T, PY + 110, 0], [T, PY + 110, 0])}" fill="${LACQUER}"/>
   ${frontDeco()}
   <polygon points="${quad([T, PY + 50, 0], [W - T, PY + 50, 0], [W - T, PY + 110, 0], [T, PY + 110, 0])}"/>
-  <g transform="${onPanel(pt(BASE.x, BASE.y, BASE.z))}"><circle r="15" fill="${INK}" stroke="none"/><circle r="10" fill="#4a2a30" stroke="none"/></g>
+  <g transform="${onPanel(pt(BASE.x, BASE.y, BASE.z))}"><circle r="15" fill="${INK}" stroke="none"/><circle r="10" fill="${STICK_BASE}" stroke="none"/></g>
   ${buttons}
 </svg>`;
 }
@@ -312,8 +319,12 @@ export function cabinet(h) {
   const front = document.createElement("div");
   front.className = "rl-cab-drawing rl-cab-front";
   front.innerHTML = stick();
-  const tiles = [..."CHALLENGE CASINO"].map((ch, i) => (ch === " " ? h("span", { class: "rl-tile-gap" })
-    : h("span", { class: "rl-letter", style: `--i: ${i}` }, ch)));
+  // The sign's name, one lit letter at a time (so the win can light them in a wave);
+  // the small word between the two big ones is in script (.rl-letter.small).
+  let i = 0;
+  const tiles = SIGN_NAME.flatMap(([word, small], k) => [
+    ...(k ? [h("span", { class: "rl-tile-gap" })] : []),
+    ...[...word].map((ch) => h("span", { class: "rl-letter" + (small ? " small" : ""), style: `--i: ${i++}` }, ch))]);
   return h("div", { class: "rl-cab" },
     art,
     h("div", { class: "rl-letters", style: `left: calc(var(--u) * ${MARQUEE[0].toFixed(1)}); top: calc(var(--u) * ${MARQUEE[1].toFixed(1)})` }, ...tiles),
