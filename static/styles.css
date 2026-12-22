@@ -1150,28 +1150,31 @@ body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 
 .rl-cab .rl-console { height: 4.4vh; }
 .rl-cab .rl-versions { font-size: 2.9vh; }
 .rl-cab .rl-card-foot .rl-pads, .rl-cab .rl-card-foot .rl-count { font-size: 2.5vh; }
-/* The card in the cabinet: black lacquer, cream and gold like the cabinet's own trim,
+/* The card in the cabinet: the cabinet's purple-black, cream and antique gold,
    in its lettering (League Gothic names, Oswald details). The console still shows:
    its colours (CONSOLE_COLORS) run in a stripe along the top of the screen and
    glow up from the bottom left, behind the words, where the screenshot can't hide them. */
+/* Antique gold, as on the cabinet (cabinet.js GOLD); the lettering a shade lighter so it
+   still reads across the room. */
+.rl-cab { --card-gold: #d4a85a; --card-rule: #b8893a; }
 .rl-cab .rl-screen {
   background: linear-gradient(90deg, var(--screen-b), var(--screen-a) 50%, var(--screen-b)) top / 100% calc(var(--u) * 9) no-repeat,
     radial-gradient(ellipse 60% 95% at 18% 92%, color-mix(in srgb, var(--screen-a) 50%, transparent),
       color-mix(in srgb, var(--screen-b) 28%, transparent) 45%, transparent 75%),
-    radial-gradient(ellipse at 50% 40%, #2c1c1a, #17100f 75%);
-  box-shadow: 0 0 0 .35vh var(--brass), 0 0 0 .55vh var(--brass-dark), inset 0 0 0 .3vh #e9b44c; }
+    radial-gradient(ellipse at 50% 40%, #24142f, #120a18 75%);
+  box-shadow: 0 0 0 .35vh var(--card-rule), 0 0 0 .55vh #5a4220, inset 0 0 0 .3vh var(--card-gold); }
 .rl-cab .rl-winner-card { padding-top: calc(2.6vh + var(--u) * 9); }
 .rl-cab .rl-card-info .rl-sub { font-family: "League Gothic", var(--reel-font); font-size: 3.4vh; line-height: 1;
-  letter-spacing: .08em; color: #e9b44c; }
+  letter-spacing: .08em; color: var(--card-gold); }
 .rl-cab .rl-card-info h2 { margin-top: .9vh; font-family: "League Gothic", var(--reel-font); font-weight: 400; font-size: 7.6vh;
   line-height: .95; letter-spacing: .01em; text-transform: uppercase; color: #fbecd0; }
 .rl-cab .rl-card-info h2.long { font-size: 5.4vh; }
 .rl-cab .rl-card-info { overflow: hidden; }   /* never runs into the controllers line */
-.rl-cab .rl-year { font-size: 2.9vh; font-weight: 500; letter-spacing: .12em; color: #e9b44c; }
+.rl-cab .rl-year { font-size: 2.9vh; font-weight: 500; letter-spacing: .12em; color: var(--card-gold); }
 .rl-cab .rl-challenge { font-size: 2.8vh; font-weight: 600; letter-spacing: .1em; color: #fbecd0;
-  border-top: .22vh solid #b8862f; border-bottom: .22vh solid #b8862f; }
+  border-top: .22vh solid var(--card-rule); border-bottom: .22vh solid var(--card-rule); }
 .rl-cab .rl-rule { color: #fbecd0; }
-.rl-cab .rl-facts { font-size: 2.6vh; color: #e9b44c; }
+.rl-cab .rl-facts { font-size: 2.6vh; color: var(--card-gold); }
 .rl-cab .rl-easy { color: #8be28b; }
 .rl-cab .rl-controls { font-size: 2.4vh; color: #d9c8b2; }
 /* A card with a controls row across it has a row less for the words: a smaller name. */
@@ -1187,9 +1190,9 @@ body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 
 .rl-cab .rl-challenge { margin-top: 1.2vh; }
 .rl-cab .rl-facts { margin-top: .8vh; }
 .rl-cab .rl-rule { margin-top: .6vh; }
-.rl-cab .rl-versions li.focus { color: #fbecd0; border-left-color: #e9b44c; background: rgba(233,180,76,.14); }
-.rl-cab .rl-shot { box-shadow: 0 0 0 .3vh #e9b44c, 0 1.5vh 3vh rgba(0,0,0,.55); }
-.rl-cab .rl-box { box-shadow: 0 0 0 .3vh #e9b44c, 0 1.5vh 3vh rgba(0,0,0,.7); }
-.rl-cab .rl-card-foot { border-top: .12vh solid #b8862f; }
+.rl-cab .rl-versions li.focus { color: #fbecd0; border-left-color: var(--card-gold); background: rgba(212, 168, 90, .14); }
+.rl-cab .rl-shot { box-shadow: 0 0 0 .3vh var(--card-gold), 0 1.5vh 3vh rgba(0,0,0,.55); }
+.rl-cab .rl-box { box-shadow: 0 0 0 .3vh var(--card-gold), 0 1.5vh 3vh rgba(0,0,0,.7); }
+.rl-cab .rl-card-foot { border-top: .12vh solid var(--card-rule); }
 .rl-cab .rl-card-foot .rl-pads { color: #d9c8b2; }
 .rl-cab .rl-card-foot .rl-pads.ready { color: #8be28b; }
