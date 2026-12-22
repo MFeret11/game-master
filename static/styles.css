@@ -877,11 +877,12 @@ body.rl.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
 .rl-count { margin: 1.5vh 0 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .05em; color: var(--brass-light); font-weight: 500; }
 .rl-pads { margin: 1.8vh 0 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .05em; font-weight: 500; color: #f6ecd6; }
 .rl-pads.ready { color: #8be28b; }
-.rl-card-foot { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 3vw;
+.rl-card-foot { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 2vw;
   padding-top: 1.5vh; border-top: .2vh solid rgba(195,160,90,.3); }
 .rl-card-foot .rl-pads, .rl-card-foot .rl-count { margin: 0; }
 .rl-card-foot .rl-pads { min-width: 0; font-size: 2.7vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rl-card-foot .rl-count { flex: none; white-space: nowrap; }
+.rl-quit { flex: none; white-space: nowrap; margin: 0; font-family: var(--reel-font); font-size: 2.4vh; letter-spacing: .03em; color: #fbecd0; }
 .rl-help { position: fixed; left: 0; right: 0; bottom: 3vh; text-align: center; font-size: 3vh; color: var(--hint-text);
   letter-spacing: .04em; white-space: pre; z-index: 6; }
 @keyframes rl-fade { from { opacity: 0; } }
@@ -1207,6 +1208,13 @@ body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 
 .rl-cab .rl-challenge { margin-top: 1.2vh; }
 .rl-cab .rl-facts { margin-top: .8vh; }
 .rl-cab .rl-rule { margin-top: .6vh; }
+/* A card with both a rule and a buttons line is the fullest: tighter, so the rule isn't cut off. */
+.rl-cab .rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) h2 { font-size: 5.6vh; margin-top: .5vh; }
+.rl-cab .rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) h2.long { font-size: 4.4vh; }
+.rl-cab .rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) .rl-challenge { margin-top: .8vh; padding: .5vh 0; }
+/* A series' rule sits under its picture, which gives up some height for it. */
+.rl-cab .rl-card-main.series:has(.rl-rule) .rl-shot { height: 16vh; }
+.rl-cab .rl-card-main.series .rl-rule { font-size: 2.5vh; letter-spacing: .02em; }   /* one line for the longest rules */
 .rl-cab .rl-versions li.focus { color: #fbecd0; border-left-color: var(--card-gold); background: rgba(212, 168, 90, .14); }
 .rl-cab .rl-shot { box-shadow: 0 0 0 .3vh var(--card-gold), 0 1.5vh 3vh rgba(0,0,0,.55); }
 .rl-cab .rl-box { box-shadow: 0 0 0 .3vh var(--card-gold), 0 1.5vh 3vh rgba(0,0,0,.7); }

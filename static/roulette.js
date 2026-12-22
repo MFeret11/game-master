@@ -100,6 +100,7 @@ const MERGES = {
 // machine before it). ?look=classic on the page's address picks the old one for a visit.
 const LOOK = new URLSearchParams(location.search).get("look") === "classic" ? "classic" : "cabinet";
 const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
+const QUIT_TEXT = "To quit: center button + Start";   // Batocera's Hotkey + Start; gm-chain then reopens this screen
 const PADS_NEEDED = { "1v1": 2, "2v2": 4, ffa: 4 };   // controllers that must be on before a game starts by itself
 
 const $ = (id) => document.getElementById(id);
@@ -484,6 +485,8 @@ function cardContents(g) {
     // Its own row along the bottom, so a long list can't push it off the screen.
     h("div", { class: "rl-card-foot" },
       h("p", { class: `rl-pads${padsReady() ? " ready" : ""}` }, padsText()),
+      // How to quit goes here because the card is the last thing everyone sees before the game.
+      canPlay ? h("p", { class: "rl-quit" }, QUIT_TEXT) : null,
       canPlay && countdown ? h("p", { class: "rl-count" }, countdownText()) : null),
   ];
 }
@@ -599,7 +602,7 @@ const padsReady = () => padCount() >= padsNeeded();
 function padsText() {
   const n = padCount(), need = padsNeeded();
   if (n >= need) return `\u2713 ${n} controller${n === 1 ? "" : "s"} on`;
-  return `${n} of ${need} controllers on: press the center button`;
+  return `${n} of ${need} controllers on`;   // short, to share its row; the popup says how to turn one on
 }
 
 // Refill the controller line and countdown in place when a controller comes or goes.
