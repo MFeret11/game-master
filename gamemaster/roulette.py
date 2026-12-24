@@ -75,7 +75,7 @@ FORMATS = ("1v1", "2v2", "ffa")   # head to head, two teams of two, four for the
 CONSOLES = {
     "dreamcast": "Dreamcast", "fbneo": "Arcade", "gamecube": "GameCube", "n64": "Nintendo 64",
     "naomi": "Arcade", "neogeocd": "Neo Geo CD", "nes": "NES", "ports": "PC", "ps2": "PlayStation 2", "psx": "PlayStation",
-    "saturn": "Saturn", "snes": "Super Nintendo", "wii": "Wii", "xbox": "Xbox",
+    "saturn": "Saturn", "snes": "Super Nintendo", "wii": "Wii", "windows": "PC", "xbox": "Xbox",
 }
 # Its logo, from the Batocera menu's theme (GM_CONSOLE_LOGOS), named <system>.svg
 # there, except where the theme spells the system differently.

@@ -28,6 +28,7 @@ from .db import connect
 from .netinfo import lan_ip
 
 ROOT = Path(__file__).resolve().parent.parent
+SEND_SECONDS = 2.0      # a screen that takes longer than this to take a message has gone
 STATIC = ROOT / "static"
 STARTER = ROOT / "games" / "starter.yaml"
 
@@ -59,14 +60,28 @@ class Hub:
     """Every open screen, so a change can be sent to all of them."""
 
     screens: set[Screen] = field(default_factory=set)
+    closing: set[asyncio.Task] = field(default_factory=set)
 
     async def send(self, screen: Screen, message: dict) -> bool:
+        # A phone that left the Wi-Fi without closing its page stops taking messages.
+        # Waiting on it would hold up the judge's action, so it is let go instead
+        # (if it is only slow, it sees the close and connects again).
         try:
-            await screen.ws.send_text(json.dumps(message))
+            await asyncio.wait_for(screen.ws.send_text(json.dumps(message)), SEND_SECONDS)
             return True
+        except TimeoutError:
+            self.screens.discard(screen)
+            closing = asyncio.create_task(self._close(screen))
+            self.closing.add(closing)            # keeps the task alive until it is done
+            closing.add_done_callback(self.closing.discard)
+            return False
         except Exception:
             self.screens.discard(screen)
             return False
+
+    async def _close(self, screen: Screen) -> None:
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(screen.ws.close(code=1011), SEND_SECONDS)
 
     async def broadcast(self, message: dict) -> None:
         await asyncio.gather(*(self.send(s, message) for s in list(self.screens)))

@@ -150,10 +150,10 @@ class Gamepads:
 
     def _open(self, event_name: str) -> None:
         try:
+            name = (SYS_INPUT / event_name / "device" / "name").read_text().strip()
             fd = os.open(INPUT_DIR / event_name, os.O_RDONLY | os.O_NONBLOCK)
-        except OSError:
+        except OSError:            # unplugged just now: the next look finds it if it comes back
             return
-        name = (SYS_INPUT / event_name / "device" / "name").read_text().strip()
         pad = Pad(name=name, fd=fd)
         for axis in (ABS_X, ABS_Y):
             try:

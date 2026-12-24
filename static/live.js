@@ -1,10 +1,16 @@
 // Shared by the TV and the phones: a WebSocket that never gives up (SPEC §5.1).
 //
 // - Reconnects by itself with backoff (0.5 s, 1 s, 2 s ... max 5 s).
-// - Reconnects at once when the phone wakes up or the Wi-Fi comes back.
+// - Reconnects at once when the phone wakes up or the Wi-Fi comes back. A phone can wake
+//   to a connection that died while it slept but still says it's open: one that has been
+//   silent longer than a ping's answer should take is replaced too.
 // - Pings every 10 s; a connection that stays silent for 25 s is treated as
 //   dead and replaced, which catches Wi-Fi switches the browser misses.
 // - Ignores snapshots older than the one on screen.
+
+const PING_MS = 10000;
+const STALE_MS = 12000;     // on waking: a ping and its answer should have come by now
+const DEAD_MS = 25000;
 
 export class Live {
   constructor({ token = null, onMessage, onStatus }) {
@@ -23,7 +29,8 @@ export class Live {
     this.open();
     const wake = () => {
       const connecting = this.ws && this.ws.readyState === WebSocket.CONNECTING;
-      if (document.visibilityState === "visible" && !this.isOpen() && !connecting) this.reconnectNow();
+      if (document.visibilityState !== "visible" || connecting) return;
+      if (!this.isOpen() || Date.now() - this.lastHeard > STALE_MS) this.reconnectNow();
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", () => this.reconnectNow());
@@ -49,6 +56,7 @@ export class Live {
 
   reconnectNow() {
     clearTimeout(this.timer);
+    clearInterval(this.heartbeat);
     this.attempt = 0;
     if (this.ws) {
       this.ws.onclose = null;
@@ -67,7 +75,7 @@ export class Live {
       this.lastHeard = Date.now();
       this.onStatus("online");
       clearInterval(this.heartbeat);
-      this.heartbeat = setInterval(() => this.beat(), 10000);
+      this.heartbeat = setInterval(() => this.beat(), PING_MS);
     };
     ws.onmessage = (e) => {
       this.lastHeard = Date.now();
@@ -90,10 +98,8 @@ export class Live {
 
   beat() {
     if (!this.isOpen()) return;
-    if (Date.now() - this.lastHeard > 25000) {
-      this.ws.close(); // onclose schedules the reconnect
-      return;
-    }
+    // Not just close(): on a dead connection the browser can take a long time to say it's closed.
+    if (Date.now() - this.lastHeard > DEAD_MS) return this.reconnectNow();
     this.ws.send(JSON.stringify({ type: "ping" }));
   }
 }

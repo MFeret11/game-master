@@ -29,6 +29,29 @@ let drawnKey = "";
 let busy = false;
 let flipping = new Set();   // ranks that just went up, so their tiles flip over
 
+// The same button press must not count twice: when the game moves on a step, the next
+// step's button is often right where the last one was. Buttons ignore presses this long
+// after a step, so a double press can't mark an answer nobody has heard yet.
+const STEP_PAUSE_MS = 500;
+let step = "";
+let stepAt = 0;
+const justMoved = () => performance.now() - stepAt < STEP_PAUSE_MS;
+function noteStep() {
+  const r = game?.round;
+  const now = JSON.stringify([game?.id, game?.status, r?.number, r?.phase, r?.answering, r?.strikes, r?.faceoff_misses]);
+  if (now !== step) [step, stepAt] = [now, performance.now()];
+}
+
+// A press while a takeover (a cheer, a big X) is up only waves it away; it never also
+// presses the button underneath, which the judge can't see yet.
+function onlyClears() {
+  if (fx.showing()) {
+    fx.dismiss();
+    return true;
+  }
+  return fx.justEnded() || justMoved();
+}
+
 // Server calls -----------------------------------------------------------------
 
 async function act(action, extra = {}) {
@@ -66,7 +89,7 @@ const teamClass = (team) => `team-${team}`;
 const other = (team) => 3 - team;
 
 function button(label, onClick, { key, kind = "", disabled = false, padDefault = false } = {}) {
-  return h("button", { class: `btn ${kind}`, onclick: onClick, disabled, "data-pad-default": padDefault },
+  return h("button", { class: `btn ${kind}`, onclick: () => onlyClears() || onClick(), disabled, "data-pad-default": padDefault },
     label, key ? h("kbd", {}, key === " " ? "Space" : key.toUpperCase()) : null);
 }
 
@@ -96,6 +119,7 @@ function draw() {
   const key = viewKey();
   if (key === drawnKey) return;
   drawnKey = key;
+  noteStep();
 
   if (!game) return drawStart();
   if (game.status === "setup") return drawSetup();
@@ -282,7 +306,7 @@ function drawRound() {
       button("Steal missed ✕", () => act("strike"), { key: KEYS.strike, kind: "bad", padDefault: true }));
   } else {
     const hidden = r.answers.some((a) => !a.up);
-    const last = r.number >= r.of;
+    const last = r.sudden_death || r.number >= r.of;   // sudden death can come early (End the game here)
     if (hidden) controls.push(button("Show the rest", () => act("reveal_rest"), { kind: "ghost" }));
     if (!last) {
       controls.push(button("End the game here", async () => (await sure("End the game after this round?", "End it")) && act("finish"),
@@ -330,6 +354,7 @@ function roundChanges(was, now, after) {
   if (!was || !now || was.number !== now.number) return;
   const newlyUp = now.answers.filter((a) => a.up && !was.answers.find((b) => b.rank === a.rank)?.up);
   for (const a of newlyUp) flipping.add(a.rank);
+  if (now.faceoff_misses < was.faceoff_misses) return;   // an undo, not a new buzz
   if (now.buzzed && !was.buzzed) {
     sounds.buzz(now.buzzed);
     return fx.buzz(now.buzzed, teamName(now.buzzed));
@@ -346,10 +371,6 @@ function roundChanges(was, now, after) {
     sounds.strike();
     return fx.strike(now.phase === "faceoff" ? 1 : now.strikes);
   }
-  if (now.phase === "steal" && was.phase !== "steal") {
-    sounds.strike();
-    return fx.strike(3);
-  }
   if (newlyUp.length) sounds.ding();
 }
 
@@ -365,7 +386,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (k === KEYS.strike && r && r.phase !== "over" && r.phase !== "choose" && !(r.phase === "faceoff" && !r.answering)) {
     e.preventDefault();
-    return act("strike");
+    return justMoved() || act("strike");
   }
   if (k === KEYS.undo && game.can_undo && game.status !== "done") {
     e.preventDefault();

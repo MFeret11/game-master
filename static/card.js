@@ -14,8 +14,22 @@ const app = document.getElementById("app");
 let game = null;   // the shared state (no hidden answers)
 let card = null;   // the judge's view, with them
 let loading = 0;
+let busy = false;
+
+// A second tap on the same spot must not count: on a slow Wi-Fi the judge may tap again
+// before the card changes, and two strikes for one wrong guess can end the round. Taps
+// are ignored while one is on its way, and this long after the game moves on a step.
+const STEP_PAUSE_MS = 500;
+let stepAt = 0;
+const steps = {};   // the step last seen in the game ("game") and on the card ("card")
+function noteStep(where, r) {
+  const now = JSON.stringify([game?.status, r?.number, r?.phase, r?.answering, r?.strikes, r?.faceoff_misses]);
+  if (now !== steps[where]) [steps[where], stepAt] = [now, performance.now()];
+}
 
 async function act(action, extra = {}) {
+  if (busy || performance.now() - stepAt < STEP_PAUSE_MS) return;
+  busy = true;
   try {
     const res = await fetch("/api/survey", {
       method: "POST",
@@ -26,6 +40,8 @@ async function act(action, extra = {}) {
     else navigator.vibrate?.(30);
   } catch {
     flash("Can't reach the server.");
+  } finally {
+    busy = false;
   }
 }
 
@@ -40,7 +56,10 @@ async function loadCard() {
   const mine = ++loading;
   try {
     const body = await (await fetch("/api/survey/card", { cache: "no-store" })).json();
-    if (mine === loading) card = body.card;
+    if (mine === loading) {
+      card = body.card;
+      noteStep("card", card?.round);
+    }
   } catch {}
   draw();
 }
@@ -96,7 +115,7 @@ function drawRound(r) {
     out.push(btn(r.phase === "steal" ? "Steal missed ✕" : "Strike ✕", () => act("strike"), "bad"));
   } else {
     if (r.answers.some((a) => !a.up)) out.push(btn("Show the rest", () => act("reveal_rest"), "ghost"));
-    out.push(btn(r.number >= r.of ? "Final scores" : "Next round", () => act("next")));
+    out.push(btn(r.sudden_death || r.number >= r.of ? "Final scores" : "Next round", () => act("next")));
   }
   out.push(btn("Undo", () => act("undo"), "ghost", !game.can_undo));
   return out;
@@ -106,6 +125,7 @@ const live = new Live({
   onMessage: (msg) => {
     if (msg.type !== "state") return;
     game = msg.state.survey;
+    noteStep("game", game?.round);
     loadCard();
   },
   onStatus: (status) => document.getElementById("banner").classList.toggle("show", status === "offline"),

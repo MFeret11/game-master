@@ -299,10 +299,10 @@ function nudgeNumber(input, direction) {
   const step = Number(input.step) || 1;
   const min = input.min === "" ? -Infinity : Number(input.min);
   const max = input.max === "" ? Infinity : Number(input.max);
-  const current = input.value === "" ? (direction > 0 ? min - step : max + step) : Number(input.value);
-  let next = current + direction * step;
-  // Land on round numbers (multiples of the step), but always allow the limits.
-  if (next % step) next = direction > 0 ? Math.ceil(next / step) * step : Math.floor(next / step) * step;
+  // Land on round numbers (multiples of the step), but always allow the limits. From an
+  // odd amount (a limit like $5 or $1,350) the next round number is less than a step away.
+  const from = input.value === "" ? (direction > 0 ? min : max) : Number(input.value) + direction;
+  const next = (direction > 0 ? Math.ceil(from / step) : Math.floor(from / step)) * step;
   input.value = String(Math.min(max, Math.max(min, Number.isFinite(next) ? next : 0)));
 }
 

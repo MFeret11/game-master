@@ -67,6 +67,7 @@ const HEARTBEAT_MS = 850;
 const BUTTON = { a: 0, b: 1, x: 2, y: 3, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 };
 const FRESH_HOLD_MS = 5000;     // Select held this long starts fresh
 const ANYWAY_HOLD_MS = 2000;    // A held this long on the controllers popup starts the game with too few on
+const SETTLE_MS = 500;          // after a reel stops or the card comes up, A does nothing this long (see settledAt)
 const PADS_READY_MS = 1500;     // the popup shows that everyone is on this long, then the game starts
 const SHUFFLE_MS = 1400, SHUFFLE_STEP_MS = 90;   // X on a series: how long the random pick flickers
 const STICK = 0.6;
@@ -77,7 +78,7 @@ const CONSOLE_COLORS = {
   ps2: ["#1f44b0", "#0b1440"], psx: ["#8a929c", "#3b4250"], xbox: ["#3fa535", "#123d10"],
   dreamcast: ["#f07018", "#5a2408"], saturn: ["#3b46a8", "#151a40"], snes: ["#7a68c0", "#9a9aa8"],
   nes: ["#c8102e", "#555555"], naomi: ["#c0207e", "#3a0a5a"], fbneo: ["#c0207e", "#3a0a5a"],
-  ports: ["#3a78b8", "#16283c"], neogeocd: ["#b08a20", "#1a1a1a"],
+  ports: ["#3a78b8", "#16283c"], windows: ["#3a78b8", "#16283c"], neogeocd: ["#b08a20", "#1a1a1a"],
 };
 const PLAIN_COLORS = ["#5e2a70", "#2a1530"];   // a console we don't know
 const REPEAT_FIRST_MS = 380, REPEAT_MS = 130;
@@ -127,6 +128,14 @@ let version = 0;        // the highlighted game of a series that won
 let winSpun = false;    // the win came from a pull (Jackpot), not a pick
 let celebrating = false; // the winner's moment: lights on the machine, the card not up yet
 let countdown = null;   // { left (ms), last (time of the last tick), timer }; stands still while controllers are missing
+// When a reel last stopped or the card came up. Someone tapping A to hurry the reel may
+// tap once too often: that must not pick from the next reel or start the game unseen.
+let settledAt = -Infinity;
+function settle() {
+  settledAt = performance.now();
+  // Counted from when it is on the screen: drawing the cabinet can take a while.
+  requestAnimationFrame(() => requestAnimationFrame(() => { settledAt = performance.now(); }));
+}
 let quitArmed = 0;      // time of the first B on the format reel
 let starting = false;
 let freshHold = null;    // Select being held to start fresh: { source, since }
@@ -785,6 +794,7 @@ function land(i, spun) {
     if (kind === "format") fillCategoryReel(R().pool[i].fmt);
     else fillGameReel(R().pool[i].pick);
     draw();
+    settle();
     document.querySelector(`.rl-reel[data-reel="${active}"]`)?.classList.add("fill");
     return;
   }
@@ -802,6 +812,7 @@ function land(i, spun) {
     winner = i;
     if (canPlay) startCountdown();
     draw();
+    settle();
   }, WIN_MS);
 }
 
@@ -932,6 +943,7 @@ function act(button, source = "keys") {
   }
   if (spinning) return;
   if (shuffling) return;
+  if (button === "a" && performance.now() - settledAt < SETTLE_MS) return;
   if (padCheck) {   // the controllers popup, over the winner card
     if (button === "a") padCheck.heldSince = performance.now();
     if (button === "b") {
@@ -1073,6 +1085,13 @@ const live = new Live({
   onMessage: (msg) => {
     if (msg.type !== "pads") return;
     serverPads = msg.pads;
+    // A controller that went off can't let go of its buttons: forget what it held.
+    const on = new Set(serverPads.map((p) => `server:${p.id}`));
+    for (const id of [...held.keys()]) {
+      if (on.has(id)) continue;
+      held.delete(id);
+      if (freshHold) stopFreshHold(id);
+    }
     // Act on each message as it comes: a quick tap can press and release between frames.
     const now = performance.now();
     for (const p of serverPads) update(`server:${p.id}`, now, new Set(p.pressed));

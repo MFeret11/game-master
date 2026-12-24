@@ -41,6 +41,29 @@ let boardShownAt = 0;   // when the board last appeared (see BOARD_PAUSE_MS)
 // double press on Right/Wrong can't open the next clue.
 const BOARD_PAUSE_MS = 800;
 
+// The same button press must not count twice: when the game moves on a step, the next
+// step's button is often right where the last one was. Buttons ignore presses this long
+// after a step, so a double press can't mark an answer nobody has heard yet.
+const STEP_PAUSE_MS = 500;
+let step = "";
+let stepAt = 0;
+const justMoved = () => performance.now() - stepAt < STEP_PAUSE_MS;
+function noteStep() {
+  const now = JSON.stringify([game?.id, game?.status, game?.clue?.id, game?.clue?.phase, game?.final?.phase]);
+  if (now !== step) [step, stepAt] = [now, performance.now()];
+}
+
+// A press while a takeover (a cheer, a big X) is up only waves it away; it never also
+// presses the button underneath, which the judge can't see yet.
+function onlyClears() {
+  if (fx.showing()) {
+    fx.dismiss();
+    return true;
+  }
+  return fx.justEnded() || justMoved() || championDue;
+}
+let championDue = false;   // the last cheer is up, the champion's screen comes next
+
 // Server calls -----------------------------------------------------------------
 
 async function act(action, extra = {}) {
@@ -103,7 +126,7 @@ function drawScores() {
 
 // padDefault: where the judge's controller cursor lands when this screen appears.
 function button(label, onClick, { key, kind = "", disabled = false, padDefault = false } = {}) {
-  return h("button", { class: `btn ${kind}`, onclick: onClick, disabled, "data-pad-default": padDefault },
+  return h("button", { class: `btn ${kind}`, onclick: () => onlyClears() || onClick(), disabled, "data-pad-default": padDefault },
     label, key ? h("kbd", {}, key === " " ? "Space" : key === "Escape" ? "Esc" : key.toUpperCase()) : null);
 }
 
@@ -121,6 +144,7 @@ function draw() {
   const key = viewKey();
   if (key === drawnKey) return;
   drawnKey = key;
+  noteStep();
   clearInterval(countdown);
   if (!(game?.status === "final" && game.final?.phase === "clue")) stopThinking();
 
@@ -242,7 +266,7 @@ function drawBoard() {
               // already on a square: a press then only waves the takeover away,
               // so nobody opens the next clue without seeing the board.
               if (fx.showing()) return fx.dismiss();
-              if (performance.now() - boardShownAt < BOARD_PAUSE_MS) return;
+              if (fx.justEnded() || performance.now() - boardShownAt < BOARD_PAUSE_MS) return;
               lastSquare = { col: c.col, row: i };
               act("open", { clue_id: clue.id });
             } }, money(clue.value)));
@@ -321,8 +345,12 @@ function drawWager() {
     if (!input.value || !Number.isInteger(wager)) return showToast("Type the wager as a whole number.");
     act("dd_wager", { team: ddTeam, wager });
   };
+  // A redraw for something else (a phone renames its team) keeps the amount typed so far.
+  const old = $("dd-wager");
+  const typed = old && old.dataset.team === String(ddTeam) ? old.value : "";
   const input = h("input", {
     type: "number", inputmode: "numeric", step: 100, id: "dd-wager", "aria-label": "Wager",
+    value: typed, "data-team": ddTeam,
     min: limit.min, max: limit.max, placeholder: "Amount",
     onkeydown: (e) => e.key === "Enter" && send(),
   });
@@ -379,14 +407,17 @@ function drawFinal() {
       controls.push(button("Undo last score", () => act("undo"), { kind: "ghost", disabled: !game.can_undo }));
     }
   }
+  // Scoring one team redraws the page: keep what's typed for the others.
+  const typed = Object.fromEntries([...document.querySelectorAll(".jp-final-team input")].map((el) => [el.dataset.team, el.value]));
   $("main").replaceChildren(h("div", { class: "jp-clue final" }, ...parts));
+  for (const el of document.querySelectorAll(".jp-final-team input")) el.value = typed[el.dataset.team] ?? "";
   $("controls").replaceChildren(...controls);
 }
 
 function finalEntry(t, f) {
   const box = `jp-final-team ${teamClass(t.team)}`;
   if (f.scored.includes(t.team)) return h("div", { class: box }, h("b", {}, t.name), h("span", {}, "scored ✓"));
-  const input = h("input", { type: "number", min: 0, max: t.max_wager, step: 100, placeholder: "Wager", inputmode: "numeric" });
+  const input = h("input", { type: "number", min: 0, max: t.max_wager, step: 100, placeholder: "Wager", inputmode: "numeric", "data-team": t.team });
   const send = (right) => {
     const wager = Number(input.value || 0);
     if (!Number.isInteger(wager) || wager < 0) return showToast("Type the wager as a whole number.");
@@ -489,13 +520,17 @@ function playChanges(before, after) {
     sounds.final();
     return fx.final();
   }
-  if (before.status === "final" && moved) {
+  // A team was scored. (An undo also moves the score, but there's nothing to cheer.)
+  if (before.status === "final" && moved && after.final.scored.length > before.final.scored.length) {
     if (change(moved) > 0) cheer(moved, change(moved), false);
     else boo(moved, -change(moved));
   }
   if (before.status !== "done" && after.status === "done") {
     const winners = after.teams.filter((t) => after.winners.includes(t.team));
+    championDue = true;
     setTimeout(() => {
+      championDue = false;
+      if (game?.id !== after.id || game.status !== "done") return;   // undone, or a new game already
       sounds.champion();
       fx.champion(winners.length === 1 ? winners[0].team : null, winners.map((t) => t.name).join(" & "));
     }, moved ? 1600 : 0);

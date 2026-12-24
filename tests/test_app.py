@@ -1,9 +1,12 @@
 """End-to-end through HTTP and real WebSocket connections (SPEC §5.1)."""
 
+import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
+from gamemaster import app as app_module
 from gamemaster.app import create_app
+from gamemaster.netinfo import lan_ip
 
 
 def make_client(data_dir):
@@ -185,3 +188,45 @@ def test_phone_buzzers_show_up_on_their_team(client):
         assert read_until(tv, "phones")["peril"] == {"1": 1}
     with client.websocket_connect("/ws") as tv:
         assert read_until(tv, "phones")["peril"] == {}   # the phone left
+
+
+def test_a_phone_that_vanished_does_not_hold_up_the_others(monkeypatch):
+    """A phone that left the Wi-Fi stops taking messages: the TV still gets them, and it is let go."""
+    monkeypatch.setattr(app_module, "SEND_SECONDS", 0.05)
+
+    class Socket:
+        def __init__(self, gone=False):
+            self.gone, self.got, self.closed = gone, [], False
+
+        async def send_text(self, text):
+            if self.gone:
+                await asyncio.sleep(60)
+            self.got.append(text)
+
+        async def close(self, code):
+            self.closed = True
+
+    async def run():
+        hub, tv, phone = app_module.Hub(), Socket(), Socket(gone=True)
+        hub.screens = {app_module.Screen(tv), app_module.Screen(phone)}
+        await asyncio.wait_for(hub.broadcast({"type": "state"}), 5)
+        await asyncio.sleep(0.05)
+        assert len(tv.got) == 1 and phone.closed
+        assert [s.ws for s in hub.screens] == [tv]
+
+    asyncio.run(run())
+
+
+def test_the_phones_address_on_a_network_that_uses_all_of_10(monkeypatch):
+    """There 10.255.255.255 is the broadcast address, which the system refuses."""
+    class Socket:
+        def __init__(self, *_): pass
+        def __enter__(self): return self
+        def __exit__(self, *_): pass
+        def getsockname(self): return ("10.0.0.5", 1)
+        def connect(self, to):
+            if to[0] == "10.255.255.255":
+                raise PermissionError
+
+    monkeypatch.setattr("gamemaster.netinfo.socket.socket", Socket)
+    assert lan_ip() == "10.0.0.5"

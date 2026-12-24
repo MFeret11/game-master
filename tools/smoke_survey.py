@@ -15,11 +15,14 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke import Browser, Server, free_port, wait_for  # noqa: E402
+
+STEP_PAUSE = 0.7   # buttons ignore presses just after the game moves on (STEP_PAUSE_MS in survey.js)
 
 # Collects JavaScript errors on every page, checked after each step.
 CATCH_ERRORS = ("window.__errors = [];"
@@ -61,6 +64,8 @@ class Page:
         find = (f"(() => {{ const l = {json.dumps(label)}; return [...document.querySelectorAll('button')]"
                 f".find((b) => {{ const t = b.innerText.trim(); return !b.disabled && {test}; }}); }})()")
         wait_for(lambda: self.js(f"Boolean({find})"), f"button {label!r}")
+        wait_for(lambda: self.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
+        time.sleep(STEP_PAUSE)
         self.js(f"{find}.click()")
 
     def errors(self) -> list:
@@ -127,6 +132,7 @@ def play(browser: Browser, base: str) -> None:
     ok("face-off: the phone buzzed in, the TV and the judge's card show it")
 
     # The judge taps the top answer on the card; it flips up on the TV.
+    time.sleep(STEP_PAUSE)
     judge.js("document.querySelector('.card-answer').click()")
     tv.wait_text(words[0].upper())
     tv.wait_text("Red wins the face-off!")              # the #1 answer wins it on the spot
@@ -154,10 +160,12 @@ def play(browser: Browser, base: str) -> None:
         else:
             judge.tap("Blue first")
         wait_for(lambda: judge.js("!!document.querySelector('.card-answer:not(:disabled)')"), "answers to open")
+        time.sleep(STEP_PAUSE)
         judge.js("document.querySelector('.card-answer').click()")
         judge.wait_text("play or pass")
         judge.tap("Blue plays")
         judge.wait_text("Blue playing")
+        time.sleep(STEP_PAUSE)
         count = len(state(base)["round"]["answers"])
         for up in range(2, count + 1):
             # The card has redrawn with the last answer greyed out, as the judge would see it.

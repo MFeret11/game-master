@@ -62,6 +62,7 @@ ABS_HAT0X, ABS_HAT0Y = 0x10, 0x11
 KEY_CODE = {A: 0x130, B: 0x131, X: 0x133, START: 0x13B}
 HAT = {UP: (ABS_HAT0Y, -1), DOWN: (ABS_HAT0Y, 1), LEFT: (ABS_HAT0X, -1), RIGHT: (ABS_HAT0X, 1)}
 HOLD_SECONDS = 0.12
+STEP_PAUSE = 0.7    # buttons ignore presses just after the game moves on (STEP_PAUSE_MS in peril.js)
 
 
 class FakeInput:
@@ -161,17 +162,29 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     if not fake:
         browser.call("Page.addScriptToEvaluateOnNewDocument", tv.session, source=FAKE_PADS)
     tv.goto(f"{base}/peril")
+
+    def settle():
+        """Wait like a judge does: until any takeover is gone and the buttons take presses again."""
+        wait_for(lambda: tv.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
+        time.sleep(STEP_PAUSE)
+
     tv.wait_text("Pick a difficulty")
     if fake:
-        def press(pad, *buttons):
+        def press(pad, *buttons, at_once=False):
             for b in buttons:
+                if b == A and not at_once:
+                    settle()
                 fake.press(pad, b)
             time.sleep(0.15)          # let the page draw what the server sent
 
         def add_pad(i):
             fake.add(i)
     else:
-        press = lambda pad, *buttons: [tv.js(f"window.__press({pad}, {b})") for b in buttons]
+        def press(pad, *buttons, at_once=False):
+            for b in buttons:
+                if b == A and not at_once:
+                    settle()
+                tv.js(f"window.__press({pad}, {b})")
         add_pad = lambda i: tv.js(f"window.__addPad({i})")
 
     tv.wait_text("Press any button")
@@ -214,7 +227,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
             break
         press(0, UP)
     # A press right as the board appears does nothing (BOARD_PAUSE_MS in peril.js).
-    press(0, A)
+    press(0, A, at_once=True)
     time.sleep(0.3)
     assert tv.js("!document.querySelector('.jp-clue')"), "A right as the board appeared opened a clue"
     time.sleep(0.8)
@@ -245,7 +258,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None = None):
     # The cheer plays over the board with the cursor on a square: an A press
     # then only ends the cheer, so no clue opens before the judge sees the board.
     assert tv.js("!!document.querySelector('.fx-layer .fx')"), "expected the cheer on screen"
-    press(0, A)
+    press(0, A, at_once=True)
     time.sleep(0.4)
     assert tv.js("!document.querySelector('.jp-clue')"), "an A during the cheer opened a clue"
     assert tv.js("!document.querySelector('.fx-layer .fx')"), "the cheer should be gone"

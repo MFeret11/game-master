@@ -4,7 +4,7 @@
 // when something happens: a buzz, a right or wrong answer, nobody knowing,
 // Final Peril, the champions. They never block a click or a key, and only
 // one plays at a time (a new one replaces the old). Pages can ask showing()
-// to ignore presses meant to wave one away, and dismiss() ends one early.
+// and justEnded() to ignore presses meant to wave one away, and dismiss() ends one early.
 //
 // With "reduce motion" turned on, they show as a still card with no shaking,
 // spinning or confetti.
@@ -27,6 +27,11 @@ const WORDS = {
 
 const TIMING = { strike: 1300, doubleTrouble: 2000, buzz: 1100, right: 1700, wrong: 1600, nobody: 2400, final: 2200, champion: 4200 };
 
+// A press meant to wave a takeover away can land just as it ends by itself, or be a
+// double press: for this long after one is gone, justEnded() is still true.
+const AFTER_MS = 600;
+let endedAt = -Infinity;
+
 let clearTimer = null;
 function show(kind, team, ms, ...children) {
   clearTimeout(clearTimer);
@@ -34,17 +39,23 @@ function show(kind, team, ms, ...children) {
   layer.replaceChildren(card);
   clearTimer = setTimeout(() => {
     card.classList.add("out");
-    clearTimer = setTimeout(() => card.remove(), 260);
+    clearTimer = setTimeout(() => {
+      card.remove();
+      endedAt = performance.now();
+    }, 260);
   }, ms - 260);
 }
 
-export function showing() {
-  return !!layer.querySelector(".fx:not(.out)");
+export function showing() {   // fading out counts: it's still on the screen
+  return !!layer.querySelector(".fx");
 }
+
+export const justEnded = () => performance.now() - endedAt < AFTER_MS;
 
 export function dismiss() {
   clearTimeout(clearTimer);
   layer.replaceChildren();
+  endedAt = performance.now();
 }
 
 // The rotating sunburst behind cheers, in two tones.

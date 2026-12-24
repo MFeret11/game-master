@@ -19,7 +19,7 @@ All the names in these pictures are made up.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **Hands off to an emulator and back.** Cabinet of Challenge asks the console's game menu to launch the game it landed on, waits for it to end, then brings the cabinet back with that game crossed off.
 - **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the cabinet's splash) is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 124 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: two phones, three controllers, and a full Household Quarrel game with the TV, the judge's card and a phone buzzer.
+- **Tested like a party.** 132 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: two phones, three controllers, and a full Household Quarrel game with the TV, the judge's card and a phone buzzer.
 
 ## Status
 
