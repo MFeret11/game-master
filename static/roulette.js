@@ -351,8 +351,9 @@ function drawMachine(main) {
   else {
     const sides = [reels[active - 1] ? "\u2190" : "", reels[active + 1] ? "\u2192" : ""].join("");
     const back = active ? "B Back a reel" : "B Quit";
-    help(`\u2191\u2193 Look   ${sides ? `${sides} Reels   ` : ""}A Pick this one   ${pullHelp()}   ${back}${cats}`
-      .replace(/ {4,}/g, "   "));
+    const look = `\u2191\u2193 Look   ${sides ? `${sides} Reels   ` : ""}A Pick this one`;
+    if (LOOK === "cabinet" && pullHelp()) helpAroundPull(look, `${back}${cats}`);
+    else help(`${look}   ${pullHelp()}   ${back}${cats}`.replace(/ {4,}/g, "   "));
   }
 }
 
@@ -678,6 +679,15 @@ function tickPadCheck(now) {
 
 function help(text) {
   $("help").textContent = text;
+}
+
+// While a reel waits for a pull, the pull is the big lit middle of the cabinet's
+// front strip, and the other buttons go small on either side of it.
+function helpAroundPull(before, after) {
+  $("help").replaceChildren(h("span", { class: "rl-help-side" }, before),
+    h("span", { class: "rl-help-pull" }, h("b", {}, "X"), R().pulled ? "Pull again" : "Pull the arm",
+      R().pulled ? h("small", {}, `${respins[R().kind]} left`) : null),
+    h("span", { class: "rl-help-side" }, after));
 }
 
 function toast(text, ms = 2500) {
