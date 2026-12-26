@@ -35,6 +35,8 @@ export class Live {
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", () => this.reconnectNow());
     window.addEventListener("pageshow", wake);
+    // Leaving the page: say so. Browsers can keep a left page (and its connection) around for a while.
+    window.addEventListener("pagehide", () => this.ws?.close());
   }
 
   // Send a message now. Returns false when offline (nothing is queued).

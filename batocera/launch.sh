@@ -1,6 +1,6 @@
 #!/bin/bash
 # Game Master on a Batocera console: starts the server, opens the game full
-# screen in Chromium, and closes both when the judge picks Quit (or the
+# screen in Chromium, and closes both when someone picks Quit (or the
 # browser exits). Copied into /userdata/roms/gmparty by install.sh, one
 # copy per game; the file name picks the page (see PAGES below).
 #
@@ -23,7 +23,7 @@ PAGE="${PAGES[$(basename "$0")]:-/peril}"
 
 rm -f "$QUIT_FILE"
 
-# Close the browser and server however this script ends: the judge's Quit, or
+# Close the browser and server however this script ends: the menu's Quit, or
 # Batocera's Hotkey + Start (which stops this script), the emergency exit.
 # (flatpak kill can't find the browser in Batocera's setup, so match its processes.
 # The [x] in each pattern keeps pkill from matching this script's own command line.)
@@ -64,7 +64,7 @@ flatpak run org.chromium.Chromium \
   --user-data-dir="$BROWSER_PROFILE" "http://localhost:$PORT$PAGE" \
   >/dev/null 2>&1 &
 
-# Wait for the browser to open, then for Quit (the judge's menu) or the browser closing.
+# Wait for the browser to open, then for Quit (Start on any controller) or the browser closing.
 browser_open() { pgrep -f "[/]app/chromium/chrome" >/dev/null; }
 for _ in $(seq 1 30); do
   browser_open && break

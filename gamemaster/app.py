@@ -13,12 +13,13 @@ import io
 import json
 import os
 import re
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import segno
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -28,6 +29,8 @@ from .db import connect
 from .netinfo import lan_ip
 
 ROOT = Path(__file__).resolve().parent.parent
+QUIET_SECONDS = 25.0    # a phone page pings every 10 s: quiet for this long, and it's asleep or gone
+SWEEP_SECONDS = 5.0     # how often to look for phones that went quiet
 SEND_SECONDS = 2.0      # a screen that takes longer than this to take a message has gone
 STATIC = ROOT / "static"
 STARTER = ROOT / "games" / "starter.yaml"
@@ -52,6 +55,8 @@ def html_page(name: str, version: str) -> HTMLResponse:
 class Screen:
     ws: WebSocket
     player_id: int | None = None
+    judge: bool = False                     # the judge's phone
+    heard: float = field(default_factory=time.monotonic)   # its last message
     buzzer: tuple[str, int] | None = None   # a phone buzzer: (game, team), e.g. ("survey", 2)
 
 
@@ -61,6 +66,7 @@ class Hub:
 
     screens: set[Screen] = field(default_factory=set)
     closing: set[asyncio.Task] = field(default_factory=set)
+    told: dict | None = None                # the last phones() every screen was sent
 
     async def send(self, screen: Screen, message: dict) -> bool:
         # A phone that left the Wi-Fi without closing its page stops taking messages.
@@ -86,14 +92,26 @@ class Hub:
     async def broadcast(self, message: dict) -> None:
         await asyncio.gather(*(self.send(s, message) for s in list(self.screens)))
 
+    async def broadcast_phones(self) -> None:
+        self.told = self.phones()
+        await self.broadcast(self.told)
+
+    async def sweep(self) -> None:
+        """Notice phones that fell asleep: their connection can stay open long after the page stops."""
+        while True:
+            await asyncio.sleep(SWEEP_SECONDS)
+            if self.phones() != self.told:
+                await self.broadcast_phones()
+
     def phones(self) -> dict:
-        """How many phone buzzers are on each team: {"type": "phones", "peril": {"1": 2}, ...}."""
+        """The phones that are on: judges, and buzzers per team: {"judges": 1, "peril": {"1": 2}, ...}."""
         counts: dict[str, dict[str, int]] = {"peril": {}, "survey": {}}
-        for s in self.screens:
+        awake = [s for s in self.screens if time.monotonic() - s.heard < QUIET_SECONDS]
+        for s in awake:
             if s.buzzer:
                 game, team = s.buzzer
                 counts[game][str(team)] = counts[game].get(str(team), 0) + 1
-        return {"type": "phones", **counts}
+        return {"type": "phones", "judges": sum(s.judge for s in awake), **counts}
 
     async def sign_out(self, player_id: int, message: dict) -> None:
         """Tell a player's other phones their token no longer works, then close them."""
@@ -129,6 +147,7 @@ class PerilBody(BaseModel):
     name: str | None = None          # a team name, for add_team and rename_team
     right: bool | None = None
     wager: int | None = None
+    amount: int | None = None        # for fix_score
     difficulty: str | None = None
 
 
@@ -138,6 +157,7 @@ class SurveyBody(BaseModel):
     name: str | None = None          # a team name, for rename_team
     rank: int | None = None          # an answer on the board, 1 is the top one
     rounds: int | None = None
+    amount: int | None = None        # for fix_score
 
 
 def create_app(data_dir: str | Path | None = None, port: int | None = None) -> FastAPI:
@@ -160,13 +180,21 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     async def lifespan(_app):
         if pads:
             pads.start()
+        sweeping = asyncio.create_task(hub.sweep())
+        # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
+        warming = asyncio.create_task(clue_conn()) if clues.is_ready(data_dir) else None
         yield
+        sweeping.cancel()
+        if warming:
+            with contextlib.suppress(Exception):
+                await warming
         if pads:
             await pads.stop()
 
     app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.conn = conn
     app.state.hub = hub
+    app.state.on_tv = None   # "peril", "survey" or "roulette": the page the TV opened last
 
     def the_party():
         return party.current_party(conn)
@@ -179,8 +207,12 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     def state() -> dict:
         party_id = the_party()["id"]
-        return {**party.snapshot(conn, party_id), "peril": peril.view(conn, party_id),
+        return {**party.snapshot(conn, party_id), "on_tv": app.state.on_tv, "peril": peril.view(conn, party_id),
                 "survey": survey.view(conn, party_id)}
+
+    async def put_on_tv(name: str) -> None:
+        app.state.on_tv = name
+        await changed()
 
     async def changed() -> None:
         await hub.broadcast({"type": "state", "state": state()})
@@ -208,21 +240,29 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     def tv_page():
         return html_page("tv.html", version)
 
+    # Opening a game on the TV also turns the judge's phone to it.
     @app.get("/peril", include_in_schema=False)
-    def peril_page():
+    async def peril_page():
+        await put_on_tv("peril")
         return html_page("peril.html", version)
 
     @app.get("/survey", include_in_schema=False)
-    def survey_page():
+    async def survey_page():
+        await put_on_tv("survey")
         return html_page("survey.html", version)
 
     @app.get("/roulette", include_in_schema=False)
-    def roulette_page():
+    async def roulette_page():
+        await put_on_tv("roulette")
         return html_page("roulette.html", version)
 
+    @app.get("/judge", include_in_schema=False)
+    def judge_page():
+        return html_page("judge.html", version)
+
     @app.get("/card", include_in_schema=False)
-    def card_page():
-        return html_page("card.html", version)
+    def old_judge_page():   # the judge's address before both games shared one page
+        return RedirectResponse("/judge")
 
     @app.get("/buzz", include_in_schema=False)
     def buzz_page():
@@ -232,7 +272,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     async def qr_code(to: str = "join"):
         # Made locally, no web service.
         url = {"buzz": f"{base_url()}/buzz", "survey-buzz": f"{base_url()}/buzz?game=survey",
-               "card": f"{base_url()}/card"}.get(to) or join_url()
+               "judge": f"{base_url()}/judge"}.get(to) or join_url()
         buf = io.BytesIO()
         segno.make(url, error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
@@ -243,7 +283,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     async def info(request: Request):
         p = the_party()
         return {"room_code": p["room_code"], "join_url": join_url(), "buzz_url": f"{base_url()}/buzz",
-                "card_url": f"{base_url()}/card", "survey_buzz_url": f"{base_url()}/buzz?game=survey",
+                "judge_url": f"{base_url()}/judge",
+                "survey_buzz_url": f"{base_url()}/buzz?game=survey",
                 "can_quit": can_quit(request)}
 
     # Quit: on a games console (batocera/) the launcher sets GM_QUIT_FILE and
@@ -340,7 +381,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.post("/api/peril")
     async def peril_action(body: PerilBody):
-        """Every Peril control on the laptop goes through here (SPEC §6.3)."""
+        """Every Peril control goes through here, almost all from the judge's phone (SPEC §6.3)."""
         party_id = the_party()["id"]
         b = body
         try:
@@ -354,14 +395,18 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 "rename_team": lambda: peril.rename_team(conn, party_id, b.team, b.name),
                 "reroll": lambda: peril.reroll(conn, db, party_id, b.col),
                 "start": lambda: peril.start(conn, party_id),
+                "picker": lambda: peril.set_picker(conn, party_id, b.team),
                 "open": lambda: peril.open_clue(conn, party_id, b.clue_id),
                 "buzz": lambda: peril.buzz(conn, party_id, b.team),
                 "dd_wager": lambda: peril.double_trouble_wager(conn, party_id, b.team, b.wager),
-                "clear_buzz": lambda: peril.clear_buzz(conn, party_id),
+                "open_buzzers": lambda: peril.open_buzzers(conn, party_id),
+                "judge_buzz": lambda: peril.buzz(conn, party_id, b.team, by_judge=True),
                 "reveal": lambda: peril.reveal(conn, party_id),
                 "judge": lambda: peril.judge(conn, party_id, bool(b.right)),
-                "no_points": lambda: peril.no_points(conn, party_id),
+                "skip": lambda: peril.skip(conn, party_id),
+                "board": lambda: peril.back_to_board(conn, party_id),
                 "undo": lambda: peril.undo(conn, party_id),
+                "fix_score": lambda: peril.fix_score(conn, party_id, b.team, b.amount),
                 "final": lambda: peril.start_final(conn, db, party_id),
                 "final_clue": lambda: peril.show_final_clue(conn, party_id),
                 "final_reveal": lambda: peril.reveal_final(conn, party_id),
@@ -377,6 +422,16 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         await changed()
         return {"ok": True}
 
+    @app.get("/api/peril/state")
+    async def peril_state():
+        """What every screen gets over the WebSocket, for tools and tests."""
+        return {"peril": peril.view(conn, the_party()["id"])}
+
+    @app.get("/api/peril/card")
+    async def peril_card():
+        """The response before it's revealed: only the judge's card asks for this."""
+        return {"card": peril.card(conn, the_party()["id"])}
+
     @app.post("/api/survey")
     async def survey_action(body: SurveyBody):
         """Every Household Quarrel control, from the TV or the judge's card, goes through here."""
@@ -387,6 +442,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             "rounds": lambda: survey.set_rounds(conn, party_id, b.rounds),
             "rename_team": lambda: survey.rename_team(conn, party_id, b.team, b.name),
             "start": lambda: survey.start(conn, question_bank, party_id),
+            "show_question": lambda: survey.show_question(conn, party_id),
             "buzz": lambda: survey.buzz(conn, party_id, b.team),
             "reveal": lambda: survey.reveal(conn, party_id, b.rank),
             "reveal_rest": lambda: survey.reveal_rest(conn, party_id),
@@ -396,6 +452,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             "next": lambda: survey.next_round(conn, question_bank, party_id),
             "finish": lambda: survey.finish_early(conn, question_bank, party_id),
             "undo": lambda: survey.undo(conn, party_id),
+            "fix_score": lambda: survey.fix_score(conn, party_id, b.team, b.amount),
         }
         if b.action not in actions:
             return JSONResponse({"error": "bad_action", "message": f"Unknown action {b.action}."}, 400)
@@ -457,6 +514,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         try:
             while True:
                 message = json.loads(await ws.receive_text())
+                screen.heard = time.monotonic()
                 if message.get("type") == "ping":
                     await hub.send(screen, {"type": "pong"})
                 elif message.get("type") == "sync":
@@ -465,7 +523,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                     # A phone buzzer picked a team (or let go of one): the TV shows who's in.
                     game, team = message.get("game"), message.get("team")
                     screen.buzzer = (game, team) if game in ("peril", "survey") and isinstance(team, int) else None
-                    await hub.broadcast(hub.phones())
+                    await hub.broadcast_phones()
+                elif message.get("type") == "judge":
+                    screen.judge = True   # the TV shows the judge is here, and offers the code again if they drop
+                    await hub.broadcast_phones()
                 elif message.get("type") == "buzz":
                     # Over the open socket, not HTTP: the fastest path from a phone.
                     game = survey if message.get("game") == "survey" else peril
@@ -478,8 +539,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             pass
         finally:
             hub.screens.discard(screen)
-            if screen.buzzer:
-                await hub.broadcast(hub.phones())
+            if screen.buzzer or screen.judge:
+                await hub.broadcast_phones()
 
     # Phones keep old copies of the scripts and styles unless told to check: after
     # an update, a page would load the new HTML with last version's styles. With

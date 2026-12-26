@@ -1,76 +1,42 @@
-// Household Quarrel on the TV (gamemaster/survey.py). Like Peril, this one
-// page is both the big screen and the controls.
+// Household Quarrel on the TV (gamemaster/survey.py): only the show. The judge runs
+// the game from their phone (judge.js, judge_survey.js); the teams buzz the face-offs
+// with controllers (gamepad.js), or phones as a backup (buzz.js).
 //
-// The TV never gets an answer before it's up: the server leaves the words out.
-// The judge reads them off the judge's card, a phone page (/card), and puts
-// answers up from there. The tiles on the TV can be pressed too (by number),
-// for a judge holding a paper list or once the round is over.
+// The TV never gets the question or an answer before it's up: the server leaves the
+// words out. The judge reads the question aloud, then shows it.
 //
-// Keys:  1, 2 = that team buzzes   X = strike (or a miss)   U = undo
-// Game controllers (gamepad.js): each one is a team's buzzer or the judge.
+// Keys:  1, 2 = that team buzzes
 
 import { Live, h } from "/static/live.js";
 import * as fx from "/static/fx.js";
-import { setupGamepads, setServerPads } from "/static/gamepad.js";
-import { ask, dialogOpen } from "/static/ask.js";
-import { showTitle, TITLES } from "/static/title.js";
-import { phoneBadge, phonesChanged } from "/static/phones.js";
+import { setupGamepads, setServerPads, closeLobby } from "/static/gamepad.js";
+import { dialogOpen } from "/static/ask.js";
+import { showTitle, dismissTitle, TITLES } from "/static/title.js";
+import { phoneBadge, phonesChanged, judgeCard, backupBuzzers, judgeNeeded } from "/static/phones.js";
 import { sounds } from "/static/sounds.js";
 import { gameLogo, winnerScreen } from "/static/brand.js";
 
 const $ = (id) => document.getElementById(id);
-const KEYS = { strike: "x", undo: "u" };
 const TITLE = TITLES.quarrel;
 const BOARD_SLOTS = 8;            // two columns of four, like survey.MAX_ANSWERS
 const MULTIPLIER_NAMES = { 2: "Double points", 3: "Triple points" };
 
 let game = null;        // the latest Household Quarrel view from the server
 let drawnKey = "";
-let busy = false;
 let flipping = new Set();   // ranks that just went up, so their tiles flip over
-
-// The same button press must not count twice: when the game moves on a step, the next
-// step's button is often right where the last one was. Buttons ignore presses this long
-// after a step, so a double press can't mark an answer nobody has heard yet.
-const STEP_PAUSE_MS = 500;
-let step = "";
-let stepAt = 0;
-const justMoved = () => performance.now() - stepAt < STEP_PAUSE_MS;
-function noteStep() {
-  const r = game?.round;
-  const now = JSON.stringify([game?.id, game?.status, r?.number, r?.phase, r?.answering, r?.strikes, r?.faceoff_misses]);
-  if (now !== step) [step, stepAt] = [now, performance.now()];
-}
-
-// A press while a takeover (a cheer, a big X) is up only waves it away; it never also
-// presses the button underneath, which the judge can't see yet.
-function onlyClears() {
-  if (fx.showing()) {
-    fx.dismiss();
-    return true;
-  }
-  return fx.justEnded() || justMoved();
-}
 
 // Server calls -----------------------------------------------------------------
 
+// The TV only sends the controllers' buzzes.
 async function act(action, extra = {}) {
-  if (busy && action !== "buzz") return false;
-  busy = action !== "buzz";
   try {
-    const res = await fetch("/api/survey", {
+    await fetch("/api/survey", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action, ...extra }),
     });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) showToast(body.message || "That didn't work.");
-    return res.ok;
   } catch {
     showToast("Can't reach the server.");
-    return false;
-  } finally {
-    if (action !== "buzz") busy = false;
   }
 }
 
@@ -87,13 +53,6 @@ function showToast(text, ms = 3500) {
 const teamName = (team) => game.teams.find((t) => t.team === team)?.name ?? "";
 const teamClass = (team) => `team-${team}`;
 const other = (team) => 3 - team;
-
-function button(label, onClick, { key, kind = "", disabled = false, padDefault = false } = {}) {
-  return h("button", { class: `btn ${kind}`, onclick: () => onlyClears() || onClick(), disabled, "data-pad-default": padDefault },
-    label, key ? h("kbd", {}, key === " " ? "Space" : key.toUpperCase()) : null);
-}
-
-const sure = (question, yes) => ask(question, [{ label: "Cancel", value: false }, { label: yes, value: true, kind: "bad" }]);
 
 function drawScores() {
   if (!game) return $("scores").replaceChildren();
@@ -119,8 +78,8 @@ function draw() {
   const key = viewKey();
   if (key === drawnKey) return;
   drawnKey = key;
-  noteStep();
 
+  judgeNeeded(game?.status === "rounds");
   if (!game) return drawStart();
   if (game.status === "setup") return drawSetup();
   if (game.status === "rounds") return drawRound();
@@ -132,63 +91,25 @@ function drawStart() {
     h("div", { class: "jp-center" },
       h("h1", { class: "jp-big-title jp-logo-name" }, "Household", h("br"), "Quarrel!"),
       h("p", { class: "jp-muted big" }, "Two teams. Guess what most people said."),
-      button("New game", () => act("new"), { padDefault: true })));
-  $("controls").replaceChildren();
+      judgeCard()));
 }
 
 function drawSetup() {
-  const nameBox = (t) =>
-    h("div", { class: `jp-name-box ${teamClass(t.team)}` },
-      h("span", { class: "jp-team-number" }, t.team),
-      h("input", {
-        value: t.name, maxlength: 16, "aria-label": `Team ${t.team} name`,
-        onfocus: (e) => e.target.select(),
-        onchange: async (e) => {
-          if (!(await act("rename_team", { team: t.team, name: e.target.value }))) e.target.value = t.name;
-        },
-        onkeydown: (e) => e.key === "Enter" && e.target.blur(),
-      }),
-      phoneBadge(t.team));
   $("main").replaceChildren(
     h("div", { class: "jp-setup" },
       h("div", { class: "jp-setup-cats sv-rules" },
-        h("div", { class: "jp-label" }, "How it goes"),
+        h("div", { class: "jp-label" }, `How it goes · ${game.rounds} rounds`),
         h("ol", {},
           h("li", {}, "Face-off: one player from each team. First to buzz answers; the #1 answer wins it, or the other player tries to beat it."),
           h("li", {}, "The winner plays or passes. Guess one at a time; three strikes and the other team gets one guess to steal the bank."),
           h("li", {}, "The last two rounds count double, then triple."),
-          h("li", {}, "Tied at the end? Sudden death: one face-off, and only the #1 answer counts.")),
-        h("div", { class: "jp-difficulty" },
-          h("div", { class: "jp-label" }, "Rounds"),
-          h("div", { class: "jp-seg" },
-            ...game.round_choices.map((n) =>
-              h("button", { class: n === game.rounds ? "on" : "", onclick: () => n !== game.rounds && act("rounds", { rounds: n }) },
-                h("b", {}, n))))),
-        h("div", { class: "sv-join-bottom" },
-          joinBox("survey-buzz", "Players", "Phone buzzers", "survey_buzz_url",
-            "Scan and pick your team. The two players at the face-off can buzz from their phones."))),
+          h("li", {}, "Tied at the end? Sudden death: one face-off, and only the #1 answer counts."))),
       h("div", { class: "jp-setup-side" },
-        h("div", { class: "jp-teams" },
-          h("div", { class: "jp-label" }, "Teams"),
-          h("div", { class: "jp-names" }, ...game.teams.map(nameBox))),
-        h("div", { class: "sv-join-bottom" }, joinBox("card", "Judge only", "Judge's card: every answer", "card_url",
-          "Players, don't scan this one: it shows the answers.", "judge")))));
-  $("controls").replaceChildren(h("div", { class: "spacer" }), button("Start the game", () => act("start"), { padDefault: true }));
-}
-
-// A QR code and address for a phone page: the players' buzzers, or the judge's
-// card. The judge's one (kind "judge") is framed in gold so nobody scans the wrong code.
-function joinBox(to, title, label, infoKey, note, kind = "") {
-  const url = h("div", { class: "jp-buzz-url" }, "");
-  fetch("/api/info", { cache: "no-store" }).then((r) => r.json())
-    // The whole address, http:// included: typed in without it, some phone
-    // browsers (Samsung Internet) try https:// and can't connect.
-    .then((info) => { url.textContent = info[infoKey]; }).catch(() => {});
-  return h("div", { class: `jp-buzz-join sv-join ${kind}` },
-    h("div", { class: "qr" }, h("img", { src: `/qr.svg?to=${to}`, alt: `QR code: ${title}, ${label}` })),
-    h("div", {},
-      h("div", { class: "sv-join-title" }, title),
-      h("div", { class: "jp-label" }, label), url, h("p", { class: "jp-muted" }, note)));
+        judgeCard(),
+        h("div", { class: "jp-names" }, ...game.teams.map((t) =>
+          h("div", { class: `jp-name-box ${teamClass(t.team)}` },
+            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))),
+        backupBuzzers())));
 }
 
 function tile(a) {
@@ -199,8 +120,7 @@ function tile(a) {
     return h("div", { class: `sv-tile up${a.scored ? "" : " unscored"}${flipping.has(a.rank) ? " flip" : ""}`, style },
       h("span", { class: "sv-tile-text" }, a.text), h("span", { class: "sv-tile-points" }, a.points));
   }
-  // A hidden answer: its number. The judge can press it to put that answer up.
-  return h("button", { class: "sv-tile hidden", style, onclick: () => act("reveal", { rank: a.rank }) },
+  return h("div", { class: "sv-tile hidden", style },
     h("span", { class: "sv-tile-rank" }, a.rank));
 }
 
@@ -268,7 +188,9 @@ function drawRound() {
       h("div", { class: "sv-head" },
         h("span", {}, r.sudden_death ? "Sudden death" : `Round ${r.number} of ${r.of}`),
         MULTIPLIER_NAMES[r.multiplier] ? h("span", { class: "sv-mult" }, MULTIPLIER_NAMES[r.multiplier]) : null),
-      h("div", { class: `sv-question${r.question.length > 70 ? " long" : ""}` }, r.question),
+      r.question_shown
+        ? h("div", { class: `sv-question${r.question.length > 70 ? " long" : ""}` }, r.question)
+        : h("div", { class: "sv-question unread" }, "Listen for the question…"),
       h("div", { class: "sv-middle" },
         h("div", { class: "sv-board" }, ...r.answers.map(tile), ...emptyTiles(r.answers.length)),
         h("div", { class: "sv-side" },
@@ -279,58 +201,12 @@ function drawRound() {
             ...Array.from({ length: r.strikes_to_steal }, (_, i) => h("span", { class: i < strikes ? "on" : "" }, "✕"))))),
       roundStatus(r)));
   flipping = new Set();
-
-  const undo = button("Undo", () => act("undo"), { key: KEYS.undo, kind: "ghost", disabled: !game.can_undo });
-  const controls = [undo];
-  if (r.phase === "faceoff" && !r.answering) {
-    // No buzzers? The judge says who was first.
-    if (r.can_swap) controls.push(button("Swap question", () => act("swap"), { kind: "ghost" }));
-    controls.push(h("div", { class: "jp-hint" }, "Read the question; first to buzz answers"), h("div", { class: "spacer" }),
-      ...game.teams.map((t) => button(`${t.name} first`, () => act("buzz", { team: t.team }), { kind: "ghost" })));
-  } else if (r.phase === "faceoff" && r.sudden_death) {
-    controls.push(h("div", { class: "jp-hint" }, `${teamName(r.answering)} said the #1 answer? Put it up from the judge's card`), h("div", { class: "spacer" }),
-      button("Not #1 ✕", () => act("strike"), { key: KEYS.strike, kind: "bad", padDefault: true }));
-  } else if (r.phase === "faceoff") {
-    controls.push(h("div", { class: "jp-hint" }, `${teamName(r.answering)}'s answer: put it up from the judge's card`), h("div", { class: "spacer" }),
-      button("Not on the board ✕", () => act("strike"), { key: KEYS.strike, kind: "bad", padDefault: true }));
-  } else if (r.phase === "choose") {
-    const win = r.faceoff_winner;
-    controls.push(h("div", { class: "spacer" }),
-      button(`Pass to ${teamName(other(win))}`, () => act("control", { team: other(win) }), { kind: "ghost" }),
-      button(`${teamName(win)} plays`, () => act("control", { team: win }), { padDefault: true }));
-  } else if (r.phase === "play") {
-    controls.push(h("div", { class: "jp-hint" }, "Right answer: put it up from the card"), h("div", { class: "spacer" }),
-      button("Strike ✕", () => act("strike"), { key: KEYS.strike, kind: "bad", padDefault: true }));
-  } else if (r.phase === "steal") {
-    controls.push(h("div", { class: "jp-hint" }, "On the board? Put it up from the card"), h("div", { class: "spacer" }),
-      button("Steal missed ✕", () => act("strike"), { key: KEYS.strike, kind: "bad", padDefault: true }));
-  } else {
-    const hidden = r.answers.some((a) => !a.up);
-    const last = r.sudden_death || r.number >= r.of;   // sudden death can come early (End the game here)
-    if (hidden) controls.push(button("Show the rest", () => act("reveal_rest"), { kind: "ghost" }));
-    if (!last) {
-      controls.push(button("End the game here", async () => (await sure("End the game after this round?", "End it")) && act("finish"),
-        { kind: "ghost" }));
-    }
-    controls.push(h("div", { class: "spacer" }),
-      button(last ? "Final scores" : "Next round", () => act("next"), { padDefault: true }));
-  }
-  $("controls").replaceChildren(...controls);
 }
 
 function drawWinner() {
   const winners = game.teams.filter((t) => game.winners.includes(t.team));
   $("main").replaceChildren(
     winnerScreen(winners, "Household Quarrel champions", game.teams.map((t) => `${t.name} ${t.score}`).join(" · ")));
-  $("controls").replaceChildren(
-    button("Undo", async () => (await sure("Undo? This goes back to the last round.", "Undo it")) && act("undo"),
-      { kind: "ghost", disabled: !game.can_undo }),
-    button("Play again", async () => {
-      if (await sure("Start a new game? These scores go away.", "New game")) {
-        if (await act("new")) showTitle(TITLE);
-      }
-    }, { padDefault: true }),
-  );
 }
 
 // Sounds and takeovers on changes -------------------------------------------------
@@ -377,22 +253,14 @@ function roundChanges(was, now, after) {
 // Keys -------------------------------------------------------------------------
 
 document.addEventListener("keydown", (e) => {
-  if (e.target.closest("input, textarea") || e.metaKey || e.ctrlKey || e.altKey || !game || dialogOpen()) return;
-  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  const r = game.status === "rounds" ? game.round : null;
-  if ((k === "1" || k === "2") && r?.phase === "faceoff" && !r.answering) {
-    e.preventDefault();
-    return act("buzz", { team: Number(k) });
-  }
-  if (k === KEYS.strike && r && r.phase !== "over" && r.phase !== "choose" && !(r.phase === "faceoff" && !r.answering)) {
-    e.preventDefault();
-    return justMoved() || act("strike");
-  }
-  if (k === KEYS.undo && game.can_undo && game.status !== "done") {
-    e.preventDefault();
-    return act("undo");
-  }
+  if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return;
+  if (e.key === "1" || e.key === "2") buzz(Number(e.key));
 });
+
+function buzz(team) {
+  const r = game?.status === "rounds" ? game.round : null;
+  if (r?.phase === "faceoff" && !r.answering) act("buzz", { team });
+}
 
 // Live updates -----------------------------------------------------------------
 
@@ -408,8 +276,14 @@ const live = new Live({
     if (msg.type !== "state") return;
     const before = game;
     game = msg.state.survey;
+    // The judge moved on: the title screen and the team picker step aside.
+    if (before && game?.status !== before.status) {
+      dismissTitle();
+      if (game?.status !== "setup") closeLobby();
+    }
     playChanges(before, game);
     draw();
+    if (before && game?.status === "setup" && before.id !== game.id && before.status === "done") showTitle(TITLE);
   },
   onStatus: (status) => $("banner").classList.toggle("show", status === "offline"),
 });
@@ -424,14 +298,8 @@ fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => {
 setupGamepads({
   teams: () => game?.teams || [],
   teamSlots: 2,
-  onBuzz: (team) => {
-    const r = game?.status === "rounds" ? game.round : null;
-    if (r?.phase === "faceoff" && !r.answering) act("buzz", { team });
-  },
-  onRoles: () => {},
-  onNewGame: async () => {
-    if (await act("new")) showTitle(TITLE);
-  },
+  onBuzz: buzz,
+  onTeams: () => {},
   canQuit: () => canQuit,
   onQuit: async () => {
     showToast("Closing Game Master…", 10000);

@@ -1,8 +1,10 @@
-"""Browser smoke test for game controllers on the Peril page (gamepad.js).
+"""Browser smoke test for a whole Peril game: the TV, the judge's phone and three controllers.
 
-Fakes three controllers in headless Chromium: one picks Judge, one Blue, one
-Purple (team 4). Checks the role picker, that the board gets four teams, that
-only the judge drives the page, and that a team controller buzzes.
+The controllers pick teams (one takes Purple, so the game grows to four teams) and
+buzz. Everything else happens on the judge's phone (/judge), by tapping what it says:
+setup, all 20 clues (with steals, clues nobody gets and both Double Troubles), undo,
+Final Peril and Play again. The scores are checked after every clue. Fails on any
+JavaScript error.
 
 Two ways to fake them:
   (default)       in the browser, like a laptop with controllers plugged in.
@@ -11,13 +13,17 @@ Two ways to fake them:
                   pipe standing in for /dev/input/eventN, fed real kernel input
                   events (key codes and d-pad hat axes).
 
-Usage:  uv run python tools/smoke_gamepad.py [--server-pads] [path/to/chromium]
+Usage:  uv run python tools/smoke_gamepad.py [--server-pads] [--shots folder] [path/to/chromium]
+--shots saves a picture of every different screen.
 Needs Chromium and the downloaded clues (data/clues.db). Not part of `pytest`.
 """
 
 from __future__ import annotations
 
+import base64
+import json
 import os
+import random
 import shutil
 import struct
 import subprocess
@@ -30,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import urllib.request  # noqa: E402
 
 from smoke import ROOT, Browser, Server, free_port, wait_for  # noqa: E402
+from smoke_survey import STEP_PAUSE, Page  # noqa: E402
 
 A, B, X, START, UP, DOWN, LEFT, RIGHT = 0, 1, 2, 9, 12, 13, 14, 15
 
@@ -62,7 +69,7 @@ ABS_HAT0X, ABS_HAT0Y = 0x10, 0x11
 KEY_CODE = {A: 0x130, B: 0x131, X: 0x133, START: 0x13B}
 HAT = {UP: (ABS_HAT0Y, -1), DOWN: (ABS_HAT0Y, 1), LEFT: (ABS_HAT0X, -1), RIGHT: (ABS_HAT0X, 1)}
 HOLD_SECONDS = 0.12
-STEP_PAUSE = 0.7    # buttons ignore presses just after the game moves on (STEP_PAUSE_MS in peril.js)
+LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
 
 
 class FakeInput:
@@ -122,6 +129,12 @@ class PadServer(Server):
 
 def main() -> int:
     args = [a for a in sys.argv[1:] if a != "--server-pads"]
+    shots = None
+    if "--shots" in args:
+        at = args.index("--shots")
+        shots = Path(args[at + 1])
+        shots.mkdir(parents=True, exist_ok=True)
+        del args[at:at + 2]
     server_pads = "--server-pads" in sys.argv[1:]
     chromium = (args[0] if args else None) or next(
         (c for c in ("chromium", "chromium-browser", "google-chrome") if shutil.which(c)), None)
@@ -136,13 +149,16 @@ def main() -> int:
         tmp = Path(tmp)
         (tmp / "data").mkdir()
         shutil.copy(clues, tmp / "data" / "clues.db")
+        for extra in ("peril-approved.txt", "peril-easy.yaml"):      # the hand-picked lists, if there are any
+            if (ROOT / "data" / extra).exists():
+                shutil.copy(ROOT / "data" / extra, tmp / "data" / extra)
         fake = FakeInput(tmp) if server_pads else None
         server = PadServer(free_port(), tmp / "data", fake) if fake else Server(free_port(), tmp / "data")
         server.start()
         browser = Browser(chromium, free_port(), tmp)
         try:
             print("Controllers: " + ("through the server's input reader (like the console)" if fake else "in the browser"))
-            run(browser, f"http://127.0.0.1:{server.port}", fake)
+            run(browser, f"http://127.0.0.1:{server.port}", fake, shots)
         finally:
             browser.close()
             server.stop()
@@ -154,166 +170,241 @@ def ok(text):
     print(f"ok  {text}")
 
 
-def run(browser: Browser, base: str, fake: FakeInput | None = None):
-    tv = browser.new_phone("about:blank")
-    browser.call("Emulation.setDeviceMetricsOverride", tv.session, width=1920, height=1080,
-                 deviceScaleFactor=1, mobile=False)
-    browser.call("Page.enable", tv.session)
+def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None):
+    rng = random.Random(7)
+    tv = Page(browser, "about:blank", 1920, 1080, mobile=False)
     if not fake:
         browser.call("Page.addScriptToEvaluateOnNewDocument", tv.session, source=FAKE_PADS)
-    tv.goto(f"{base}/peril")
-
-    def settle():
-        """Wait like a judge does: until any takeover is gone and the buttons take presses again."""
-        wait_for(lambda: tv.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
-        time.sleep(STEP_PAUSE)
-
-    tv.wait_text("Pick a difficulty")
-    if fake:
-        def press(pad, *buttons, at_once=False):
-            for b in buttons:
-                if b == A and not at_once:
-                    settle()
-                fake.press(pad, b)
-            time.sleep(0.15)          # let the page draw what the server sent
-
-        def add_pad(i):
-            fake.add(i)
-    else:
-        def press(pad, *buttons, at_once=False):
-            for b in buttons:
-                if b == A and not at_once:
-                    settle()
-                tv.js(f"window.__press({pad}, {b})")
-        add_pad = lambda i: tv.js(f"window.__addPad({i})")
-
+    browser.call("Page.navigate", tv.session, url=f"{base}/peril")
     tv.wait_text("Press any button")
+    judge = Page(browser, f"{base}/judge", 390, 780, mobile=True)
+    seen = set()
+
+    def shoot(name):
+        if not shots or name in seen:
+            return
+        seen.add(name)
+        time.sleep(0.5)
+        for page, where in ((judge, "phone"), (tv, "tv")):
+            data = browser.call("Page.captureScreenshot", page.session, format="png")["data"]
+            (shots / f"{len(seen):02d}-{name}-{where}.png").write_bytes(base64.b64decode(data))
+
+    def press(pad, *buttons):
+        for b in buttons:
+            if fake:
+                fake.press(pad, b)
+            else:
+                tv.js(f"window.__press({pad}, {b})")
+        time.sleep(0.15)
+
+    def peril():
+        return json.load(urllib.request.urlopen(f"{base}/api/peril/state"))["peril"]
+
+    def cue(words):
+        """The judge's phone says this now, and its main button is on screen."""
+        wait_for(lambda: words.casefold() in (judge.js("document.querySelector('.host-cue')?.innerText") or "").casefold(),
+                 f"the judge's phone to say {words!r} (it says {judge.js("document.querySelector('.host-cue')?.innerText")!r})")
+        bottom = judge.js("Math.max(...[...document.querySelectorAll('.host-btn')].map((b) => b.getBoundingClientRect().bottom), 0)")
+        assert bottom <= 780, f"a main button is off the phone's screen ({bottom})"
+
+    def tap(label):
+        judge.tap(label)
+
+    def clue_is(phase):
+        wait_for(lambda: (peril()["clue"] or {}).get("phase") == phase, f"the clue to be {phase}")
+
+    # Setup: controllers pick teams, the judge does the rest.
     for i in range(3):
-        add_pad(i)
+        fake.add(i) if fake else tv.js(f"window.__addPad({i})")
     if fake:
         time.sleep(2.5)               # the server looks for new controllers every 2 seconds
     press(1, A)                       # the first press only clears the title screen
-    wait_for(lambda: tv.js("!document.querySelector('.title-screen')"), "title screen to go")
     tv.wait_text("Grab a controller", "Controller 3")
-    assert "Ready" not in tv.text()   # that press didn't lock anyone in
-    ok("title screen, then any button: three controllers in the role picker")
+    cue("How hard")
+    shoot("start")
+    tap("Easier")
+    cue("Set up the game")
+    press(0, A)                       # Blue: each controller starts on a team of its own
+    press(1, A)                       # Red
+    press(2, RIGHT, A)                # Purple, one past Green
+    wait_for(lambda: "Grab a controller" not in tv.text(), "the picker to close by itself")
+    wait_for(lambda: len(peril()["teams"]) == 4, "a fourth team for Purple's controller")
+    tv.wait_text("Judge is ready")
+    shoot("setup")
+    ok("three controllers picked teams, Purple's made it four teams, the TV knows the judge is there")
+    tap("↻ Swap")
+    tap("Teams are ready")
+    cue("Tell them how it works")
+    shoot("rules")
+    tap("Start the game")
+    cue("Which team goes first?")
+    shoot("who-first")
+    tap("Purple")
+    cue("Purple picks a square")
+    shoot("board")
 
-    assert tv.js("document.querySelectorAll('.pad-card.judge').length") == 1   # only the first starts on Judge
-    press(0, A)                       # the first controller starts on Judge
-    press(1, A)                       # Blue
-    press(2, RIGHT, RIGHT, RIGHT, A)  # Purple (team 4)
-    tv.wait_text("Judge: press Start to play")
-    press(1, START)                   # a team can't close the picker
-    assert "Grab a controller" in tv.text()
-    press(0, START)
-    wait_for(lambda: "Grab a controller" not in tv.text(), "picker to close")
-    ok("judge + Blue + Purple locked in; only the judge's Start closes the picker")
+    press(2, START)                   # any controller's Start: the TV's own small menu
+    tv.wait_text("Change teams")
+    press(2, B)
+    wait_for(lambda: "Change teams" not in tv.text(), "the menu to close")
 
-    # The judge's cursor is on a difficulty; A makes a board.
-    press(0, A)
-    text = tv.wait_text("Purple", "Start the game", timeout=60)
-    assert all(name.casefold() in text.casefold() for name in ("Blue", "Red", "Green", "Purple")), text
-    ok("board made with four teams (Purple was picked, so Red and Green were added)")
+    team_of = {1: 0, 2: 1, 4: 2}      # team -> its controller; Green (3) has none, so the judge taps for it
+    score = {1: 0, 2: 0, 3: 0, 4: 0}
+    names = {1: "Blue", 2: "Red", 3: "Green", 4: "Purple"}
 
-    press(2, A, START, DOWN)          # team controllers can't touch setup
-    assert "Start the game" in tv.text()
-    press(0, A)                       # cursor starts on "Start the game"
-    tv.wait_text("Final Peril")
-    ok("judge started the game; team controllers did nothing during setup")
+    def buzz_in(team, early=False):
+        if early:
+            press(team_of[team], A)
+        elif team in team_of:
+            wait_for(lambda: tv.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
+            press(team_of[team], X)
+        else:
+            time.sleep(STEP_PAUSE)
+            judge.js(f"[...document.querySelectorAll('.host-team')].find((b) => b.innerText === '{names[team]}').click()")
 
-    # Open a clue: the judge's cursor is on a square.
-    for _ in range(12):
-        if tv.js("!!document.activeElement?.classList.contains('value')"):
-            break
-        press(0, UP)
-    # A press right as the board appears does nothing (BOARD_PAUSE_MS in peril.js).
-    press(0, A, at_once=True)
-    time.sleep(0.3)
-    assert tv.js("!document.querySelector('.jp-clue')"), "A right as the board appeared opened a clue"
-    time.sleep(0.8)
-    press(0, A)
-    text = wait_for(lambda: tv.js("!!document.querySelector('.jp-clue')") and tv.text(), "a clue to open")
-    if "Double Trouble" in text:
-        print("    (hit a Double Trouble; skipping the buzz check)")
-        return
-    seen = lambda words: wait_for(lambda: words.lower() in tv.text().lower(), f"page to show {words!r}")
-    seen("Buzzers open")
-    press(0, X)                       # the judge doesn't buzz
-    time.sleep(0.4)
-    assert "buzzed" not in tv.text().lower()
-    press(2, X)
-    seen("Purple buzzed")
-    ok("the judge can't buzz; Purple's controller buzzed in")
+    doubles = 0
+    for n in range(20):
+        cue(f"{names[peril()['next_team']]} picks a square")
+        time.sleep(STEP_PAUSE)
+        open_squares = judge.js("document.querySelectorAll('.host-board button:not(:disabled)').length")
+        assert open_squares == 20 - n, open_squares
+        judge.js(f"document.querySelectorAll('.host-board button:not(:disabled)')[{rng.randrange(open_squares)}].click()")
+        time.sleep(0.2)
+        assert not peril()["clue"], "one tap opened a square"
+        if n == 1:
+            shoot("square-picked")
+        tap("Open $")
+        wait_for(lambda: peril()["clue"], "a clue to open")
+        clue = peril()["clue"]
+        value = clue["value"]
+        if clue["phase"] == "wager":
+            doubles += 1
+            team = peril()["next_team"]               # the app knows who picked it
+            cue(f"Double Trouble for {names[team]}")
+            if doubles == 2:                          # unless the judge says otherwise
+                tap(f"Not {names[team]}")
+                team = team % 4 + 1
+                tap(names[team])
+                cue(f"Double Trouble for {names[team]}")
+            time.sleep(STEP_PAUSE)
+            time.sleep(0.3)
+            judge.js("document.querySelector('.host-amount button:last-child').click()")
+            shoot("double-trouble")
+            amount = int(judge.js("document.querySelector('.host-amount input').value"))
+            tap("Show the clue")
+            cue(f"Only {names[team]} answers")
+            shoot("double-trouble-clue")
+            right = rng.random() < 0.5
+            tap("✓ Right" if right else "✗ Wrong")
+            score[team] += amount if right else -amount
+        else:
+            cue("Read it out loud")
+            answer = json.load(urllib.request.urlopen(f"{base}/api/peril/card"))["card"]["response"]
+            assert answer.casefold() in judge.text().casefold(), "the judge should see the answer"
+            assert "Correct response" not in tv.text()
+            shoot("reading")
+            if n == 0:
+                buzz_in(1, early=True)
+                assert peril()["clue"]["phase"] == "reading", "a buzz counted before the buzzers were open"
+            if n == 3:                             # a dud: closed for no points
+                tap("Needs a picture")
+                wait_for(lambda: not peril()["clue"], "the board")
+                continue
+            tap("Open the buzzers")
+            cue("Waiting for a buzz")
+            # An impatient second tap in the same spot must not give the answer away.
+            time.sleep(STEP_PAUSE)
+            judge.js("document.elementFromPoint(195, 680).click()")
+            time.sleep(0.2)
+            assert peril()["clue"]["phase"] == "open", "a second tap did something"
+            shoot("open")
+            order = rng.sample([1, 2, 3, 4], 4)
+            misses = rng.choice([0, 0, 0, 1, 1, 2, 4])
+            for at, team in enumerate(order[:misses + 1]):
+                buzz_in(team)
+                cue(f"{names[team]} answers")
+                shoot("answering")
+                if at < misses:
+                    tap("✗ Wrong")
+                    score[team] -= value
+                    if at < 3:
+                        cue("Steal!")
+                        shoot("steal")
+                else:
+                    tap("✓ Right")
+                    score[team] += value
+            if misses == 0 and n % 5 == 0:         # take it back, and mark it again
+                cue("got it")
+                shoot("got-it")
+                tap("↶ Undo")
+                cue("answers")
+                tap("✓ Right")
+        clue_is("revealed")
+        tv.wait_text("Correct response")
+        shoot("revealed")
+        time.sleep(LONG_HOLD)
+        tap("Back to the board")
+        wait_for(lambda: not peril()["clue"], "the board")
+        got = {t["team"]: t["score"] for t in peril()["teams"]}
+        assert got == score, f"after clue {n + 1}: {got}, should be {score}"
+        assert not judge.errors() and not tv.errors(), (judge.errors(), tv.errors())
+    assert doubles == 2
+    ok(f"all 20 clues from the judge's phone, with steals and both Double Troubles; scores add up: {score}")
 
-    press(0, A)                       # cursor on Reveal
-    seen("Correct response")
-    active = tv.js("document.activeElement?.textContent || ''")
-    ok(f"judge revealed the answer; cursor now on: {active.strip()!r}")
-    while "Right" not in tv.js("document.activeElement?.textContent || ''"):
-        press(0, RIGHT)
-    press(0, A)
-    wait_for(lambda: tv.js("!document.querySelector('.jp-clue')"), "back to the board")
-    ok("judge marked it right and the board came back")
+    cue("The board is done")
+    tap("On to Final Peril")
+    cue("Everyone writes a wager")
+    shoot("final-category")
+    tap("Wagers are in")
+    cue("Everyone writes an answer")
+    shoot("final-clue")
+    time.sleep(LONG_HOLD)
+    tap("Pens down")
+    for t in sorted(peril()["teams"], key=lambda t: t["score"]):
+        if t["max_wager"]:
+            cue(f"{names[t['team']]}: what did they wager?")
+            time.sleep(LONG_HOLD)
+            tap("All in")
+            shoot("final-wager")
+            tap("✓ Right")
+        else:
+            cue(f"{names[t['team']]} had nothing to wager")
+            time.sleep(LONG_HOLD)
+            tap("Next")
+        score[t["team"]] += t["max_wager"]
+    wait_for(lambda: peril()["status"] == "done", "the final scores")
+    assert {t["team"]: t["score"] for t in peril()["teams"]} == score
+    tv.wait_text("Peril champions")
+    time.sleep(4.5)
+    shoot("winner")
+    ok("Final Peril, one team at a time, then the champion")
 
-    # The cheer plays over the board with the cursor on a square: an A press
-    # then only ends the cheer, so no clue opens before the judge sees the board.
-    assert tv.js("!!document.querySelector('.fx-layer .fx')"), "expected the cheer on screen"
-    press(0, A, at_once=True)
-    time.sleep(0.4)
-    assert tv.js("!document.querySelector('.jp-clue')"), "an A during the cheer opened a clue"
-    assert tv.js("!document.querySelector('.fx-layer .fx')"), "the cheer should be gone"
-    ok("A during the cheer only ends it; no clue opens")
-
-    # Final Peril by controller: wager with left/right, A moves on to Wrong/Right.
-    def cursor():
-        return (tv.js("document.activeElement?.textContent || ''") or "").strip()
-
-    def move_to(label, *directions):
-        for _ in range(20):
-            if cursor().startswith(label):
-                return
-            for d in directions:
-                press(0, d)
-                if cursor().startswith(label):
-                    return
-        raise AssertionError(f"couldn't reach {label!r}; cursor on {cursor()!r}")
-
-    move_to("Final Peril", DOWN, RIGHT)
-    press(0, A)
-    seen("Skip the")                  # the on-screen question (cursor starts on Cancel)
-    press(0, DOWN, A)
-    tv.wait_text("Each team writes a wager")
-    press(0, A)                       # cursor on "Show the clue"
-    seen("Write your answer")
-    press(0, A)                       # Reveal
-    seen("Correct response")
-    # Purple has points from the clue above, so it can wager.
-    tv.js("[...document.querySelectorAll('.jp-final-team input')].find((i) => Number(i.max) >= 200).focus()")
-    press(0, RIGHT, RIGHT, RIGHT)     # empty -> $0 -> $100 -> $200
-    assert tv.js("document.activeElement.value") == "200", tv.js("document.activeElement.value")
-    press(0, A)
-    assert cursor() == "Wrong", cursor()
-    press(0, RIGHT, A)                # Right: +$200
-    seen("scored")
-    ok("Final Peril by controller: wager $200 with the d-pad, A on to Wrong/Right, scored")
-
-    press(2, START)
-    time.sleep(0.3)
-    assert "Judge menu" not in tv.text()
-    press(0, START)
-    tv.wait_text("Judge menu", "Change controllers")
-    assert "Quit" not in tv.text()    # no console launcher in this test, so no Quit
-    press(0, B)
-    wait_for(lambda: "Judge menu" not in tv.text(), "menu to close")
-    ok("only the judge opens the menu; B closes it; no Quit without the console launcher")
-
-    press(0, START)
-    tv.wait_text("Judge menu", "New game")
-    press(0, DOWN, A)                 # New game, then it asks first
-    tv.wait_text("Start a new game?")
-    press(0, DOWN, A)                 # past "Keep playing" to "New game"
-    tv.wait_text("Press any button")  # the title screen, on a fresh board
-    ok("judge menu: New game asks first, then starts a fresh board on the title screen")
+    # The judge's phone drops off mid-game: the TV offers the code again.
+    tap("Play again")
+    tap("New game")
+    cue("Set up the game")
+    tap("More…")                      # a new game by mistake: bring the last one back, then go on
+    tap("Bring back the last game")
+    cue("wins!")
+    tap("Play again")
+    tap("New game")
+    cue("Set up the game")
+    tap("Teams are ready")
+    tap("Start the game")
+    cue("Which team goes first?")
+    tap("More…")
+    tap("Fix a score")
+    judge.js("[...document.querySelectorAll('.host-team')].find((b) => b.innerText === 'Red').click()")
+    shoot("fix-score")
+    tap("+ Give")
+    wait_for(lambda: [t["score"] for t in peril()["teams"]] == [0, 100, 0, 0], "Red's score to be fixed")
+    cue("Which team goes first?")
+    browser.call("Page.navigate", judge.session, url="about:blank")
+    tv.wait_text("The judge's phone dropped off", timeout=20)
+    browser.call("Page.navigate", judge.session, url=f"{base}/judge")
+    cue("Which team goes first?")
+    wait_for(lambda: "dropped off" not in tv.text(), "the corner code to go")
+    ok("play again; the judge's phone dropped, the TV offered the code, and it picked up where it was")
 
 
 if __name__ == "__main__":

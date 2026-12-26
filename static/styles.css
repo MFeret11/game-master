@@ -247,7 +247,10 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 .jp-main { min-height: 0; display: grid; }
 
-.jp-board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: 1.25fr repeat(5, 1fr); gap: .9vh; }
+.jp-turn-board { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 1.6vh; min-height: 0; }
+.jp-turn { text-align: center; font-size: 3.4vh; font-weight: 800; color: var(--team, var(--muted)); }
+.jp-rules { margin: 1vh 0 0; padding-left: 1.2em; font-size: 2.7vh; font-weight: 600; display: flex; flex-direction: column; gap: .8vh; }
+.jp-board { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: 1.25fr repeat(var(--rows), 1fr); gap: .9vh; }
 .jp-cell {
   display: grid; place-items: center; text-align: center; border-radius: .8vh;
   background: var(--cell-bg); box-shadow: var(--cell-bevel); border: 0; padding: .6vh .6vw; min-height: 0;
@@ -256,15 +259,14 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-cell.head {
   background: var(--red); box-shadow: inset 0 0 0 .3vh var(--red-edge), 0 .55vh 0 var(--shadow); color: var(--text);
   font-family: var(--label); font-weight: 400; text-transform: uppercase; line-height: 1.02;
-  font-size: 3.7vh; letter-spacing: .04em; text-wrap: balance;
+  font-size: 4.4vh; letter-spacing: .04em; text-wrap: balance;
 }
 /* Dollar amounts: bulb gold with a soft glow and a hard dark shadow, readable from across the room. */
 .jp-cell.value {
-  cursor: pointer; font-family: var(--display); font-size: min(6vh, 3vw); color: var(--gold);
+  font-family: var(--display); font-size: min(7.4vh, 3.8vw); color: var(--gold);
   text-shadow: .045em .06em 0 var(--shadow), 0 0 1.8vh rgba(255, 196, 92, .35);
   transition: background .1s;
 }
-.jp-cell.value:hover, .jp-cell.value:focus-visible { background: var(--gold); color: var(--ink); text-shadow: none; }
 /* A played clue: an empty dashed space, with a dot in the color of the team that won it. */
 .jp-cell.done { background: transparent; box-shadow: none; outline: .25vh dashed var(--line); outline-offset: -.25vh; }
 .jp-won { width: 2.2vh; aspect-ratio: 1; border-radius: 50%; background: var(--team); box-shadow: 0 0 1.4vh color-mix(in srgb, var(--team) 60%, transparent); }
@@ -284,17 +286,6 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 /* Double Trouble wager screen. */
 .jp-dd { gap: 2.4vh; }
 .jp-dd-title { font-family: var(--display); font-weight: 900; font-size: 11vh; line-height: 1; text-transform: uppercase; color: var(--gold); }
-.jp-dd-teams { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vw; }
-.jp-dd-team {
-  display: flex; align-items: center; gap: .8vw; cursor: pointer; padding: 1.4vh 2vw; border-radius: var(--radius);
-  background: var(--surface); border: 2px solid var(--team); color: var(--team); font-size: 3vh; font-weight: 800;
-}
-.jp-dd-team kbd { font: inherit; font-size: .7em; opacity: .7; }
-.jp-dd-team.on { background: var(--team); color: var(--team-ink); }
-.jp-dd-wager { display: flex; flex-direction: row; align-items: center; gap: 1.2vw; font-size: 3vh; font-weight: 700; }
-.jp-dd-wager input { width: 6.5em; font-size: 4vh; font-weight: 800; padding: 1vh 1vw; }
-.jp-dd-wager small { color: var(--muted); font-size: 2.4vh; }
-
 /* Clue clock: a bar that drains. */
 .jp-clock { --left: 100%; width: min(60vw, 80vh); height: 1.4vh; border-radius: 1vh; background: var(--surface); overflow: hidden; }
 .jp-clock-fill { height: 100%; width: var(--left); background: var(--mint); border-radius: inherit; transition: width .1s linear; }
@@ -341,9 +332,13 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-cat-list { display: flex; flex-direction: column; gap: 1vh; }
 .jp-cat-row {
   display: flex; align-items: center; justify-content: space-between; gap: 2vw;
-  padding: 1.3vh 1.6vw; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+  padding: .8vh 1.6vw; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
 }
-.jp-cat-name { font-family: var(--label); font-weight: 600; font-size: 3vh; letter-spacing: .05em; text-transform: uppercase; }
+.jp-cat-row .btn { flex: none; }
+/* The note shares the name's line, cut short if it must be, so six rows always fit. It's shown in full with each clue. */
+.jp-cat-text { display: flex; align-items: baseline; gap: 1.2vw; min-width: 0; }
+.jp-cat-text .jp-cat-note { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.jp-cat-name { font-family: var(--label); font-weight: 600; font-size: 5vh; line-height: 1.1; letter-spacing: .05em; text-transform: uppercase; }
 .jp-setup-side { display: flex; flex-direction: column; gap: 3vh; }
 .jp-teams { display: flex; flex-direction: column; gap: 1.2vh; align-items: flex-start; }
 .jp-names { display: grid; grid-template-columns: 1fr; gap: 1vh; width: 100%; }
@@ -352,10 +347,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   flex: none; width: 4vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: var(--team); color: var(--team-ink); font-weight: 800; font-size: 2.2vh;
 }
-.jp-name-box input { flex: 1; min-width: 0; font-size: 2.6vh; font-weight: 800; color: var(--team); border-color: var(--team); }
-.jp-buzz-join { display: flex; gap: 1.6vw; align-items: center; }
-.jp-buzz-join .qr { width: 22vh; flex: none; }
-.jp-buzz-url { font-size: 2.6vh; font-weight: 800; margin: .6vh 0 1vh; overflow-wrap: anywhere; }
+.jp-name-box b { flex: 1; min-width: 0; font-size: 3.2vh; color: var(--team); }
 
 .jp-final-cat { font-family: var(--label); font-weight: 600; font-size: 8vh; letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
 .jp-final-tip { font-size: 3.2vh; margin: 0; }
@@ -367,19 +359,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
   background: radial-gradient(closest-side, var(--bg) 78%, transparent 80%), conic-gradient(var(--surface-2) var(--done), var(--gold) 0);
 }
 .jp-timer.up { color: var(--coral); font-size: 4vh; }
-.jp-final-entry { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4vh 2vw; }
-.jp-final-team { display: flex; align-items: center; gap: 1vw; padding: 1.4vh 1.6vw; border-radius: 14px; background: var(--surface); border: 2px solid var(--line); }
-.jp-final-team { border-color: var(--team); }
-.jp-final-team small { color: var(--muted); }
-.jp-final-team input { width: 9em; padding: 8px 12px; font-size: 2.6vh; }
 
-.jp-controls { display: flex; align-items: center; gap: 1.2vw; min-height: 7vh; transition: opacity .4s; }
-/* The host's buttons and hints fade away while nobody touches the mouse, keyboard
-   or a controller (brand.js), so the TV shows only the game; they come back on
-   the first touch, and stay while a controller's cursor is on one of them. */
-body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
-.jp-controls .spacer { flex: 1; }
-.jp-hint { color: var(--muted); font-size: 2.4vh; }
 .jp .btn { font-size: 2.4vh; padding: 1.4vh 1.8vw; display: inline-flex; align-items: center; gap: .8vw; }
 .btn.small { padding: 8px 14px; font-size: 16px; }
 .jp .btn.small { font-size: 2vh; padding: 1vh 1.2vw; }
@@ -528,10 +508,6 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 
 /* Game controllers (gamepad.js) ------------------------------------------------- */
 
-/* The judge's cursor: thick and gold, readable from the couch. */
-.pad-focus, .pad-focus:focus { outline: .6vh solid var(--gold); outline-offset: .4vh; }
-.jp-cell.value.pad-focus { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); color: var(--bg); }
-
 .pad-lobby {
   position: fixed; inset: 0; z-index: 50;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
@@ -638,6 +614,7 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 .sv-mult { color: var(--gold); }
 .sv-question { text-align: center; font-size: 5vh; font-weight: 800; line-height: 1.15; text-wrap: balance; padding: 0 4vw; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
 .sv-question.long { font-size: 4vh; }
+.sv-question.unread { color: var(--muted); }
 .sv-middle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2vw; min-height: 0; }
 .sv-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1vh 1vw; min-height: 0; }
 
@@ -705,22 +682,114 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 @keyframes sv-flip { from { transform: perspective(60vh) rotateX(-90deg); } }
 @keyframes sv-glow { from { box-shadow: 0 0 0 .4vh var(--gold), 0 0 4vh var(--gold); } }
 
-/* The judge's card (card.js), on a phone */
-.card-question { font-size: 22px; font-weight: 800; line-height: 1.25; display: flex; flex-direction: column; gap: 4px; }
-.card-question small { font-size: 14px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
-.card-phase { margin: 0; color: var(--gold); font-weight: 700; }
-.card-answers { display: flex; flex-direction: column; gap: 8px; }
-.card-answer {
-  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; cursor: pointer; text-align: left;
-  background: var(--surface); border: 1px solid var(--line); font-size: 19px; font-weight: 700;
+/* The judge's phone (judge.js) -------------------------------------------------
+   Fixed layout, no page scrolling: the next step is always at the bottom, under the
+   thumb. Only the middle scrolls, on a small phone. */
+.awake { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: fill; z-index: -1; opacity: .01; pointer-events: none; }
+.judge-page { overflow: hidden; overscroll-behavior: none; background: transparent; touch-action: manipulation; }
+html:has(.judge-page) { background: var(--bg); }
+.host {
+  height: 100dvh; max-width: 560px; margin: 0 auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 8px); gap: 10px;
+  font-size: 17px; user-select: none; -webkit-user-select: none;
 }
-.card-answer:disabled { opacity: .4; cursor: default; }
-.card-answer.up { opacity: .4; text-decoration: line-through; }
-.card-rank { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--bg); color: var(--gold); font-size: 15px; }
-.card-text { flex: 1; }
-.card-answer b { color: var(--gold); }
-.card-row { display: flex; gap: 10px; }
-.card-row .btn { flex: 1; }
+.host button { cursor: pointer; }
+.host-scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.host-score { background: var(--text); color: var(--ink); border-radius: 8px; border-left: 6px solid var(--team); padding: 4px 6px; min-width: 0; }
+.host-score span { display: block; font-size: 12px; font-weight: 800; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-score b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.host-score.lit { box-shadow: 0 0 0 3px var(--team); }
+/* What to do now. In the color of the team it's about. */
+.host-cue {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 12px; background: var(--team, var(--gold)); color: var(--team-ink, var(--ink)); font-size: 21px; font-weight: 900; line-height: 1.15;
+}
+.host-top { display: flex; flex-direction: column; gap: 6px; }
+/* A line to say to the room, if the judge wants it. */
+.host-say { margin: 0; padding: 0 4px; font-size: 17px; font-style: italic; line-height: 1.25; color: var(--text); }
+.host-rules { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 14px; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.host-clock { flex: none; font-size: 26px; font-variant-numeric: tabular-nums; }
+.host-body { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.host-body h2 { margin: 8px 0 0; font-size: 14px; color: var(--muted); font-weight: 700; }
+.host-note { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.host-read { font-size: 25px; font-weight: 800; line-height: 1.25; }
+.host-read small, .host-answer small { display: block; font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+.quarrel .host-read { font-size: 21px; }
+.host-answer { padding: 10px 14px; border-radius: 12px; border: 2px solid var(--gold); color: var(--gold); font-size: 25px; font-weight: 800; line-height: 1.2; }
+/* Peril's board: each category over its five values, so any square is one tap. */
+.host-board { display: flex; flex-direction: column; justify-content: space-between; flex: 1; gap: 6px; }
+.host-column > span { font-size: 14px; font-weight: 800; display: block; margin-bottom: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-column > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.host-column button { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--gold); font-size: 18px; font-weight: 800; padding: 0; }
+.host-column button:disabled { background: transparent; border-style: dashed; }
+.host-column .on, .host-answers .on { background: var(--gold); color: var(--ink); }
+.host-answers .on b, .host-answers .on i { color: var(--ink); }
+/* Household Quarrel's answers: tap the one they said. */
+.host-answers { display: flex; flex-direction: column; gap: 5px; flex: 1 0 auto; }
+.host-answers button {
+  display: flex; align-items: center; gap: 10px; flex: 1 0 36px; max-height: 52px; padding: 4px 12px; text-align: left; line-height: 1.1; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 18px; font-weight: 700;
+}
+.host-answers b { color: var(--gold); width: 1.2em; }
+.host-answers span { flex: 1; }
+.host-answers i { font-style: normal; color: var(--gold); }
+.host-answers button:disabled { background: transparent; }
+.host-answers .up { opacity: .4; text-decoration: line-through; }
+.host-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 8px; }
+.host-teams:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }   /* four teams: two and two */
+.host-team { min-height: 48px; border-radius: 10px; border: 2px solid var(--team); background: transparent; color: var(--team); font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
+.host-team.on { background: var(--team); color: var(--team-ink); }
+.host-team:disabled { opacity: .3; text-decoration: line-through; }
+.host-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--surface); }
+.host-row span { flex: 1; font-weight: 700; min-width: 0; }
+.host-row span + span { flex: none; color: var(--muted); padding-right: 8px; }
+.host-row button, .host-add, .host-choice button {
+  min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 15px;
+}
+.host-dot { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--team); color: var(--team-ink); font-size: 14px; }
+.host-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.host-choice button { min-height: 48px; font-size: 16px; }
+.host-choice .on { border: 2px solid var(--gold); color: var(--gold); }
+.host-amount { display: grid; grid-template-columns: 72px 1fr 72px; gap: 8px; }
+.host-amount button { font-size: 34px; font-weight: 800; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+.host-amount input { width: 100%; text-align: center; font-size: 34px; font-weight: 800; padding: 8px; appearance: textfield; -moz-appearance: textfield; }
+.host-amount input::-webkit-inner-spin-button { display: none; }
+.host-foot { display: flex; flex-direction: column; gap: 8px; }
+.host-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.host-btn {
+  min-height: 78px; padding: 8px; border-radius: 16px; border: 0; background: var(--gold); color: #1d1400; font-size: 23px; font-weight: 900; line-height: 1.1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+}
+.host-btn small { font-size: 13px; font-weight: 700; }
+.host-btn.good { background: var(--mint); color: #04200f; }
+.host-btn.bad { background: var(--coral); color: #2a0710; }
+.host-btn.wait { background: transparent; color: var(--muted); border: 2px dashed var(--line); font-size: 17px; font-weight: 700; }
+.host-btn.ghost { background: var(--surface); color: var(--text); border: 2px solid var(--line); font-size: 19px; }
+.host-btn:active, .host-team:active, .host-column button:active, .host-answers button:active { filter: brightness(1.25); }
+.host-extra { display: flex; justify-content: space-between; gap: 10px; min-height: 46px; }
+.host-extra button { border: 0; background: transparent; color: var(--muted); font-size: 16px; font-weight: 700; padding: 4px 10px; }
+.host-extra .host-undo { display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 6px 12px; }
+.host-undo small { font-size: 14px; font-weight: 600; }
+.host.stepping .host-actions { animation: host-step var(--hold, .35s) ease-in both; }
+@keyframes host-step { from { opacity: .25; } }
+.host-flash { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: 150px; padding: 14px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 800; text-align: center; }
+.judge-page .ask-box { width: min(92vw, 460px); max-width: none; padding: 20px 16px; }
+.judge-page .ask-question { font-size: 21px; font-weight: 800; margin: 0 0 16px; }
+.judge-page .ask-buttons { gap: 12px; }
+.judge-page .ask .btn { font-size: 18px; padding: 16px; }
+
+/* The judge's code on the TV: big in setup, small in the corner if their phone drops mid-game (phones.js). */
+.judge-join { display: flex; align-items: center; gap: 1.6vw; padding: 1.6vh; border: .5vh solid var(--gold); border-radius: 2vh; background: color-mix(in srgb, var(--gold) 10%, var(--bg)); }
+.judge-join .qr { width: 21vh; flex: none; }
+.judge-join h3 { margin: 0 0 .8vh; font-family: var(--display); font-weight: 400; font-size: 3.4vh; line-height: 1.1; color: var(--gold); }
+.judge-join p { margin: 0 0 .8vh; font-size: 2.4vh; font-weight: 700; }
+.judge-join small { font-size: 2vh; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.judge-join.here { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, var(--bg)); }
+.judge-join.here h3 { color: var(--mint); }
+.judge-lost { position: fixed; z-index: 30; right: 2vw; bottom: 3vh; max-width: 44vw; }
+.judge-lost .qr { width: 17vh; }
+.jp-backup { display: flex; align-items: center; gap: 1.2vw; font-size: 2.1vh; color: var(--muted); }
+.jp-backup .qr { width: 12vh; flex: none; padding: .7vh; border-radius: 1vh; }
 
 @media (prefers-reduced-motion: reduce) {
   .sv-tile.flip, .fx-xs span { animation: none; }
@@ -731,15 +800,7 @@ body.idle .jp-controls:not(:has(.pad-focus)) { opacity: 0; }
 .phones.none { background: transparent; color: var(--muted); font-weight: 600; }
 .phones.pop { animation: pop .6s cubic-bezier(.2, 1.6, .4, 1); }
 
-/* Household Quarrel setup: the players' QR bottom left, the judge's bottom right, far apart. */
-.sv-rules, .sv .jp-setup-side { min-height: 0; }
-.sv .jp-setup-side { display: flex; flex-direction: column; }
-.sv-join-bottom { margin-top: auto; }
-.sv-join-title { font-family: var(--display); font-weight: 800; font-size: 3.6vh; text-transform: uppercase; line-height: 1.1; margin-bottom: .6vh; }
-/* The judge's card code: gold frame and heading, so no player scans it by mistake. */
-.sv-join.judge { border: .5vh solid var(--gold); border-radius: 2vh; padding: 1.6vh; background: color-mix(in srgb, var(--gold) 10%, transparent); }
-.sv-join.judge .sv-join-title { color: var(--gold); }
-.sv-join.judge .jp-muted { color: var(--text); font-weight: 700; }
+.sv-rules { min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }
 
 /* ---------- Cabinet of Challenge (roulette.html) ---------- */

@@ -262,32 +262,32 @@ Peril is the first thing to build (decided 2026-11-22). The rest of the night ca
 
 ### 6.1 Where the clues come from
 
-- A public dataset of real quiz-show clues ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset), about 554,000 clues, 1984–2026). Every clue is an open question with a real category and dollar value, already cleaned of clues that need pictures or audio.
+- A public dataset of real quiz-show clues ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset), about 554,000 clues, 1984–2026). Every clue is an open question with a real category and dollar value, mostly cleaned of clues that need pictures or audio; the import drops the ones that slipped through, by their wording ("seen here").
 - The app downloads the file the first time it's needed and keeps it in `data/` (gitignored). No clues are ever committed to the repo.
 - Multiple-choice trivia sites (Open Trivia DB, The Trivia API) were tried and rejected: their questions are written for multiple choice, and the ones left after filtering were often ambiguous or obscure.
 - The public demo (M4) uses a small sample board written for the repo, not dataset clues.
 
 ### 6.2 Making a board
 
-- **New board** picks 6 categories, each a full set of 5 clues from one real episode. Defaults: seasons from 2015 on, Single Peril clues (easier). Options: Double Peril (harder), or Kids/Teen tournament clues.
-- Values are shown as $200–$1000 whatever they were on air.
+- **New board** picks 5 categories, each from one real episode. **Easier** (the default since the 2026-12-25 test night, when first-round clues proved too hard) draws from a hand-picked easy list, mostly the show's kids' games; **Mixed** is three of those and two first-round; **Harder** is first and second round, seasons from 2015 on.
+- The board is **5 categories of 4 clues** (20 in all; the show's 30 ran long on the test night), $200 to $800 whatever they were on air. The hardest clue of each real category is left out.
 - Before play, the board setup shows **category names only**, never clues, and any category can be re-rolled. Whoever sets it up can still play.
 - The board is saved in the database when play starts, so a refresh or restart never loses it.
 
 ### 6.3 Playing
 
 - **Two to six teams**, named at the start (default *Team 1*, *Team 2*; add or remove teams before the board starts, rename any time). Scores are per team, shown on the TV.
-- **The laptop runs the board** (mouse and keyboard). Phones never show a clue or an answer.
-- Click a clue: the TV shows it and the buzzers open.
-- **Buzzers:** the first team in locks the others out. The buzz window is the time to read the clue (2 words a second) plus 10 seconds; the server refuses later buzzes. Ways to buzz:
-  - a phone buzzer page (`/buzz`): pick your team, one big button;
-  - laptop keys `1`–`6` (by team number), which also work with cheap USB or Bluetooth arcade buttons that type a key.
-- The team that buzzed gives **one** answer out loud, with an 11-second clock on screen (shown only; the laptop judges). Click **Reveal**, the TV shows the correct response, then click **Right** (+value) or **Wrong** (−value). No steals: the answer is already on screen. If nobody buzzes, Reveal and **No points**.
-- Keys: `1`–`6` buzz, Space reveals, `R` right, `W` wrong, `N` no points, Esc cancels an accidental buzz, `U` undoes.
-- **Undo** for the last scoring click.
-- **Double Troubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The laptop picks the team that plays it (we don't track who picks clues; the last team to get one right is suggested) and its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers, and right or wrong is worth the wager. Esc goes back to change the team or wager.
-- **Final Peril** (from the same dataset): each team writes a wager and an answer on paper; the laptop enters both after the reveal.
-- Later: Double Trouble.
+- **A judge runs the game from their phone** (`/judge`): someone who hosts and doesn't play (decided 2026-12-25, after a test night where the job was split between a controller, the TV and a phone). The TV only shows the game. The page has the clue and its response, one instruction and one big button per step, and follows the TV from game to game.
+- The judge opens a square: the TV shows the clue, with the buzzers closed while the judge reads it out. Then the judge opens the buzzers for 15 seconds.
+- **Buzzers:** the first team in locks the others out; the server refuses early and late buzzes. Ways to buzz:
+  - a game controller (any face button), the main way: phones fall asleep and drop off;
+  - a phone buzzer page (`/buzz`) as a backup: pick your team, one big button;
+  - keys `1`–`6` on the TV's computer (by team number), for arcade buttons that type a key;
+  - the judge taps the team that was first, any time, if a buzzer fails.
+- The team that buzzed gives **one** answer out loud, with a 16-second clock on screen (shown only; the judge decides). **Right** (+value) puts the response on the TV. **Wrong** (−value) opens a **steal**: the other teams get a fresh 15 seconds, one answer each. Once every team has missed, or the judge says nobody knows, the response goes up.
+- **Mistakes:** the judge is performing, so slips are expected. Anything the room can't un-see (a square, an answer) takes two taps in two places; a tap right after a step doesn't count; **Undo** steps back exactly one thing, on any step, and says what it will be, even a new game started by accident; **Fix a score** adds or takes away points by hand.
+- **Double Troubles:** two per board, in different columns, never in the top row and more often in the lower ones; hidden from every screen until picked. The team whose turn it was plays it (the judge says who goes first, then the last team to get one right picks; either can be changed), and the judge enters its wager: $5 up to the team's score, or up to $1,000 if that's more. The clue then shows with no buzzers and no steal, and right or wrong is worth the wager.
+- **Final Peril** (from the same dataset): each team writes a wager and an answer on paper; the judge enters both after the reveal, one team at a time.
 
 ## 7. Tech
 

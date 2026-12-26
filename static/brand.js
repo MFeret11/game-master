@@ -10,22 +10,6 @@ import { h } from "/static/live.js";
 // word, as on the title screen, the menu art and the casino cabinet).
 export const gmMark = () => h("span", { class: "gm-mark" }, "GAMEMASTER");
 
-// The host's buttons and hints (.jp-controls) fade away after this long with no
-// mouse, keyboard or judge's controller (gamepad.js sends gm-judge-press; moving
-// its cursor also moves the focus, so focusin counts too), and come back on the
-// next touch. The styles are in styles.css (body.idle).
-const IDLE_MS = 6000;
-let idleTimer = 0;
-function awake() {
-  document.body.classList.remove("idle");
-  clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => document.body.classList.add("idle"), IDLE_MS);
-}
-for (const event of ["pointermove", "pointerdown", "keydown", "focusin", "wheel", "gm-judge-press"]) {
-  addEventListener(event, awake, { passive: true, capture: true });
-}
-awake();
-
 // The score bar's logo: GAMEMASTER, then the game's name (one line per item in lines).
 export const gameLogo = (...lines) =>
   h("div", { class: "jp-logo" }, gmMark(),

@@ -5,8 +5,9 @@ plus a group's own data/survey.yaml if there is one (see load_questions).
 
 A game is a few rounds, one question each:
 
-    face-off   one player from each team at the front; the question is read,
-               the first to buzz answers. The #1 answer wins the face-off on
+    face-off   one player from each team at the front; the judge reads the
+               question out, then puts it on the TV (show_question). The first
+               to buzz answers, even mid-question. The #1 answer wins the face-off on
                the spot; anything else, and the other player answers: the
                higher answer on the board wins. Both miss, and the next pair
                comes up to buzz. The judge puts up each answer (or a miss);
@@ -26,8 +27,9 @@ team with the most points wins. A tie goes to sudden death: one more question,
 a face-off only, where just the #1 answer counts; the team that says it takes
 its points times SUDDEN_DEATH_MULTIPLIER.
 
-Nothing about a round is stored but its moves (survey_move): the state is
-replayed from them, so undo is deleting the last move. Every action is one
+Nothing about a round is stored but its moves (survey_move) and whether its
+question has been shown: the state is replayed from the moves, so undo is
+deleting the last one (a question already shown stays up). Every action is one
 transaction that bumps the party version (via party._event), so every screen
 redraws and a restart loses nothing.
 """
@@ -54,6 +56,7 @@ MULTIPLIERS = (3, 2)                   # the last round counts triple, the one b
 STRIKES_TO_STEAL = 3
 MIN_ANSWERS, MAX_ANSWERS = 4, 8        # the board has 8 slots
 SUDDEN_DEATH_MULTIPLIER = 3
+MAX_FIX = 1000                         # a score fix bigger than this is a typo
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -281,6 +284,21 @@ def buzz(conn, party_id: int, team: int) -> bool:
     return True
 
 
+def show_question(conn, party_id: int) -> None:
+    """The judge has read the question out: put it on the TV. Pressing it again changes nothing."""
+    game, rnd, state = _playing(conn, party_id)
+    if _question_shown(rnd, state):
+        return
+    with transaction(conn):
+        conn.execute("UPDATE survey_round SET question_shown = 1 WHERE id = ?", (rnd["id"],))
+        _event(conn, party_id, None, "survey_question", "The question is up")
+
+
+def _question_shown(rnd: sqlite3.Row, state: Round) -> bool:
+    """Up once the judge shows it, or once the face-off is won, in case they forgot."""
+    return bool(rnd["question_shown"]) or state.phase != "faceoff"
+
+
 def reveal(conn, party_id: int, rank: int) -> None:
     """Put an answer up. Before the round is over it scores; after, it's just shown."""
     game, rnd, state = _playing(conn, party_id)
@@ -390,6 +408,17 @@ def _end_game(conn, bank: list[Question], game, party_id: int, rnd) -> None:
     _event(conn, party_id, None, "survey_done", "Household Quarrel: final scores")
 
 
+def fix_score(conn, party_id: int, team: int, amount: int) -> None:
+    """The judge puts a score right by hand: amount is added (negative: taken away)."""
+    game = _game(conn, party_id, "rounds", "done")
+    name = _team_name(conn, game["id"], team)
+    if not isinstance(amount, int) or not amount or abs(amount) > MAX_FIX:
+        raise ActionError("Pick an amount first.", "bad_amount")
+    with transaction(conn):
+        conn.execute("INSERT INTO survey_fix (game_id, team, delta) VALUES (?, ?, ?)", (game["id"], team, amount))
+        _event(conn, party_id, None, "survey_fix", f"Score fixed: {name} {amount:+}")
+
+
 # Undo ----------------------------------------------------------------------------------------
 
 
@@ -403,7 +432,11 @@ def undo(conn, party_id: int) -> None:
 
 def _undo_rounds(conn, game) -> str:
     if game["status"] == "setup":
-        raise ActionError("Nothing to undo.", "nothing_to_undo")
+        if not _game_before(conn, game):
+            raise ActionError("Nothing to undo.", "nothing_to_undo")
+        # A new game started by mistake: the last one comes back as it was.
+        conn.execute("DELETE FROM survey_game WHERE id = ?", (game["id"],))
+        return UNDO_NEW_GAME
     if game["status"] == "done":
         # Back to the last round. (After ending early, "End the game here" ends it again.)
         conn.execute("UPDATE survey_game SET status = 'rounds' WHERE id = ?", (game["id"],))
@@ -415,9 +448,10 @@ def _undo_rounds(conn, game) -> str:
     if last:
         conn.execute("DELETE FROM survey_move WHERE id = ?", (last["id"],))
         return last["kind"]
-    if rnd["number"] == 1:
-        raise ActionError("Nothing to undo.", "nothing_to_undo")
     conn.execute("DELETE FROM survey_round WHERE id = ?", (rnd["id"],))
+    if rnd["number"] == 1:
+        conn.execute("UPDATE survey_game SET status = 'setup' WHERE id = ?", (game["id"],))
+        return "back to setup"
     return "back to the last round"
 
 
@@ -441,11 +475,13 @@ def scores(conn, game_id: int) -> dict[int, int]:
         state = _state(conn, rnd)
         if state.winner:
             totals[state.winner] += state.bank * rnd["multiplier"]
+    for fix in conn.execute("SELECT team, delta FROM survey_fix WHERE game_id = ?", (game_id,)):
+        totals[fix["team"]] += fix["delta"]
     return totals
 
 
 def view(conn, party_id: int) -> dict | None:
-    """What every screen draws. An answer's words and points are only in it once it's up."""
+    """What every screen draws. The question and each answer are only in it once they're up."""
     game = current_game(conn, party_id)
     if not game:
         return None
@@ -458,7 +494,7 @@ def view(conn, party_id: int) -> dict | None:
         "teams": [{"team": t["team"], "name": t["name"], "score": totals[t["team"]]} for t in teams(conn, game["id"])],
         "round": None,
         "winners": [],
-        "can_undo": _can_undo(conn, game),
+        "undo": _undo_words(conn, game),      # what the judge's Undo would do, or None
     }
     if game["status"] in ("rounds", "done"):
         rnd = _current_round(conn, game["id"])
@@ -481,12 +517,14 @@ def card(conn, party_id: int) -> dict | None:
 def _round_view(conn, rnd, rounds: int, secret: bool) -> dict:
     answers = _answers(conn, rnd["id"])
     state = _state(conn, rnd, answers)
+    shown = _question_shown(rnd, state)
     return {
         "number": rnd["number"],
         "of": rounds,
         "multiplier": rnd["multiplier"],
         "sudden_death": bool(rnd["sudden_death"]),
-        "question": rnd["question"],
+        "question": rnd["question"] if shown or not secret else None,
+        "question_shown": shown,
         "phase": state.phase,
         "buzzed": state.buzzed,
         "answering": state.answering,
@@ -585,13 +623,26 @@ def _add_round(conn, bank: list[Question], game, number: int, sudden_death: bool
         )
 
 
-def _can_undo(conn, game) -> bool:
+UNDO_NEW_GAME = "back to the game before"
+UNDO_WORDS = {"buzz": "cancel the buzz", "reveal": "take that answer down",
+              "strike": "that wasn't a miss", "control": "play or pass again"}
+
+
+def _undo_words(conn, game) -> str | None:
     if game["status"] == "setup":
-        return False
-    if game["status"] != "rounds":
-        return True
+        return UNDO_NEW_GAME if _game_before(conn, game) else None
+    if game["status"] == "done":
+        return "back to the last round"
     rnd = _current_round(conn, game["id"])
-    return rnd["number"] > 1 or bool(_moves(conn, rnd["id"]))
+    moves = _moves(conn, rnd["id"])
+    if moves:
+        return UNDO_WORDS[moves[-1]["kind"]]
+    return "back to the last round" if rnd["number"] > 1 else "back to setup"
+
+
+def _game_before(conn, game) -> bool:
+    return conn.execute("SELECT 1 FROM survey_game WHERE party_id = ? AND id < ?",
+                        (game["party_id"], game["id"])).fetchone() is not None
 
 
 def _other(team: int | None) -> int | None:

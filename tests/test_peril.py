@@ -86,14 +86,14 @@ def test_import_cleans_escapes_and_host_notes(data_dir):
 # Board -----------------------------------------------------------------------
 
 
-def test_mixed_board_has_three_of_each_and_board_values(game):
+def test_harder_board_mixes_both_rounds_and_has_board_values(game):
     conn, db, party_id = game
-    peril.new_game(conn, db, party_id)
+    peril.new_game(conn, db, party_id, "harder")
     view = peril.view(conn, party_id)
     names = [c["name"] for c in view["categories"]]
-    assert len(names) == 6
-    assert sum(n.startswith("DOUBLE") for n in names) == 3
-    assert all([c["value"] for c in cat["clues"]] == [200, 400, 600, 800, 1000] for cat in view["categories"])
+    assert len(names) == 5
+    assert sum(n.startswith("DOUBLE") for n in names) == 2
+    assert all([c["value"] for c in cat["clues"]] == [200, 400, 600, 800] for cat in view["categories"])
 
 
 def test_setup_never_sends_clue_text(game):
@@ -110,9 +110,9 @@ def test_reroll_swaps_one_category_for_a_new_one_of_the_same_level(game):
     before = [c["name"] for c in peril.view(conn, party_id)["categories"]]
     peril.reroll(conn, db, party_id, 2)
     after = [c["name"] for c in peril.view(conn, party_id)["categories"]]
-    assert after[2] != before[2] and after[2].startswith("DOUBLE")
+    assert after[2] != before[2] and after[2][:6] == before[2][:6]
     assert after[:2] == before[:2] and after[3:] == before[3:]
-    assert len(set(after)) == 6
+    assert len(set(after)) == 5
 
 
 def test_categories_never_repeat_across_boards(game):
@@ -121,7 +121,7 @@ def test_categories_never_repeat_across_boards(game):
     for _ in range(2):
         peril.new_game(conn, db, party_id, "easier")
         seen += [c["name"] for c in peril.view(conn, party_id)["categories"]]
-    assert len(seen) == len(set(seen)) == 12
+    assert len(seen) == len(set(seen)) == 10
     with pytest.raises(ActionError):  # only 13 single categories exist
         peril.new_game(conn, db, party_id, "easier")
 
@@ -199,13 +199,13 @@ def test_three_teams_buzz_score_and_tie(game):
     conn, db, party_id = started(game, ("Sharks", "Jets", "Owls"))
     # Team 3 gets the $400 clue, team 1 the $800 one; team 2 is always too slow.
     for team, row in ((3, 1), (1, 3)):
-        peril.open_clue(conn, party_id, first_clue(conn, party_id, row)["id"])
+        ready_clue(conn, party_id, first_clue(conn, party_id, row)["id"])
         with pytest.raises(ActionError):
             peril.buzz(conn, party_id, 4)             # no such team
         assert peril.buzz(conn, party_id, team) is True
         assert peril.buzz(conn, party_id, 2) is False
-        peril.reveal(conn, party_id)
         peril.judge(conn, party_id, True)
+        peril.back_to_board(conn, party_id)
     assert scores_by_team(conn, party_id) == {1: 800, 2: 0, 3: 400}
 
     peril.start_final(conn, db, party_id)
@@ -263,53 +263,118 @@ def started(game, names=("Sharks", "Jets"), double_troubles=False):
     return conn, db, party_id
 
 
+def ready_clue(conn, party_id, clue_id):
+    """The judge opens a square, reads it out and opens the buzzers (a Double Trouble waits for its wager)."""
+    peril.open_clue(conn, party_id, clue_id)
+    if peril.view(conn, party_id)["clue"]["phase"] == "reading":
+        peril.open_buzzers(conn, party_id)
+
+
 def scores_by_team(conn, party_id):
     return {t["team"]: t["score"] for t in peril.view(conn, party_id)["teams"]}
 
 
-def test_first_buzz_wins_and_response_hidden_until_reveal(game):
+def test_first_buzz_wins_and_response_hidden_until_judged(game):
     conn, _, party_id = started(game)
     clue = first_clue(conn, party_id, 2)
-    peril.open_clue(conn, party_id, clue["id"])
+    ready_clue(conn, party_id, clue["id"])
     view = peril.view(conn, party_id)
     assert view["clue"]["text"].endswith("clue 3") and view["clue"]["response"] is None
+    with pytest.raises(ActionError):
+        peril.judge(conn, party_id, True)   # nobody has buzzed
     assert peril.buzz(conn, party_id, 2) is True
     assert peril.buzz(conn, party_id, 1) is False
     assert peril.view(conn, party_id)["clue"]["buzzed"] == 2
-    with pytest.raises(ActionError):
-        peril.judge(conn, party_id, True)   # must reveal first
-    peril.reveal(conn, party_id)
-    assert peril.view(conn, party_id)["clue"]["response"].endswith("response 3")
+    assert peril.view(conn, party_id)["clue"]["response"] is None
     peril.judge(conn, party_id, True)
-    view = peril.view(conn, party_id)
+    shown = peril.view(conn, party_id)["clue"]
+    assert shown["response"].endswith("response 3") and shown["winner"] == 2
     assert scores_by_team(conn, party_id) == {1: 0, 2: 600}
+    peril.back_to_board(conn, party_id)
+    view = peril.view(conn, party_id)
     assert view["clue"] is None and view["categories"][0]["clues"][2]["done"]
-    assert view["clues_left"] == 29
+    assert view["clues_left"] == 19 and view["next_team"] == 2
+
+
+def test_nobody_can_buzz_until_the_judge_opens_the_buzzers(game):
+    conn, _, party_id = started(game)
+    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    assert peril.view(conn, party_id)["clue"]["phase"] == "reading"
+    assert peril.buzz(conn, party_id, 1) is False
+    peril.open_buzzers(conn, party_id)
+    assert peril.buzz(conn, party_id, 1) is True
+    with pytest.raises(ActionError):
+        peril.open_buzzers(conn, party_id)
+
+
+def test_the_judge_can_give_more_time(game, monkeypatch):
+    clock = FakeClock()
+    monkeypatch.setattr(peril, "now", clock)
+    conn, _, party_id = started(game)
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    clock.t += 60
+    assert peril.buzz(conn, party_id, 1) is False
+    peril.open_buzzers(conn, party_id)
+    assert peril.buzz(conn, party_id, 1) is True
+
+
+def test_a_score_can_be_fixed_by_hand_without_upsetting_undo_or_final_peril(game):
+    conn, db, party_id = started(game)
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    peril.buzz(conn, party_id, 1)
+    peril.judge(conn, party_id, True)                          # Sharks 400
+    peril.back_to_board(conn, party_id)
+    peril.fix_score(conn, party_id, 2, 600)
+    peril.fix_score(conn, party_id, 1, -100)
+    assert points(conn, party_id) == [300, 600]
+    peril.undo(conn, party_id)                                 # still the last clue, not the fix
+    peril.undo(conn, party_id)
+    assert points(conn, party_id) == [-100, 600]
+    for bad in (0, None, 10 ** 9):
+        with pytest.raises(ActionError):
+            peril.fix_score(conn, party_id, 1, bad)
+    peril.judge(conn, party_id, True)
+    peril.back_to_board(conn, party_id)
+    peril.start_final(conn, db, party_id)
+    peril.show_final_clue(conn, party_id)
+    peril.reveal_final(conn, party_id)
+    assert peril.view(conn, party_id)["final"]["scored"] == []
+
+
+def test_a_new_game_started_by_mistake_can_be_taken_back(game):
+    conn, db, party_id = started(game)
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    peril.buzz(conn, party_id, 1)
+    peril.judge(conn, party_id, True)
+    before = peril.view(conn, party_id)
+    peril.new_game(conn, db, party_id)
+    peril.undo(conn, party_id)
+    assert peril.view(conn, party_id) == before
 
 
 def test_wrong_answer_costs_the_value(game):
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id, 4)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id, 3)["id"])
     peril.buzz(conn, party_id, 1)
-    peril.reveal(conn, party_id)
     peril.judge(conn, party_id, False)
-    assert peril.scores(conn, peril.current_game(conn, party_id)["id"])[1] == -1000
+    assert peril.scores(conn, peril.current_game(conn, party_id)["id"])[1] == -800
 
 
 def test_a_played_clue_shows_who_won_it(game):
     conn, _, party_id = started(game)
     right, wrong, nobody = (first_clue(conn, party_id, row)["id"] for row in (0, 1, 2))
-    peril.open_clue(conn, party_id, right)
+    ready_clue(conn, party_id, right)
     peril.buzz(conn, party_id, 2)
-    peril.reveal(conn, party_id)
     peril.judge(conn, party_id, True)
-    peril.open_clue(conn, party_id, wrong)
+    peril.back_to_board(conn, party_id)
+    ready_clue(conn, party_id, wrong)
     peril.buzz(conn, party_id, 1)
-    peril.reveal(conn, party_id)
     peril.judge(conn, party_id, False)
-    peril.open_clue(conn, party_id, nobody)
+    peril.reveal(conn, party_id)                 # nobody stole it
+    peril.back_to_board(conn, party_id)
+    ready_clue(conn, party_id, nobody)
     peril.reveal(conn, party_id)
-    peril.no_points(conn, party_id)
+    peril.back_to_board(conn, party_id)
     played = {c["id"]: c for c in peril.view(conn, party_id)["categories"][0]["clues"]}
     assert played[right]["won_by"] == 2
     assert played[wrong]["won_by"] is None and played[nobody]["won_by"] is None
@@ -318,75 +383,106 @@ def test_a_played_clue_shows_who_won_it(game):
 
 def test_nobody_buzzes_no_points(game):
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
     with pytest.raises(ActionError):
-        peril.no_points(conn, party_id)     # reveal first
+        peril.back_to_board(conn, party_id)     # reveal first
     peril.reveal(conn, party_id)
     assert peril.buzz(conn, party_id, 1) is False   # too late
-    peril.no_points(conn, party_id)
+    peril.back_to_board(conn, party_id)
     view = peril.view(conn, party_id)
     assert view["clue"] is None and all(t["score"] == 0 for t in view["teams"])
 
 
-def test_cancel_buzz_reopens(game):
+def test_undo_a_buzz_reopens(game):
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
     peril.buzz(conn, party_id, 1)
-    peril.clear_buzz(conn, party_id)
+    peril.undo(conn, party_id)
     assert peril.buzz(conn, party_id, 2) is True
 
 
 def test_one_clue_at_a_time_and_no_replays(game):
     conn, _, party_id = started(game)
     clue = first_clue(conn, party_id)
-    peril.open_clue(conn, party_id, clue["id"])
+    ready_clue(conn, party_id, clue["id"])
     with pytest.raises(ActionError):
-        peril.open_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+        ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
     peril.reveal(conn, party_id)
-    peril.no_points(conn, party_id)
+    peril.back_to_board(conn, party_id)
     with pytest.raises(ActionError):
-        peril.open_clue(conn, party_id, clue["id"])
+        ready_clue(conn, party_id, clue["id"])
 
 
-def test_undo_brings_the_clue_back_to_be_marked_again(game):
+def test_undo_steps_back_one_thing_at_a_time_and_says_what(game):
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
     peril.buzz(conn, party_id, 1)
-    peril.reveal(conn, party_id)
-    peril.judge(conn, party_id, False)
-    peril.undo(conn, party_id)
-    view = peril.view(conn, party_id)
-    assert view["teams"][0]["score"] == 0
-    assert view["clue"]["phase"] == "revealed" and view["clue"]["buzzed"] == 1
     peril.judge(conn, party_id, True)
-    assert peril.view(conn, party_id)["teams"][0]["score"] == 400
+    peril.back_to_board(conn, party_id)
+    ready_clue(conn, party_id, first_clue(conn, party_id, 2)["id"])   # a second clue nobody gets
+    peril.reveal(conn, party_id)
+    peril.back_to_board(conn, party_id)
+
+    seen = []
+    while (view := peril.view(conn, party_id))["undo"]:
+        clue = view["clue"]
+        seen.append((clue and clue["phase"], view["undo"], view["teams"][0]["score"]))
+        peril.undo(conn, party_id)
+    assert seen == [
+        (None, "back to the last clue", 400),
+        ("revealed", "hide the answer", 400),
+        ("open", "close the buzzers", 400),
+        ("reading", "wrong square", 400),
+        (None, "back to the last clue", 400),
+        ("revealed", "Sharks wasn't right", 400),
+        ("buzzed", "cancel the buzz", 0),
+        ("open", "close the buzzers", 0),
+        ("reading", "wrong square", 0),
+        (None, "back to setup", 0),
+    ]
+    assert peril.view(conn, party_id)["clues_left"] == 20 and peril.view(conn, party_id)["status"] == "setup"
+
+
+def test_undo_through_final_peril(game):
+    conn, db, party_id = started(game)
+    peril.start_final(conn, db, party_id)
+    peril.show_final_clue(conn, party_id)
+    peril.reveal_final(conn, party_id)
+    peril.score_final(conn, party_id, 1, 0, True)
+    words = []
+    while peril.view(conn, party_id)["status"] == "final":
+        words.append(peril.view(conn, party_id)["undo"])
+        peril.undo(conn, party_id)
+    assert words == ["Sharks's wager", "hide the answer", "hide the clue", "back to the board"]
+    peril.start_final(conn, db, party_id)
+    assert peril.view(conn, party_id)["final"]["phase"] == "category"
 
 
 def test_final_peril_wagers_and_winner(game):
     conn, db, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id, 4)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id, 3)["id"])
     peril.buzz(conn, party_id, 1)
-    peril.reveal(conn, party_id)
-    peril.judge(conn, party_id, True)              # left 1000, right 0
+    peril.judge(conn, party_id, True)
+    peril.back_to_board(conn, party_id)              # left 800, right 0
 
     peril.start_final(conn, db, party_id)
     view = peril.view(conn, party_id)
     assert view["status"] == "final" and view["final"]["text"] is None
-    assert [t["max_wager"] for t in view["teams"]] == [1000, 0]
+    assert [t["max_wager"] for t in view["teams"]] == [800, 0]
     peril.show_final_clue(conn, party_id)
     assert peril.view(conn, party_id)["final"]["seconds_left"] == peril.FINAL_SECONDS
     assert peril.view(conn, party_id)["final"]["response"] is None
     peril.reveal_final(conn, party_id)
 
     with pytest.raises(ActionError):
-        peril.score_final(conn, party_id, 1, 1001, True)
+        peril.score_final(conn, party_id, 1, 801, True)
     peril.score_final(conn, party_id, 1, 700, False)
     with pytest.raises(ActionError):
         peril.score_final(conn, party_id, 1, 100, True)   # once per team
     peril.score_final(conn, party_id, 2, 0, True)
     view = peril.view(conn, party_id)
     assert view["status"] == "done"
-    assert [t["score"] for t in view["teams"]] == [300, 0]
+    assert [t["score"] for t in view["teams"]] == [100, 0]
     assert view["winners"] == [1]
 
     peril.undo(conn, party_id)                     # team 2's final entry comes back
@@ -400,7 +496,7 @@ def test_game_survives_a_restart(data_dir):
     party_id = current_party(conn)["id"]
     peril.new_game(conn, db, party_id)
     peril.start(conn, party_id)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
     peril.buzz(conn, party_id, 2)
     conn.close()
 
@@ -440,11 +536,14 @@ def test_phone_buzz_over_websocket(data_dir):
             assert [t["name"] for t in state["peril"]["teams"]] == ["Sharks", "Red", "Green"]
             clue_id = state["peril"]["categories"][0]["clues"][0]["id"]
             assert post(action="open", clue_id=clue_id).status_code == 200
+            assert read_state(phone)["peril"]["clue"]["phase"] == "reading"
+            assert post(action="open_buzzers").status_code == 200
             assert read_state(phone)["peril"]["clue"]["phase"] == "open"
             phone.send_json({"type": "buzz", "team": 3})
             assert read_state(phone)["peril"]["clue"]["buzzed"] == 3
-        res = post(action="judge", right=True)
-        assert res.status_code == 409 and "Reveal" in res.json()["message"]
+        assert client.get("/api/peril/card").json()["card"]["response"]
+        res = post(action="reveal")
+        assert res.status_code == 409 and "right or wrong" in res.json()["message"]
         assert post(action="nope").status_code == 400
 
 
@@ -470,43 +569,41 @@ class FakeClock:
         return self.t
 
 
-def test_buzz_window_is_reading_time_plus_five_seconds(game, monkeypatch):
+def test_the_buzz_window_starts_when_the_judge_opens_it(game, monkeypatch):
     clock = FakeClock()
     monkeypatch.setattr(peril, "now", clock)
     conn, _, party_id = started(game)
     peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    clue = peril.view(conn, party_id)["clue"]
-    words = len(clue["text"].split())
-    window = round(words / peril.READING_WORDS_PER_SECOND, 1) + peril.BUZZ_SECONDS
-    assert clue["buzz_seconds"] == pytest.approx(window) and clue["buzz_left"] == pytest.approx(window)
+    clock.t += 60                                          # a slow reader
+    peril.open_buzzers(conn, party_id)
+    assert peril.view(conn, party_id)["clue"]["buzz_left"] == peril.BUZZ_SECONDS
 
-    clock.t += window + peril.BUZZ_GRACE_SECONDS + 0.1
+    clock.t += peril.BUZZ_SECONDS + peril.BUZZ_GRACE_SECONDS + 0.1
     assert peril.view(conn, party_id)["clue"]["buzz_left"] == 0
     assert peril.buzz(conn, party_id, 1) is False          # too late
-    peril.reveal(conn, party_id)                           # the laptop moves on as usual
-    peril.no_points(conn, party_id)
+    assert peril.buzz(conn, party_id, 1, by_judge=True)    # unless the judge says so
 
 
 def test_a_buzz_just_after_the_window_still_counts(game, monkeypatch):
     clock = FakeClock()
     monkeypatch.setattr(peril, "now", clock)
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
     clock.t += peril.view(conn, party_id)["clue"]["buzz_seconds"] + peril.BUZZ_GRACE_SECONDS / 2
     assert peril.buzz(conn, party_id, 2) is True
 
 
-def test_answer_clock_and_cancelled_buzz_reopens_for_five_seconds(game, monkeypatch):
+def test_answer_clock_and_a_cancelled_buzz_gets_a_fresh_window(game, monkeypatch):
     clock = FakeClock()
     monkeypatch.setattr(peril, "now", clock)
     conn, _, party_id = started(game)
-    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
     clock.t += 1
     peril.buzz(conn, party_id, 1)
     clock.t += 2
     clue = peril.view(conn, party_id)["clue"]
     assert clue["answer_left"] == peril.ANSWER_SECONDS - 2 and clue["buzz_left"] is None
-    peril.clear_buzz(conn, party_id)
+    peril.undo(conn, party_id)
     assert peril.view(conn, party_id)["clue"]["buzz_left"] == pytest.approx(peril.BUZZ_SECONDS)
 
 
@@ -547,14 +644,14 @@ def test_double_trouble_wager_then_clue_then_score_the_wager(game, monkeypatch):
     # Team 3 gets a normal clue right first, so it's the suggested team.
     normal = next(c for c in peril.view(conn, party_id)["categories"][0]["clues"]
                   if c["id"] not in {d["id"] for d in double_troubles(conn, party_id)})
-    peril.open_clue(conn, party_id, normal["id"])
+    ready_clue(conn, party_id, normal["id"])
     peril.buzz(conn, party_id, 3)
-    peril.reveal(conn, party_id)
     peril.judge(conn, party_id, True)
+    peril.back_to_board(conn, party_id)
     owls = scores_by_team(conn, party_id)[3]
 
     dd = double_troubles(conn, party_id)[0]
-    peril.open_clue(conn, party_id, dd["id"])
+    ready_clue(conn, party_id, dd["id"])
     clue = peril.view(conn, party_id)["clue"]
     assert clue["phase"] == "wager" and clue["double_trouble"] and clue["text"] is None
     assert clue["suggested_team"] == 3
@@ -570,22 +667,234 @@ def test_double_trouble_wager_then_clue_then_score_the_wager(game, monkeypatch):
     clue = peril.view(conn, party_id)["clue"]
     assert clue["phase"] == "buzzed" and clue["buzzed"] == 1 and clue["text"] and clue["wager"] == 1000
     assert clue["answer_seconds"] > peril.ANSWER_SECONDS            # time to read it too
-    peril.clear_buzz(conn, party_id)                              # oops, wrong team
+    peril.undo(conn, party_id)                              # oops, wrong team
     assert peril.view(conn, party_id)["clue"]["phase"] == "wager"
     peril.double_trouble_wager(conn, party_id, 2, 700)
-    peril.reveal(conn, party_id)
     peril.judge(conn, party_id, False)
+    peril.back_to_board(conn, party_id)
     assert scores_by_team(conn, party_id)[2] == -700
 
     peril.undo(conn, party_id)                                    # comes back worth the wager
     clue = peril.view(conn, party_id)["clue"]
     assert clue["phase"] == "revealed" and clue["wager"] == 700
+    peril.undo(conn, party_id)                                    # Jets weren't wrong
     peril.judge(conn, party_id, True)
     assert scores_by_team(conn, party_id)[2] == 700
-    assert peril.view(conn, party_id)["clue"] is None
 
 
 def test_daily_double_migration_keeps_boards(data_dir):
     conn = connect(data_dir / "gamemaster.db")
     assert conn.execute("PRAGMA user_version").fetchone()[0] >= 5
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
+# Steals --------------------------------------------------------------------------
+
+
+def buzzed_clue(game, team=1):
+    conn, _, party_id = started(game)
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])   # $400
+    peril.buzz(conn, party_id, team)
+    return conn, party_id
+
+
+def points(conn, party_id):
+    return [t["score"] for t in peril.view(conn, party_id)["teams"]]
+
+
+def test_a_wrong_answer_opens_a_steal_for_the_other_team(game):
+    conn, party_id = buzzed_clue(game)
+    peril.judge(conn, party_id, False)
+    clue = peril.view(conn, party_id)["clue"]
+    assert clue["phase"] == "open" and clue["missed"] == [1] and clue["response"] is None
+    assert clue["buzz_left"] == pytest.approx(peril.BUZZ_SECONDS, abs=0.5)
+    assert peril.buzz(conn, party_id, 1) is False              # one answer each
+    assert peril.buzz(conn, party_id, 1, by_judge=True) is False
+    assert peril.buzz(conn, party_id, 2) is True
+    peril.judge(conn, party_id, True)
+    assert points(conn, party_id) == [-400, 400]
+
+
+def test_once_every_team_has_missed_the_response_goes_up(game):
+    conn, party_id = buzzed_clue(game)
+    peril.judge(conn, party_id, False)
+    peril.buzz(conn, party_id, 2)
+    peril.judge(conn, party_id, False)
+    clue = peril.view(conn, party_id)["clue"]
+    assert clue["phase"] == "revealed" and clue["winner"] is None and clue["response"]
+    peril.back_to_board(conn, party_id)
+    assert points(conn, party_id) == [-400, -400]
+
+
+def test_undo_during_a_steal_takes_back_the_miss(game):
+    conn, party_id = buzzed_clue(game)
+    peril.judge(conn, party_id, False)
+    peril.reveal(conn, party_id)                               # nobody stole it
+    peril.undo(conn, party_id)                                 # hides the answer again
+    assert peril.view(conn, party_id)["clue"]["phase"] == "open"
+    peril.undo(conn, party_id)
+    clue = peril.view(conn, party_id)["clue"]
+    assert clue["phase"] == "buzzed" and clue["buzzed"] == 1 and clue["missed"] == []
+    assert points(conn, party_id) == [0, 0]
+
+
+def test_no_steal_on_a_double_trouble(game):
+    conn, _, party_id = started(game)
+    clue_id = first_clue(conn, party_id)["id"]
+    conn.execute("UPDATE peril_clue SET double_trouble = 1 WHERE id = ?", (clue_id,))
+    peril.open_clue(conn, party_id, clue_id)
+    assert peril.card(conn, party_id) is None                  # hidden until the wager is in
+    peril.double_trouble_wager(conn, party_id, 1, 500)
+    assert peril.card(conn, party_id)["response"]
+    peril.judge(conn, party_id, False)
+    assert peril.view(conn, party_id)["clue"]["phase"] == "revealed"
+    assert points(conn, party_id) == [-500, 0]
+
+
+# The judge's phone ------------------------------------------------------------------
+
+
+def test_the_judges_page_follows_the_tv_and_the_tv_knows_the_judge_is_there(data_dir):
+    with TestClient(create_app(data_dir=data_dir, port=8765)) as client:
+        assert client.get("/judge").status_code == 200
+        assert client.get("/card").url.path == "/judge"        # the old address still works
+        with client.websocket_connect("/ws") as phone:
+            assert read_state(phone)["on_tv"] is None
+            client.get("/survey")
+            assert read_state(phone)["on_tv"] == "survey"
+            client.get("/peril")
+            assert read_state(phone)["on_tv"] == "peril"
+            phone.send_json({"type": "judge"})
+            while (msg := phone.receive_json())["type"] != "phones" or not msg["judges"]:
+                pass
+            assert msg["judges"] == 1
+
+# Clues that need a picture, a clip or a sound -------------------------------------
+
+
+@pytest.mark.parametrize("text", [
+    "It's the garment being worn here",
+    "Named for this faraway city [Listen.]",
+    "Take a look at this then-young man from Wyoming",
+    "Seen on the right, this Stooge had a bowl cut",
+])
+def test_clues_that_point_at_the_shows_screen_are_spotted(text):
+    assert clues.MEDIA_CLUE.search(text)
+
+
+def test_a_clue_file_saved_before_the_filter_is_cleaned_when_opened(data_dir):
+    with sqlite3.connect(clues.db_path(data_dir)) as db:
+        db.execute("UPDATE clue SET text = 'The dance being performed here' WHERE row = 3 AND category_id ="
+                   " (SELECT id FROM category WHERE name = 'SINGLE 4')")
+    opened = clues.open_clues(data_dir)
+    names = {r["name"] for r in opened.execute("SELECT name FROM category")}
+    assert "SINGLE 4" not in names and "SINGLE 5" in names
+    assert opened.execute("SELECT COUNT(*) FROM clue").fetchone()[0] == len(names) * 5
+
+
+def test_boards_draw_the_approved_categories_first(data_dir):
+    (data_dir / clues.APPROVED_FILE).write_text("# read through\n" + "".join(
+        f"2020-01-{n + 1:02d}|1|SINGLE {n}\n" for n in range(5)) + "2021-02-03|3|FINAL 2\n")
+    conn, db = connect(data_dir / "gamemaster.db"), clues.open_clues(data_dir)
+    party_id = current_party(conn)["id"]
+    names = lambda: {c["name"] for c in peril.view(conn, party_id)["categories"]}
+    peril.new_game(conn, db, party_id, "easier")
+    assert names() == {f"SINGLE {n}" for n in range(5)}
+    peril.start(conn, party_id)
+    peril.start_final(conn, db, party_id)
+    assert peril.view(conn, party_id)["final"]["category"] == "FINAL 2"
+    peril.new_game(conn, db, party_id, "easier")               # all used: on to the rest
+    assert not names() & {f"SINGLE {n}" for n in range(5)}
+
+
+def test_the_judge_can_skip_a_dud_clue_before_the_buzzers_open(game):
+    conn, _, party_id = started(game)
+    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    peril.skip(conn, party_id)
+    view = peril.view(conn, party_id)
+    assert view["clue"] is None and view["clues_left"] == 19 and points(conn, party_id) == [0, 0]
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    with pytest.raises(ActionError):
+        peril.skip(conn, party_id)
+
+
+def test_a_skipped_double_trouble_can_come_back_with_undo(game):
+    conn, _, party_id = started(game)
+    clue_id = first_clue(conn, party_id)["id"]
+    conn.execute("UPDATE peril_clue SET double_trouble = 1 WHERE id = ?", (clue_id,))
+    peril.open_clue(conn, party_id, clue_id)
+    peril.double_trouble_wager(conn, party_id, 1, 500)
+    peril.skip(conn, party_id)
+    assert points(conn, party_id) == [0, 0]
+    peril.undo(conn, party_id)
+    assert peril.view(conn, party_id)["clue"]["phase"] == "wager"
+
+
+def test_a_judges_phone_that_went_quiet_stops_counting(data_dir, monkeypatch):
+    from gamemaster import app as appmod
+    monkeypatch.setattr(appmod, "SWEEP_SECONDS", 0.05)
+    monkeypatch.setattr(appmod, "QUIET_SECONDS", 0.3)
+    with TestClient(create_app(data_dir=data_dir, port=8765)) as client:
+        with client.websocket_connect("/ws") as tv, client.websocket_connect("/ws") as phone:
+            phone.send_json({"type": "judge"})
+            seen = []
+            while seen[-2:] != [1, 0]:                         # there, then asleep with its connection still open
+                msg = tv.receive_json()
+                if msg["type"] == "phones" and (not seen or seen[-1] != msg["judges"]):
+                    seen.append(msg["judges"])
+            phone.send_json({"type": "ping"})                  # awake again
+            while (msg := tv.receive_json())["type"] != "phones" or not msg["judges"]:
+                pass
+
+
+def test_easier_boards_use_the_easy_list_and_swaps_stay_easy(data_dir):
+    import yaml
+    easy = [{"key": f"easy|{n}", "name": f"EASY {n}", "note": "", "clues": [[f"Easy {n}.{i}", "yes"] for i in range(5)]}
+            for n in range(8)]
+    (data_dir / clues.EASY_FILE).write_text(yaml.safe_dump({"categories": easy, "finals": ["2021-02-02|3|FINAL 1"]}))
+    clues.open_clues(data_dir).close()
+    conn, db = connect(data_dir / "gamemaster.db"), clues.open_clues(data_dir)   # opened twice: no doubles
+    assert db.execute("SELECT COUNT(*) FROM category WHERE name LIKE 'EASY%'").fetchone()[0] == 8
+    party_id = current_party(conn)["id"]
+    names = lambda: [c["name"] for c in peril.view(conn, party_id)["categories"]]
+    peril.new_game(conn, db, party_id)                                           # easier is the default
+    assert all(n.startswith("EASY") for n in names())
+    peril.reroll(conn, db, party_id, 0)
+    assert all(n.startswith("EASY") for n in names())
+    peril.start(conn, party_id)
+    peril.start_final(conn, db, party_id)
+    assert peril.view(conn, party_id)["final"]["category"] == "FINAL 1"
+    peril.new_game(conn, db, party_id, "mixed")
+    assert len([n for n in names() if n.startswith("EASY")]) <= 3
+
+
+def test_categories_full_of_old_dates_come_last(data_dir):
+    with sqlite3.connect(clues.db_path(data_dir)) as db:
+        db.execute("UPDATE clue SET text = 'In 1883 this happened' WHERE row <= 2 AND category_id IN"
+                   " (SELECT id FROM category WHERE name IN ('SINGLE 1', 'SINGLE 2'))")
+    names = [r["name"] for r in clues.shuffled(clues.open_clues(data_dir), "category", "single")]
+    assert set(names[-2:]) == {"SINGLE 1", "SINGLE 2"}
+
+
+def test_the_judge_says_who_goes_first_then_right_answers_take_over(game):
+    conn, _, party_id = started(game, ("Sharks", "Jets", "Owls"))
+    next_team = lambda: peril.view(conn, party_id)["next_team"]
+    assert next_team() is None
+    peril.set_picker(conn, party_id, 3)
+    assert next_team() == 3
+    clue_id = first_clue(conn, party_id)["id"]
+    conn.execute("UPDATE peril_clue SET double_trouble = 1 WHERE id = ?", (clue_id,))
+    peril.open_clue(conn, party_id, clue_id)
+    assert peril.view(conn, party_id)["clue"]["suggested_team"] == 3   # nobody has to say it again
+    peril.undo(conn, party_id)
+
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    peril.buzz(conn, party_id, 1)
+    peril.judge(conn, party_id, True)
+    assert next_team() == 1
+    peril.undo(conn, party_id)
+    assert next_team() == 3                                            # as it was
+    peril.judge(conn, party_id, True)
+    peril.back_to_board(conn, party_id)
+    peril.set_picker(conn, party_id, 2)                                # the judge changes it
+    assert next_team() == 2

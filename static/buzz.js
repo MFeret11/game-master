@@ -8,6 +8,7 @@
 // face-off is buzzed (one player from each team at the front).
 
 import { Live, h } from "/static/live.js";
+import { keepAwake } from "/static/awake.js";
 
 const app = document.getElementById("app");
 const GAME = new URLSearchParams(location.search).get("game") === "survey" ? "survey" : "peril";
@@ -53,16 +54,21 @@ function draw() {
   let label = "Wait for a clue";
   let state = "idle";
   if (phase === "wager") { label = "Double Trouble! No buzzing"; }
+  else if (phase === "reading") { label = "Listen: buzzers open soon"; }
   else if (phase === "buzzed" && clue.double_trouble && mine) { label = "Your Double Trouble: answer out loud"; state = "mine"; }
   else if (phase === "buzzed" && clue.double_trouble) { label = `${nameOf(clue.buzzed)}'s Double Trouble`; state = "theirs"; }
   else if (phase === "open" && timeUp()) { label = "Time's up"; }
-  else if (phase === "open") { label = "BUZZ"; state = "live"; }
+  else if (phase === "open" && missed()) { label = "Wrong answer: the others can steal"; }
+  else if (phase === "open") { label = clue.missed.length ? "STEAL" : "BUZZ"; state = "live"; }
   else if (phase === "buzzed" && mine) { label = "You're in! Answer out loud"; state = "mine"; }
   else if (phase === "buzzed") { label = `${nameOf(clue.buzzed)} buzzed first`; state = "theirs"; }
   else if (phase === "revealed") { label = "Answer's up on the TV"; }
   else if (game?.status === "final") { label = "Final Peril: write it on paper"; }
   drawButton(label, state);
 }
+
+// Peril: this team already answered the clue on screen wrong.
+const missed = () => Boolean(game?.clue?.missed?.includes(team));
 
 // Household Quarrel: live only on a face-off nobody has buzzed yet.
 function surveyState() {
@@ -128,7 +134,7 @@ async function rename() {
 
 function press(e) {
   e.preventDefault();
-  if (GAME === "survey" ? surveyState()[1] !== "live" : game?.clue?.phase !== "open" || timeUp()) return;
+  if (GAME === "survey" ? surveyState()[1] !== "live" : game?.clue?.phase !== "open" || timeUp() || missed()) return;
   if (live.send({ type: "buzz", game: GAME, team })) {
     try { navigator.vibrate?.(60); } catch {}
   }
@@ -148,3 +154,4 @@ var live = new Live({
 });
 draw();
 live.start();
+keepAwake(() => alert("This phone may fall asleep. In its settings, set the screen to stay on longer."));

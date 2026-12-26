@@ -153,8 +153,8 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     party mid-game). Only endpoints that never touch the database may be plain."""
     import inspect
 
-    plain_ok = {"/", "/tv", "/peril", "/survey", "/card", "/buzz", "/api/quit", "/api/peril/clues",
-                "/roulette", "/api/roulette", "/api/roulette/image/{category}",
+    plain_ok = {"/", "/tv", "/judge", "/card", "/buzz", "/api/quit", "/api/peril/clues",
+                "/api/roulette", "/api/roulette/image/{category}",
                 "/api/roulette/image/{category}/{game}", "/api/roulette/image/{category}/{game}/{version}",
                 "/api/roulette/box/{category}/{game}", "/api/roulette/box/{category}/{game}/{version}",
                 "/api/roulette/logo/{system}", "/api/roulette/play", "/api/roulette/reset"}   # roulette: files only
@@ -173,8 +173,8 @@ def test_static_files_are_rechecked_after_updates(client):
 
 
 def test_pages_ask_for_this_versions_styles_and_scripts(client):
-    html = client.get("/card").text
-    assert '/static/styles.css?v=' in html and '/static/card.js?v=' in html
+    html = client.get("/judge").text
+    assert '/static/styles.css?v=' in html and '/static/judge.js?v=' in html
 
 
 def test_phone_buzzers_show_up_on_their_team(client):

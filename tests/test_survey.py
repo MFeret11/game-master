@@ -37,6 +37,10 @@ def rnd(conn, party_id):
     return survey.view(conn, party_id)["round"]
 
 
+def question_on_card(conn, party_id):
+    return survey.card(conn, party_id)["round"]["question"]
+
+
 def plays(conn, party_id, team):
     """Win the face-off with the #1 answer (40, in the bank) and play the board."""
     survey.buzz(conn, party_id, team)
@@ -92,7 +96,7 @@ def test_new_game_has_two_color_teams_and_no_answers_on_screen(conn, party_id):
     view = survey.view(conn, party_id)
     assert [t["name"] for t in view["teams"]] == ["Blue", "Red"]
     assert view["status"] == "setup" and view["rounds"] == survey.DEFAULT_ROUNDS
-    assert not view["can_undo"]
+    assert view["undo"] is None
 
     v = started(conn, party_id)
     assert v["round"]["number"] == 1
@@ -259,21 +263,21 @@ def test_next_round_waits_for_the_round_to_end_and_questions_dont_repeat(conn, p
     started(conn, party_id)
     with pytest.raises(ActionError):
         survey.next_round(conn, BANK, party_id)
-    seen = {rnd(conn, party_id)["question"]}
+    seen = {question_on_card(conn, party_id)}
     for _ in range(3):
         plays(conn, party_id, 1)
         for rank in (2, 3, 4):
             survey.reveal(conn, party_id, rank)
         survey.next_round(conn, BANK, party_id)
-        seen.add(rnd(conn, party_id)["question"])
+        seen.add(question_on_card(conn, party_id))
     assert len(seen) == 4
 
 
 def test_swap_only_before_anyone_answers(conn, party_id):
     started(conn, party_id)
-    before = rnd(conn, party_id)["question"]
+    before = question_on_card(conn, party_id)
     survey.swap_question(conn, BANK, party_id)
-    assert rnd(conn, party_id)["question"] != before
+    assert question_on_card(conn, party_id) != before
     survey.buzz(conn, party_id, 1)
     with pytest.raises(ActionError):
         survey.swap_question(conn, BANK, party_id)
@@ -329,10 +333,28 @@ def test_undo_from_the_final_scores_goes_back_to_the_last_round(conn, party_id):
     assert survey.view(conn, party_id)["status"] == "rounds"
 
 
-def test_nothing_to_undo_at_the_start(conn, party_id):
-    started(conn, party_id)
+def test_undo_at_the_start_goes_back_to_setup_then_to_the_game_before(conn, party_id):
+    survey.new_game(conn, party_id)
     with pytest.raises(ActionError):
-        survey.undo(conn, party_id)
+        survey.undo(conn, party_id)                      # nothing before it
+    survey.start(conn, BANK, party_id)
+    plays(conn, party_id, 1)
+    before = survey.view(conn, party_id)
+    survey.new_game(conn, party_id)                      # by mistake
+    survey.start(conn, BANK, party_id)
+    survey.undo(conn, party_id)
+    assert survey.view(conn, party_id)["status"] == "setup"
+    survey.undo(conn, party_id)
+    assert survey.view(conn, party_id) == before
+
+
+def test_a_score_can_be_fixed_by_hand(conn, party_id):
+    started(conn, party_id)
+    survey.fix_score(conn, party_id, 2, 30)
+    survey.fix_score(conn, party_id, 2, -5)
+    assert [t["score"] for t in survey.view(conn, party_id)["teams"]] == [0, 25]
+    with pytest.raises(ActionError):
+        survey.fix_score(conn, party_id, 1, 0)
 
 
 # Sudden death ---------------------------------------------------------------------------------
@@ -433,7 +455,7 @@ def test_http_flow_and_the_tv_never_gets_hidden_answers(tmp_path):
         assert res.status_code == 409 and "already up" in res.json()["message"]
         assert post(action="dance").status_code == 400
         assert client.get("/survey").status_code == 200
-        assert client.get("/card").status_code == 200
+        assert client.get("/judge").status_code == 200
 
 
 def test_phones_buzz_the_faceoff_over_the_socket(tmp_path):
@@ -474,3 +496,44 @@ def test_a_faceoff_tie_on_points_goes_to_the_first_answer():
     assert survey.replay(points, moves).faceoff_winner == 1      # 20 doesn't beat 20
     moves[2] = {"kind": "reveal", "rank": 1}
     assert survey.replay(points, moves).faceoff_winner == 2      # but 40 does
+
+
+# The question waits for the judge ---------------------------------------------------------
+
+
+def test_the_question_stays_off_the_tv_until_the_judge_shows_it(conn, party_id):
+    before = started(conn, party_id)["round"]
+    assert before["question"] is None and not before["question_shown"]
+    question = question_on_card(conn, party_id)
+    assert question                                             # the judge reads it off the card
+    survey.show_question(conn, party_id)
+    survey.show_question(conn, party_id)                        # a second tap is harmless
+    assert rnd(conn, party_id)["question"] == question
+
+
+def test_a_buzz_mid_question_leaves_it_hidden_until_shown_or_the_faceoff_is_won(conn, party_id):
+    started(conn, party_id)
+    survey.buzz(conn, party_id, 1)
+    assert rnd(conn, party_id)["question"] is None
+    survey.reveal(conn, party_id, 1)
+    assert rnd(conn, party_id)["phase"] == "choose"
+    assert rnd(conn, party_id)["question"]
+
+
+def test_a_swapped_question_and_the_next_round_start_hidden(conn, party_id):
+    started(conn, party_id)
+    survey.show_question(conn, party_id)
+    survey.swap_question(conn, BANK, party_id)
+    assert rnd(conn, party_id)["question"] is None
+    plays(conn, party_id, 1)
+    for rank in (2, 3, 4):
+        survey.reveal(conn, party_id, rank)
+    survey.next_round(conn, BANK, party_id)
+    assert rnd(conn, party_id)["question"] is None
+
+
+def test_show_question_over_http(tmp_path):
+    with TestClient(create_app(data_dir=tmp_path)) as client:
+        for action in ("new", "start", "show_question"):
+            assert client.post("/api/survey", json={"action": action}).status_code == 200
+        assert client.get("/api/survey/card").json()["card"]["round"]["question_shown"]

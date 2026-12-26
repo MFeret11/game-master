@@ -1,6 +1,6 @@
 # Game Master
 
-Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, our take on the famous quiz game, with real clues and phone buzzers.
+Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, our take on the famous quiz game, with real clues and buzzers.
 
 The full plan is in [SPEC.md](SPEC.md).
 
@@ -14,18 +14,19 @@ All the names in these pictures are made up.
 
 ## How it's built
 
+- **One host page that says what to do.** The judge's phone shows one instruction and one big button at every step, in both games, and Undo always steps back exactly one action. The page keeps the phone awake without https by playing a silent, blank video.
 - **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own, and a laptop restart picks the game up where it was.
-- **One source of truth.** Every action is one SQLite transaction, then every screen (TV, phones, the judge's card) gets a fresh snapshot of the game. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
+- **One source of truth.** Every action is one SQLite transaction, then every screen (the TV, the judge's phone, phone buzzers) gets a fresh snapshot of the game. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **Hands off to an emulator and back.** Cabinet of Challenge asks the console's game menu to launch the game it landed on, waits for it to end, then brings the cabinet back with that game crossed off.
 - **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the cabinet's splash) is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 132 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: two phones, three controllers, and a full Household Quarrel game with the TV, the judge's card and a phone buzzer.
+- **Tested like a party.** 159 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: all 20 Peril clues and a full Household Quarrel game, with the TV, the judge's phone, controllers and a phone buzzer.
 
 ## Status
 
-**Peril is built** (SPEC §6): two to six named teams, a board of six random real categories, phone buzzers that lock out the slower teams, clue timers, Double Troubles, the laptop running the board, and Final Peril with wagers. The rest of the night runs by hand this year.
+**Peril is built** (SPEC §6): two to six named teams, a board of five random real categories, buzzers that lock out the slower teams, steals, Double Troubles, a judge who runs it all from a phone, and Final Peril with wagers. The rest of the night runs by hand this year.
 
-**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge reads the answers off a phone.
+**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge runs it from a phone that has the answers.
 
 **Cabinet of Challenge is built** (console only): pick a kind of video game, pull the arm of a three-reel slot machine (challenge kind, category, game) and play what it stops on. The machine comes back when the game ends.
 
@@ -33,34 +34,38 @@ All the names in these pictures are made up.
 
 ## Playing Peril
 
-The laptop is plugged into the TV with the screen mirrored, so the Peril page is both the big screen and the controls.
+One person is the **judge**: they host, and don't play. The TV shows the game, the judge runs it from their phone, and the teams buzz with game controllers.
 
-1. Open `/peril` (start.command opens it for you). Pick a difficulty: **Easier** (early-round clues), **Mixed** (the default: half early, half late) or **Harder**.
-2. The setup screen shows the six category names only, never clues, so whoever sets up can still play. **Swap** any category nobody would enjoy. Name the teams (two to start; **+ Add a team** for up to six).
-3. Each team scans the QR code to open the buzzer on their phones and picks their team (or uses the laptop keys **1–6**, by team number). **Start the game.**
-4. Click a value. The clue goes up and the buzzers open for the time it takes to read the clue plus 10 seconds. The first team in gets **one** answer, out loud, with an 11-second clock.
-   Two squares hide a **Double Trouble**: no buzzers. Pick the team that plays it (the last team to get one right is pre-picked) and type their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
-5. **Reveal** (Space) shows the correct response. Then **Right** (R, +value) or **Wrong** (W, −value). If nobody buzzed, **No points** (N). **Esc** cancels an accidental buzz; **U** undoes the last score.
-6. **Final Peril** whenever you like (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then enter each team's wager and whether they got it.
+1. Open `/peril` on the TV (start.command opens it for you). The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the night.
+2. Each controller picks a team (left and right, then **A**); a team without one can buzz from a phone with the small code. The judge picks the difficulty, swaps any category nobody would enjoy, renames teams (two to six) and taps **Start the game**.
+3. The judge taps which team goes first; after that, the last team to get one right picks. They call a square and the judge taps it. The clue goes up on the TV, and the judge's phone shows it with the answer. The judge reads it out, then taps **Open the buzzers**: nobody can buzz before that. The teams have 15 seconds.
+4. The first team in gets **one** answer, out loud, with a 16-second clock. **Right** gives them the value and puts the answer on the TV. **Wrong** takes it away and lets the other teams buzz to **steal**, one answer each.
+   Two squares hide a **Double Trouble**: the team that picked it plays alone, no buzzers and no steal. The app knows whose turn it was; the judge just enters their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
+   A dud clue (it needs a picture, or makes no sense)? **Skip it**: the square closes for no points and the same team picks again.
+5. **Slips are expected.** Opening a square or showing an answer takes two taps in two places, since the room can't un-see it. **Undo** takes back the last thing the judge did, whatever it was, and says what that is; **Fix a score** (under **More**) puts an older mistake right. If a buzzer fails, the judge can tap the team that was first.
+6. **Final Peril** after the last clue, or any time from **More** (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then the judge enters one team at a time.
 
-The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video. They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
+If the judge's phone drops off, the TV shows the code again and any phone can carry on from the same spot. The page keeps the phone's screen on. **Start** on any controller opens the TV's own menu: change teams, sound, quit.
+
+The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video (the few the dataset missed are dropped by their wording, so an odd one can still turn up). They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
 
 ```sh
 uv run python -m gamemaster.clues
 ```
 
-Categories never repeat from one board to the next.
+Categories never repeat from one board to the next. Even the show's first round is hard for a party, so **Easier** draws from a hand-picked easy list, `data/peril-easy.yaml` (the format is in `gamemaster/clues.py`); without that file it uses first-round categories. Categories full of dates before 1980 are only used once the others run out. To play only categories someone has read through, list their keys in `data/peril-approved.txt` (see `gamemaster/clues.py`): boards draw from those first.
 
 ## Playing Household Quarrel
 
 Open `/survey` (on a console: **Household Quarrel** in the Game Master menu).
 
-1. Name the two teams and pick 3 to 6 rounds. The judge scans the **judge's card** QR code: a phone page with every answer, for the judge's eyes only.
-2. **Face-off:** one player from each team; the judge reads the question; first to buzz (a team controller, a phone, keys **1** and **2**, or the judge's **Red first** / **Blue first**) answers. The judge taps the answer on the card (or **Not on the board**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
-3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike** (X). After three, the other team gets one guess to steal the bank (the steal answer itself adds nothing).
-4. The last round counts triple and the one before double. **Undo** (U) takes back any step.
-5. Tied at the end (or when you end the game early)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
-6. Players can also buzz from their phones: scan the **Phone buzzers** code and pick a team. The setup screen shows how many phones are on each team. The judge's Start menu has **New game**.
+The judge runs it from the same phone page as Peril, with every answer on it; the players can't see the question until the judge has read it out.
+
+1. The judge names the two teams, picks 3 to 6 rounds and starts. Each controller picks a team.
+2. **Face-off:** one player from each team. The judge reads the question aloud, then taps **Show it on the TV**. First to buzz answers, even mid-question, and the judge taps what they said, then **Show** (or **Not up there**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
+3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike**. After three, the other team gets one guess to steal the bank (the steal answer itself adds nothing).
+4. The last round counts triple and the one before double. **Undo** takes back any step, and **Fix a score** is under **More**.
+5. Tied at the end (or when the judge ends the game early, under **More**)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
 
 The questions are real survey answers. `games/survey.yaml` holds 33 questions put to about 100 people each by the researchers behind the [ProtoQA dataset](https://github.com/iesl/protoqa-data) (CC BY 4.0). Add more in `data/survey.yaml` (never committed) and they're played alongside; check them with `uv run python -m gamemaster.survey check data/survey.yaml`. `tools/import_protoqa.py` turns ProtoQA's larger set of questions, which fans copied from TV-show surveys, into candidates to pick from for that file. Questions don't repeat until every one has been played.
 

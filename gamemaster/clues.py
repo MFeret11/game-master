@@ -13,7 +13,20 @@ What's kept:
 - Full categories: all 5 clues of one category from one episode, so every
   column on our board is a real, tested set that gets harder row by row.
 - No clue that depends on video or a person on stage (starts with "(").
+- No category with a clue that points at something on the show's screen. The
+  dataset has only the words, no pictures or clips, and doesn't mark these, so
+  they're spotted by how they're worded (MEDIA_CLUE, MEDIA_CATEGORY, MEDIA_NOTE).
 - Final Peril clues, for the finale.
+
+Boards draw first from the categories someone has read through and approved
+(data/peril-approved.txt, one key per line; never committed, like the clues),
+then from the rest once those run out. No file, and every category counts the same.
+
+Even the show's first round is hard: it's written for contestants who passed a test.
+data/peril-easy.yaml is a hand-picked list for a casual crowd, with its clues in it:
+    categories: [{key, name, note, clues: [[text, response] x 5, easiest first]}]
+    finals: [keys of easy Final Peril clues in clues.db]
+Without it, easy columns are first-round ones.
 """
 
 from __future__ import annotations
@@ -27,14 +40,43 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
+import yaml
+
 # Pinned to a release tag, so the file never changes under us.
 SOURCE_URL = (
     "https://raw.githubusercontent.com/jwolle1/jeopardy_clue_dataset/v42/combined_season1-42.tsv"
 )
 SOURCE_NAME = "jwolle1/jeopardy_clue_dataset v42"
 
+APPROVED_FILE = "peril-approved.txt"
+EASY_FILE = "peril-easy.yaml"
+EASY = "easy"              # a level of its own, next to the rounds' "single" and "double"
+
 FIRST_YEAR = 2015          # older clues lean on dated pop culture
 CLUES_PER_CATEGORY = 5
+
+# Words that point at a picture, clip or sound the room can't see or hear. This drops
+# some harmless clues too ("sold here since 1950"); there are thousands to spare.
+# Changing any of these? Raise MEDIA_FILTER so clue files already saved are cleaned again.
+MEDIA_FILTER = "1"
+MEDIA_CLUE = re.compile(
+    r"""\bhere\b                                                  # "the garment being worn here"
+      | \[                                                       # "[Listen.]", "[engine revving]"
+      | \btake\ a\ (?:look|listen)\b
+      | \b(?:look\ at|check\ out|listen\ to)\ (?:this|these|those|him|her|them)\b
+      | \b(?:get\ a\ load\ of|feast\ your\ eyes)\b
+      | \byou(?:'re|\ are)\ (?:seeing|hearing|looking\ at)\b
+      | \b(?:seen|shown|pictured)\ (?:on\ the\ (?:left|right)|above|below|before)\b
+      | \bnot\ pictured\b
+      | \b(?:this|these)\ (?:photo|picture|image|clip|video|audio|map|diagram|footage|graph)s?\b(?!\ (?:game|app))
+    """, re.IGNORECASE | re.VERBOSE)
+MEDIA_CATEGORY = re.compile(r"\bpictures?\ the\b|\bphotos?\b|\bvisual\b", re.IGNORECASE)
+MEDIA_NOTE = re.compile(r"\bshow you\b|\bclips\b|\blook at the\b|\btwo pictures\b|\bmonitor\b", re.IGNORECASE)
+
+# A clue set before most players were born: a year before 1980, an early century, B.C.
+# Categories with OLD_CLUES or more of these are only drawn once the others run out.
+OLD_CLUE = re.compile(r"\b(?:1[0-8]\d\d|19[0-7]\d)s?\b|\b\d+ [AB]\.[CD]\.|\b1?\dth[- ]c(?:entury|\.)|'[2-7]0s\b", re.IGNORECASE)
+OLD_CLUES = 2
 
 # The dataset's round numbers.
 ROUND_LEVEL = {"1": "single", "2": "double"}
@@ -96,7 +138,80 @@ def open_clues(data_dir: Path) -> sqlite3.Connection:
         download(data_dir)
     conn = sqlite3.connect(db_path(data_dir), check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    drop_media_clues(conn)
+    approved = Path(data_dir) / APPROVED_FILE
+    lines = approved.read_text(encoding="utf-8").splitlines() if approved.exists() else []
+    conn.execute("CREATE TEMP TABLE approved (key TEXT PRIMARY KEY)")
+    conn.executemany("INSERT OR IGNORE INTO approved VALUES (?)",
+                     [(line,) for line in lines if line and not line.startswith("#")])
+    _add_easy(conn, Path(data_dir) / EASY_FILE)
+    old: dict[int, int] = {}
+    for category_id, text in conn.execute("SELECT category_id, text FROM clue"):
+        if OLD_CLUE.search(text):
+            old[category_id] = old.get(category_id, 0) + 1
+    conn.execute("CREATE TEMP TABLE old (key TEXT PRIMARY KEY)")
+    conn.executemany("INSERT INTO old SELECT key FROM category WHERE id = ?",
+                     [(category_id,) for category_id, n in old.items() if n >= OLD_CLUES])
+    conn.commit()
     return conn
+
+
+def _add_easy(conn: sqlite3.Connection, path: Path) -> None:
+    """The easy list: its categories join the others, and their keys go in the "easy" table."""
+    easy = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    conn.execute("CREATE TEMP TABLE easy (key TEXT PRIMARY KEY)")
+    for category in easy.get("categories", []):
+        if len(category["clues"]) != CLUES_PER_CATEGORY:
+            raise ValueError(f"{path}: {category['name']} needs {CLUES_PER_CATEGORY} clues")
+        conn.execute("INSERT OR IGNORE INTO easy VALUES (?)", (category["key"],))
+        if conn.execute("SELECT 1 FROM category WHERE key = ?", (category["key"],)).fetchone():
+            continue
+        category_id = conn.execute(
+            "INSERT INTO category (key, level, name, note, air_date) VALUES (?, 'single', ?, ?, '')",
+            (category["key"], category["name"], category["note"])).lastrowid
+        for row, (text, response) in enumerate(category["clues"], start=1):
+            conn.execute("INSERT INTO clue (category_id, row, text, response) VALUES (?, ?, ?, ?)",
+                         (category_id, row, text, response))
+    conn.executemany("INSERT OR IGNORE INTO easy VALUES (?)", [(key,) for key in easy.get("finals", [])])
+
+
+def is_easy(conn: sqlite3.Connection, key: str) -> bool:
+    return conn.execute("SELECT 1 FROM easy WHERE key = ?", (key,)).fetchone() is not None
+
+
+def shuffled(conn: sqlite3.Connection, table: str, level: str | None = None):
+    """Every category (of one level) or final in random order: the approved ones first, the old-dated last.
+
+    Level "easy": the easy list, then first-round ones once it runs out.
+    """
+    if level == EASY:
+        yield from conn.execute(f"SELECT * FROM {table} WHERE key IN (SELECT key FROM easy) ORDER BY random()")
+        level = "single" if table == "category" else None
+    where, values = ("WHERE level = ?", (level,)) if level else ("", ())
+    yield from conn.execute(   # table is "category" or "final", never from a request
+        f"SELECT * FROM {table} {where} ORDER BY key IN (SELECT key FROM old), key IN (SELECT key FROM approved) DESC, random()", values)
+
+
+def drop_media_clues(conn: sqlite3.Connection) -> int:
+    """Remove every category and final that needs a picture, clip or sound. Returns how many.
+
+    Runs once per clue file, also on files saved before this filter existed, so
+    an update never has to download the clues again.
+    """
+    done = conn.execute("SELECT value FROM meta WHERE name = 'media_filter'").fetchone()
+    if done and done[0] == MEDIA_FILTER:
+        return 0
+    categories = {row[0] for row in conn.execute("SELECT id, name, note FROM category")
+                  if MEDIA_CATEGORY.search(row[1]) or MEDIA_NOTE.search(row[2])}
+    categories |= {row[0] for row in conn.execute("SELECT category_id, text FROM clue") if MEDIA_CLUE.search(row[1])}
+    finals = {row[0] for row in conn.execute("SELECT id, category, text FROM final")
+              if MEDIA_CATEGORY.search(row[1]) or MEDIA_CLUE.search(row[2])}
+    with conn:
+        conn.executemany("DELETE FROM clue WHERE category_id = ?", [(i,) for i in categories])
+        conn.executemany("DELETE FROM category WHERE id = ?", [(i,) for i in categories])
+        conn.executemany("DELETE FROM final WHERE id = ?", [(i,) for i in finals])
+        conn.execute("INSERT OR REPLACE INTO meta (name, value) VALUES ('media_filter', ?)", (MEDIA_FILTER,))
+    return len(categories) + len(finals)
 
 
 def download(data_dir: Path, url: str = SOURCE_URL) -> None:
@@ -196,7 +311,7 @@ def main() -> None:
     data_dir = Path(sys.argv[1] if len(sys.argv) > 1 else default)
     print("Downloading the quiz-show clues (about 80 MB, first time only)...")
     download(data_dir)
-    with sqlite3.connect(db_path(data_dir)) as conn:
+    with open_clues(data_dir) as conn:
         for level in ("single", "double"):
             n = conn.execute("SELECT COUNT(*) FROM category WHERE level = ?", (level,)).fetchone()[0]
             print(f"  {level.title()} Peril categories: {n:,}")
