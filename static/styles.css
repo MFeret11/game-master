@@ -275,11 +275,13 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-clue-head { display: flex; gap: 2vw; align-items: baseline; font-family: var(--label); font-size: 3.8vh; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 .jp-clue-value { color: var(--gold); font-family: var(--display); }
 .jp-clue-text { font-size: 6.4vh; font-weight: 800; line-height: 1.2; max-width: 80vw; text-wrap: balance; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
+.jp-clue-text.short { font-size: 9.4vh; line-height: 1.12; max-width: 88vw; }
+.jp-clue-text.medium { font-size: 7.8vh; line-height: 1.15; max-width: 86vw; }
 .jp-clue-text.long { font-size: 5vh; }
 .jp-cat-note { color: var(--muted); font-size: 2.4vh; font-style: italic; }
 
 .jp-status { font-family: var(--display); font-weight: 800; font-size: 5vh; text-transform: uppercase; display: flex; flex-direction: column; align-items: center; }
-.jp-status small { font-family: var(--font); font-size: 2.4vh; font-weight: 600; color: var(--muted); text-transform: none; }
+.jp-status small { font-family: var(--font); font-size: 3.4vh; text-wrap: balance; text-align: center; font-weight: 600; color: var(--muted); text-transform: none; }
 .jp-status.open { color: var(--mint); animation: pulse 1.2s ease-in-out infinite; }
 .jp-status.buzzed { color: var(--team); }
 .jp-status.closed { color: var(--muted); }
@@ -294,8 +296,12 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 /* The answer clock after a buzz, in the team's color. */
 .jp-clock[class*="team-"] .jp-clock-fill { background: var(--team); }
 .jp-clock[class*="team-"].up .jp-clock-fill { background: var(--coral); }
-.jp-response { padding: 2vh 3vw; border-radius: var(--radius); background: var(--surface); border-left: 1vh solid var(--gold); }
-.jp-response-text { font-size: 5.4vh; font-weight: 800; color: var(--gold); }
+/* The answer, and who got it: the biggest thing on the screen when it goes up. */
+.jp-response { display: flex; flex-direction: column; align-items: center; gap: 2vh; margin-top: 2vh; }
+.jp-response-text { font-size: 13vh; font-weight: 900; line-height: 1.05; max-width: 88vw; text-wrap: balance; color: var(--gold); text-shadow: .035em .05em 0 rgba(0, 0, 0, .45); }
+.jp-response-text.long { font-size: 9vh; }
+.jp-response-text.longer { font-size: 6.6vh; }
+.jp-result { font-size: 5vh; font-weight: 800; color: var(--team, var(--muted)); }
 
 .jp-label { color: var(--muted); font-size: 2.2vh; font-weight: 700; }
 .jp-label.center { text-align: center; }
@@ -342,7 +348,8 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-setup-side { display: flex; flex-direction: column; gap: 3vh; }
 .jp-teams { display: flex; flex-direction: column; gap: 1.2vh; align-items: flex-start; }
 .jp-names { display: grid; grid-template-columns: 1fr; gap: 1vh; width: 100%; }
-.jp-name-box { display: flex; align-items: center; gap: .6vw; }
+.jp-name-box { display: flex; align-items: center; gap: .6vw; min-width: 0; }
+.jp-names:has(> :nth-child(4)) { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.5vw; }   /* four or more: still on the screen under both codes */
 .jp-team-number {
   flex: none; width: 4vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
   background: var(--team); color: var(--team-ink); font-weight: 800; font-size: 2.2vh;
@@ -350,8 +357,10 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .jp-name-box b { flex: 1; min-width: 0; font-size: 3.2vh; color: var(--team); }
 
 .jp-final-cat { font-family: var(--label); font-weight: 600; font-size: 8vh; letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
-.jp-final-tip { font-size: 3.2vh; margin: 0; }
-.jp-final-limits { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 4vw; font-size: 3vh; font-weight: 700; }
+.jp-clue .jp-label { font-size: 3.4vh; }
+.jp-clue .jp-cat-note { font-size: 3.2vh; }
+.jp-final-tip { font-size: 4vh; margin: 0; }
+.jp-final-limits { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 4vw; font-size: 4vh; font-weight: 700; }
 .jp-final-limits > div { color: var(--team); }
 .jp-timer {
   --done: 0%; width: 16vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
@@ -476,9 +485,14 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 
 /* The winner's screen (brand.js): the party's trophy over the champions' names. */
 .gm-winner { gap: 2vh; }
+.gm-next { position: fixed; left: 0; right: 0; bottom: 3vh; font-size: 2.6vh; }
 .gm-trophy { height: 30vh; margin-bottom: 1vh; filter: drop-shadow(0 0 5vh rgba(255, 205, 100, .35)) drop-shadow(0 1.2vh 1.6vh rgba(0, 0, 0, .5)); }
 .gm-winner .jp-label { font-family: var(--label); font-weight: 500; font-size: 3.4vh; letter-spacing: .2em; text-transform: uppercase; color: var(--gold); }
+.fx-champion .fx-word.tie { font-size: 10vh; line-height: 1.1; }
+.fx-champion .fx-word.tie > div { color: var(--team); }
+.gm-winner .jp-big-title > div { color: var(--team); }
 .gm-winner .jp-big-title { font-size: 11vh; text-shadow: .04em .05em 0 rgba(0, 0, 0, .5); }
+.gm-winner .jp-big-title.tie { font-size: 9vh; line-height: 1.15; }
 .fx-champion .fx-sub { color: #fff; }
 
 .fx-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -518,11 +532,9 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .pad-lobby-lede { font-size: 2.6vh; color: var(--muted); margin: 0; max-width: 60vw; }
 .pad-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 2vh 2vw; max-width: 92vw; }
 .pad-card {
-  --team: var(--muted);
   width: 20vw; padding: 2.4vh 1.4vw; border-radius: var(--radius);
   background: var(--surface); border: .5vh solid var(--line);
 }
-.pad-card.judge { --team: var(--gold); }
 .pad-card.locked { border-color: var(--team); background: color-mix(in srgb, var(--surface) 80%, var(--team)); }
 .pad-card-num { font-size: 2vh; color: var(--muted); }
 .pad-card-pick {
@@ -532,7 +544,13 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 .pad-card-pick span:only-child { margin: 0 auto; }
 .pad-arrow { font-size: 2.6vh; color: var(--muted); }
 .pad-card-hint { font-size: 2vh; color: var(--muted); }
+.pad-join { font-family: var(--display); font-size: 7vh; padding: 6vh 0; }
 .pad-lobby-go { font-size: 3vh; color: var(--muted); margin: 0; }
+.pad-cards.many .pad-card { width: 13.6vw; padding: 2vh .8vw; }      /* five or six: still one row */
+.pad-cards.many .pad-card-pick { font-size: 3.2vh; }
+.pad-codes { display: flex; align-items: center; justify-content: center; gap: 4vw; margin-top: 1vh; text-align: left; }
+.pad-codes > * { max-width: 42vw; }
+.pad-codes .judge-join .qr, .pad-codes .judge-join.players .qr { width: 17vh; }
 .pad-lobby-go.ready { color: var(--gold); font-weight: 700; }
 
 /* On-screen questions (ask.js), in place of the browser's confirm(). */
@@ -607,13 +625,13 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
    Reuses the Peril frame (scores, controls, takeovers). The board is two
    columns of four answer tiles; hidden ones show only their number. */
 
-.sv-rules ol { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 1.2vh; font-size: 2.6vh; }
+.sv-rules ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3vh; font-size: 4.2vh; font-weight: 600; line-height: 1.25; }
 
 .sv-round { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.6vh; min-height: 0; }
 .sv-head { display: flex; gap: 1.4vw; justify-content: center; font-size: 2.4vh; font-weight: 800; text-transform: uppercase; color: var(--muted); }
 .sv-mult { color: var(--gold); }
-.sv-question { text-align: center; font-size: 5vh; font-weight: 800; line-height: 1.15; text-wrap: balance; padding: 0 4vw; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
-.sv-question.long { font-size: 4vh; }
+.sv-question { text-align: center; font-size: 6.2vh; font-weight: 800; line-height: 1.15; text-wrap: balance; padding: 0 4vw; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
+.sv-question.long { font-size: 5vh; }
 .sv-question.unread { color: var(--muted); }
 .sv-middle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2vw; min-height: 0; }
 .sv-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1vh 1vw; min-height: 0; }
@@ -668,7 +686,7 @@ hr { border: 0; border-top: 1px solid var(--line); width: 100%; margin: 4px 0; }
 }
 .sv-strikes span.on { color: var(--text); background: var(--coral); box-shadow: 0 0 3vh .6vh rgba(224, 82, 79, .55); }
 .sv .jp-status { font-size: 4.4vh; }
-.sv .jp-status small { font-size: 3vh; max-width: 75vw; text-align: center; line-height: 1.3; margin-top: .4vh; }
+.sv .jp-status small { font-size: 3.3vh; max-width: 75vw; text-align: center; line-height: 1.3; margin-top: .4vh; }
 
 /* Strike takeover (fx.js) */
 .fx-strike { background: rgba(10, 4, 8, .55); }
@@ -784,12 +802,17 @@ html:has(.judge-page) { background: var(--bg); }
 .judge-join h3 { margin: 0 0 .8vh; font-family: var(--display); font-weight: 400; font-size: 3.4vh; line-height: 1.1; color: var(--gold); }
 .judge-join p { margin: 0 0 .8vh; font-size: 2.4vh; font-weight: 700; }
 .judge-join small { font-size: 2vh; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.judge-join.players { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, var(--bg)); }
+.judge-join.players .qr { width: 26vh; }
+.judge-join.players h3 { color: var(--mint); }
+.judge-join .or-controller { margin: 1vh 0 0; font-size: 2vh; font-weight: 600; color: var(--muted); }
+.pad-codes .or-controller { display: none; }   /* they just did */
 .judge-join.here { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, var(--bg)); }
 .judge-join.here h3 { color: var(--mint); }
 .judge-lost { position: fixed; z-index: 30; right: 2vw; bottom: 3vh; max-width: 44vw; }
 .judge-lost .qr { width: 17vh; }
-.jp-backup { display: flex; align-items: center; gap: 1.2vw; font-size: 2.1vh; color: var(--muted); }
-.jp-backup .qr { width: 12vh; flex: none; padding: .7vh; border-radius: 1vh; }
+/* A finished game: beside the trophy, clear of the winner's name and the scores under it. */
+.judge-lost.over { top: 20vh; bottom: auto; width: 21vw; flex-direction: column; text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
   .sv-tile.flip, .fx-xs span { animation: none; }

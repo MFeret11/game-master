@@ -14,11 +14,11 @@ export const FIX_STEP = 100;
 // Said to the room before the first clue, for players who don't know the game.
 const RULES = [
   "Pick a category and a dollar amount. Harder clues are worth more.",
-  "I read the clue. When the TV says “Buzz in”, hit any button on your controller. First one in answers.",
+  "I read the clue. When the TV says “Buzz in”, tap your phone. First one in answers.",
   "Right, you win the money. Wrong, you lose it, and another team can steal.",
   "One team, one answer. You don't have to say “What is”.",
-  "Two squares hide a Double Trouble: you play alone and bet your own money.",
 ];
+const DOUBLE_TROUBLE_RULE = "Two squares hide a Double Trouble: you play alone and bet your own money.";
 
 // The wager being entered: on a Double Trouble (with the team that plays it), or one
 // team's paper wager in Final Peril. key says which, so a new one starts fresh.
@@ -28,10 +28,11 @@ let square = null;         // the square tapped on the board, not open yet
 let explaining = false;    // setup is done: the rules are on the phone, ready to read out
 
 export function screen(game, card, kit) {
-  const { act, button, sure } = kit;
-  const newBoard = async () => (await sure("Start over? This board and its scores go away.", "Start over"))
-    && act("new", { difficulty: game.difficulty });
-  const more = [{ label: "Start over with a new board", run: newBoard, kind: "bad" }];
+  const { act, button } = kit;
+  const newBoard = () => kit.newGame(game, "Start over with a new board?", { difficulty: game.difficulty });
+  const end = async () => (await kit.sure("End the game now? The highest score wins.", "End the game")) && act("finish");
+  const canEnd = game && !game.clue && ["board", "final"].includes(game.status);
+  const more = [canEnd ? { label: "End the game now", run: end } : null, { label: "Start over with a new board", run: newBoard, kind: "bad" }];
   const name = (team) => game?.teams.find((t) => t.team === team)?.name ?? "";
 
   if (!game) {
@@ -39,12 +40,11 @@ export function screen(game, card, kit) {
       actions: DIFFICULTIES.map(([value, label, who]) => button(label, () => act("new", { difficulty: value }), value === "easier" ? "" : "ghost", who)) };
   }
   if (game.status !== "setup") explaining = false;
-  if (game.status === "setup") return explaining ? rules(kit) : setup(game, kit);
+  if (game.status === "setup") return explaining ? rules(game, kit) : setup(game, kit);
   if (game.status === "done") {
-    return { cue: `${game.winners.map(name).join(" & ")} ${game.winners.length > 1 ? "tie" : "wins"}!`,
+    return { cue: `${game.winners.map(name).join(" and ")} ${game.winners.length > 1 ? "tie" : "wins"}!`,
       body: [h("p", { class: "host-note" }, "The trophy is on the TV.")],
-      actions: [button("Play again", async () => (await sure("Start a new game? These scores go away.", "New game"))
-        && act("new", { difficulty: game.difficulty }))] };
+      actions: [button("Play again", () => kit.newGame(game, "Start a new game?", { difficulty: game.difficulty }))] };
   }
   if (game.status === "final") return { ...final(game, card, kit, name), more };
   if (!game.clue) return board(game, kit, name, more);
@@ -70,15 +70,19 @@ function setup(game, { act, button, rename, redraw }) {
       h("div", { class: "host-choice" }, ...DIFFICULTIES.map(([value, label]) =>
         h("button", { class: value === game.difficulty ? "on" : "",
           onclick: () => value !== game.difficulty && act("difficulty", { difficulty: value }) }, label))),
+      h("h2", {}, "Double Troubles (two surprise squares to bet on)"),
+      h("div", { class: "host-choice" }, ...[[true, "On"], [false, "Off"]].map(([on, label]) =>
+        h("button", { class: on === game.double_troubles ? "on" : "",
+          onclick: () => on !== game.double_troubles && act("double_troubles", { on }) }, label))),
     ],
     actions: [button("Teams are ready", () => { explaining = true; redraw(); })],
   };
 }
 
-function rules({ act, button, redraw }) {
+function rules(game, { act, button, redraw }) {
   return {
     cue: "Tell them how it works",
-    body: [h("ol", { class: "host-rules" }, ...RULES.map((line) => h("li", {}, line))),
+    body: [h("ol", { class: "host-rules" }, ...RULES.concat(game.double_troubles ? DOUBLE_TROUBLE_RULE : []).map((line) => h("li", {}, line))),
       h("button", { class: "host-add", onclick: () => { explaining = false; redraw(); } }, "Back to setup")],
     actions: [button("Start the game", () => act("start"))],
   };
@@ -87,7 +91,7 @@ function rules({ act, button, redraw }) {
 function board(game, { act, button, sure, teams, waiting, redraw }, name, more) {
   const goFinal = async () => (game.clues_left === 0
     || await sure(`Skip the ${game.clues_left} clues left and go to Final Peril?`, "Go to Final Peril")) && act("final");
-  if (game.clues_left === 0) return { cue: "The board is done", actions: [button("On to Final Peril", goFinal)], more };
+  if (game.clues_left === 0) return { cue: "The board is done", actions: [button("Skip it", () => act("finish"), "ghost", "show the winner"), button("Final Peril", goFinal)], more };
   if (!game.next_team || changing) {
     return {
       cue: changing ? "Which team picks?" : "Which team goes first?",
@@ -142,7 +146,7 @@ function clue(game, card, kit, name) {
         up ? null : h("button", { class: "host-add", onclick: () => act("reveal") }, "Everyone's stumped? Show the answer")],
       // Not in the spot of "Open the buzzers" while the clock runs: a second tap there would give it away.
       actions: up ? [button("More time", () => act("open_buzzers"), "ghost"), button("Show the answer", () => act("reveal"))]
-        : [waiting("Any button on a controller buzzes")] };
+        : [waiting("Teams tap their phones")] };
   }
   if (c.phase === "buzzed") {
     const steal = !c.double_trouble && game.teams.some((t) => t.team !== c.buzzed && !c.missed.includes(t.team));

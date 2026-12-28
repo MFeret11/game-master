@@ -7,27 +7,27 @@ export const points = (n) => n.toLocaleString();
 export const FIX_STEP = 5;
 
 // Said to the room before the first question, for players who don't know the game.
-const RULES = [
+const rulesFor = (game) => [
   "We asked about 100 people a question. You guess what most of them said.",
   "Each round starts with a face-off: one player from each team, first to buzz answers. The more popular answer wins.",
   "The winners play the board, or pass it. Take turns, one guess each.",
   "Three wrong guesses and the other team gets one guess to steal all the points.",
-  "The last two rounds are worth double, then triple.",
+  `The last two rounds are worth double, then ${game.finale === 4 ? "quadruple" : "triple"}.`,
 ];
 
 let picked = null;         // the answer tapped, not on the TV yet: { key, rank }
 let explaining = false;    // setup is done: the rules are on the phone, ready to read out
 
 export function screen(game, card, kit) {
-  const { act, button, sure } = kit;
+  const { act, button } = kit;
   if (!game) return { cue: "Ready to host?", actions: [button("New game", () => act("new"))] };
   const name = (team) => game.teams.find((t) => t.team === team)?.name ?? "";
   if (game.status !== "setup") explaining = false;
-  if (game.status === "setup") return explaining ? rules(kit) : setup(game, kit);
+  if (game.status === "setup") return explaining ? rules(game, kit) : setup(game, kit);
   if (game.status === "done") {
-    return { cue: `${game.winners.map(name).join(" & ")} ${game.winners.length > 1 ? "tie" : "wins"}!`,
+    return { cue: `${game.winners.map(name).join(" and ")} ${game.winners.length > 1 ? "tie" : "wins"}!`,
       body: [h("p", { class: "host-note" }, "The trophy is on the TV.")],
-      actions: [button("Play again", async () => (await sure("Start a new game? These scores go away.", "New game")) && act("new"))] };
+      actions: [button("Play again", () => kit.newGame(game, "Start a new game?"))] };
   }
   if (card?.kind !== "round") return { cue: "One moment…" };
   const r = card.round;
@@ -36,14 +36,14 @@ export function screen(game, card, kit) {
     r.can_swap ? { label: "Use a different question", run: () => act("swap") } : null,
     r.phase === "over" && !last ? { label: "End the game here", run: () => act("finish") } : null,
     { label: "Start over with a new game", kind: "bad",
-      run: async () => (await sure("Start over? These scores go away.", "Start over")) && act("new") },
+      run: () => kit.newGame(game, "Start over?") },
   ] };
 }
 
-function rules({ act, button, redraw }) {
+function rules(game, { act, button, redraw }) {
   return {
     cue: "Tell them how it works",
-    body: [h("ol", { class: "host-rules" }, ...RULES.map((line) => h("li", {}, line))),
+    body: [h("ol", { class: "host-rules" }, ...rulesFor(game).map((line) => h("li", {}, line))),
       h("button", { class: "host-add", onclick: () => { explaining = false; redraw(); } }, "Back to setup")],
     actions: [button("Start the game", () => act("start"))],
   };
@@ -66,7 +66,7 @@ function setup(game, { act, button, rename, redraw }) {
 
 function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_MS }, name) {
   const other = (team) => 3 - team;
-  const worth = { 2: "double", 3: "triple" }[r.multiplier];
+  const worth = { 2: "double", 3: "triple", 4: "quadruple" }[r.multiplier];
   const label = `${r.sudden_death ? "Sudden death" : `Round ${r.number} of ${r.of}`}${worth ? ` · ${worth} points` : ""}`;
   // Answers can be tapped while someone is answering, and after the round (shown for no points).
   const answering = (r.phase === "faceoff" && r.answering) || ["play", "steal", "over"].includes(r.phase);
@@ -90,7 +90,7 @@ function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_M
         : `One player from each team, buzzers ready.${r.sudden_death ? " Only the number one answer wins!" : worth ? ` This round is worth ${worth}!` : ""}`,
       body: [question, h("p", { class: "host-note" }, "Buzzer didn't work? Tap who was first:"),
         teams(game.teams, (team) => act("buzz", { team })), answers],
-      actions: [r.question_shown ? waiting("Any button on a controller buzzes") : button("Show it on the TV", () => act("show_question"))],
+      actions: [r.question_shown ? waiting("Teams tap their phones") : button("Show it on the TV", () => act("show_question"))],
     };
   }
   if (r.phase === "faceoff") {

@@ -112,11 +112,13 @@ export function strike(count = 1) {
   shake();
 }
 
-export function champion(team, names) {
-  show("champion", team, TIMING.champion, burst(),
+// winners: [{team, name}], more than one for a tie.
+export function champion(winners) {
+  const tie = winners.length > 1;
+  show("champion", tie ? null : winners[0].team, TIMING.champion, burst(),
     h("img", { class: "fx-trophy", src: "/static/trophy.png", alt: "" }),   // the party's trophy (brand.js)
-    h("div", { class: "fx-sub" }, names.includes(" & ") ? "It's a tie" : "Champions"),
-    h("div", { class: "fx-word" }, names));
+    h("div", { class: "fx-sub" }, tie ? "It's a tie" : "Champions"),
+    h("div", { class: `fx-word${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: tie ? `team-${t.team}` : "" }, t.name))));
   confetti(400, 3800);
 }
 

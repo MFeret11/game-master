@@ -163,16 +163,6 @@
     Gun: 2
     Dog poop: 2
 
-- question: Name something in your life that could cause you to lose weight.
-  answers:
-    Exercise: 35
-    Diet: 30
-    Sadness / depression: 12
-    Illness: 6
-    Supplements: 4
-    Stress: 4
-    A relationship: 3
-
 - question: Name a reason why you might give a waiter a good tip.
   answers:
     Good service: 36
@@ -191,17 +181,6 @@
     Cookie / spaghetti: 5
     Mirror: 4
     Phone: 4
-
-- question: Name a place where you might have a long conversation with someone who works there.
-  answers:
-    Bar / restaurant: 31
-    Therapist / hospital: 14
-    Bank: 12
-    Park: 10
-    Office: 9
-    Clothing store: 7
-    Movie theater: 3
-    Barbershop: 1
 
 - question: Name a reason you might be called to your kid's school.
   answers:
@@ -266,16 +245,6 @@
     Shoes / clothes: 24
     Soda / beer: 24
     Sports gear: 7
-
-- question: Name a cause you are likely to donate to.
-  answers:
-    Cancer: 34
-    Children: 16
-    Poverty / hunger: 10
-    Red Cross / blood: 7
-    Disease / AIDS: 6
-    Disaster relief: 4
-    Animals: 3
 
 - question: Name a sign that two people are friends.
   answers:

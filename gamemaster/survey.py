@@ -22,7 +22,8 @@ A game is a few rounds, one question each:
     over       the bank (times the round's multiplier) goes to the winner. The
                judge can still put up the answers nobody got, for no points.
 
-The last rounds count double and triple (MULTIPLIERS). After the last round the
+The last rounds count double and triple (MULTIPLIERS), or double and quadruple in the
+longest game (LONG_GAME_FINALE), and get questions worth the most points. After the last round the
 team with the most points wins. A tie goes to sudden death: one more question,
 a face-off only, where just the #1 answer counts; the team that says it takes
 its points times SUDDEN_DEATH_MULTIPLIER.
@@ -46,13 +47,16 @@ import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .db import transaction
-from .peril import NAME_MAX, TEAM_COLORS
+from .peril import NAME_MAX
 from .party import ActionError, _event
+from .team_names import TEAM_COLORS, from_other_game
 
 TEAMS = 2                              # a face-off is one team against the other
 ROUND_CHOICES = (3, 4, 5, 6)           # how many rounds a game can have
 DEFAULT_ROUNDS = 4
 MULTIPLIERS = (3, 2)                   # the last round counts triple, the one before double
+LONG_GAME, LONG_GAME_FINALE = 6, 4     # six rounds build leads that a triple can't catch
+BIG_ROUND_POINTS = 90                  # a double or later round's question is worth at least this much
 STRIKES_TO_STEAL = 3
 MIN_ANSWERS, MAX_ANSWERS = 4, 8        # the board has 8 slots
 SUDDEN_DEATH_MULTIPLIER = 3
@@ -206,22 +210,24 @@ def _won_faceoff(r: Round, team: int) -> None:
 def multiplier(number: int, rounds: int) -> int:
     """Round `number` of `rounds`: the last ones count more (MULTIPLIERS, from the end)."""
     from_end = rounds - number
+    if from_end == 0 and rounds >= LONG_GAME:
+        return LONG_GAME_FINALE
     return MULTIPLIERS[from_end] if from_end < len(MULTIPLIERS) else 1
 
 
 # Setting up ---------------------------------------------------------------------------
 
 
-def new_game(conn, party_id: int, rounds: int | None = None) -> int:
-    """A fresh game in setup. Keeps the last game's team names and number of rounds."""
+def new_game(conn, party_id: int, rounds: int | None = None, fresh_names: bool = False) -> int:
+    """A fresh game in setup. Keeps the last game's number of rounds, and the team names unless
+    fresh_names (its own, or Peril's if they're newer: see team_names.py)."""
     last = current_game(conn, party_id)
     if rounds is None:
         # The last game's setting, if it's still one of the choices (older games ended
         # early stored fewer rounds).
         rounds = last["rounds"] if last and last["rounds"] in ROUND_CHOICES else DEFAULT_ROUNDS
     _check_rounds(rounds)
-    names = [t["name"] for t in teams(conn, last["id"])] if last else []
-    names = names or list(TEAM_COLORS[:TEAMS])
+    names = list(TEAM_COLORS[:TEAMS]) if fresh_names else next_names(conn, party_id)
     with transaction(conn):
         game_id = conn.execute(
             "INSERT INTO survey_game (party_id, rounds) VALUES (?, ?)", (party_id, rounds)
@@ -238,6 +244,13 @@ def set_rounds(conn, party_id: int, rounds: int) -> None:
     with transaction(conn):
         conn.execute("UPDATE survey_game SET rounds = ? WHERE id = ?", (rounds, game["id"]))
         _event(conn, party_id, None, "survey_rounds", f"Household Quarrel: {rounds} rounds")
+
+
+def next_names(conn, party_id: int) -> list[str]:
+    """The team names a new game would keep."""
+    last = current_game(conn, party_id)
+    own = [t["name"] for t in teams(conn, last["id"])] if last else list(TEAM_COLORS[:TEAMS])
+    return from_other_game(conn, party_id, "survey") or own
 
 
 def rename_team(conn, party_id: int, team: int, name: str) -> None:
@@ -491,7 +504,9 @@ def view(conn, party_id: int) -> dict | None:
         "status": game["status"],
         "rounds": game["rounds"],
         "round_choices": list(ROUND_CHOICES),
+        "finale": multiplier(game["rounds"], game["rounds"]),   # what the last round counts: 3 or 4 times
         "teams": [{"team": t["team"], "name": t["name"], "score": totals[t["team"]]} for t in teams(conn, game["id"])],
+        "next_names": next_names(conn, party_id),
         "round": None,
         "winners": [],
         "undo": _undo_words(conn, game),      # what the judge's Undo would do, or None
@@ -610,8 +625,10 @@ def _add_round(conn, bank: list[Question], game, number: int, sudden_death: bool
         fresh = [q for q in bank if q.question.casefold() not in this_game | skip]
     if not fresh:
         raise ActionError("Ran out of questions. Add some to the question file.", "no_questions")
-    q = random.choice(fresh)
     mult = SUDDEN_DEATH_MULTIPLIER if sudden_death else multiplier(number, game["rounds"])
+    if mult > 1 and not sudden_death:   # a small board would leave the last rounds nothing to win
+        fresh = [q for q in fresh if sum(q.answers.values()) >= BIG_ROUND_POINTS] or fresh
+    q = random.choice(fresh)
     round_id = conn.execute(
         "INSERT INTO survey_round (game_id, number, multiplier, question, sudden_death) VALUES (?, ?, ?, ?, ?)",
         (game["id"], number, mult, q.question, int(sudden_death)),

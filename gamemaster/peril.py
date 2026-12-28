@@ -1,8 +1,8 @@
 """Peril: two or more teams, one board, buzzers (SPEC §6).
 
 The night's other games run by hand this year, so this works on its own: no
-players needed, just teams named at the start. Teams are numbered 1, 2, 3...
-within a game, and every buzz and score refers to that number.
+players needed, just teams named at the start. A team's number (1 to 6) is its color,
+and every buzz and score refers to it; numbers can have gaps (Blue and Green are 1 and 3).
 
 The judge runs all of it from a phone (/judge): a person who hosts and doesn't
 play. The TV only shows the game, and the teams' controllers (or phones) buzz.
@@ -36,12 +36,10 @@ import time
 from .clues import EASY, is_easy, shuffled
 from .db import transaction
 from .party import ActionError, _event
+from .team_names import TEAM_COLORS, from_other_game
 
 MIN_TEAMS = 2
 MAX_TEAMS = 6                             # six colors, six laptop keys (1-6)
-# A new team is named after its color (team-1 ... team-6 in styles.css), so
-# nobody has to type at the start. Anyone can rename a team from a phone.
-TEAM_COLORS = ("Blue", "Red", "Green", "Purple", "Orange", "Pink")
 # 5 categories of 4 clues: 20 is a good length for a party (the show's 30 dragged on the
 # test night). Every real category has 5 clues; the last, hardest one is left out.
 COLUMNS = 5
@@ -75,27 +73,39 @@ DEFAULT_DIFFICULTY = "easier"
 # Making a board ---------------------------------------------------------------
 
 
-def new_game(conn, clues, party_id: int, difficulty: str = DEFAULT_DIFFICULTY) -> int:
-    """Start a fresh game in setup, with a random board. Keeps the last game's teams."""
+def new_game(conn, clues, party_id: int, difficulty: str = DEFAULT_DIFFICULTY, fresh_names: bool = False) -> int:
+    """Start a fresh game in setup, with a random board. Keeps the last game's teams
+    (or Household Quarrel's names, if they're newer: see team_names.py).
+
+    fresh_names: as many teams, but back to their colors' names.
+    """
     _check_difficulty(difficulty)
     last = current_game(conn, party_id)
-    names = [t["name"] for t in teams(conn, last["id"])] if last else []
-    names = names or [_default_name(n) for n in range(1, MIN_TEAMS + 1)]
+    numbers = [t["team"] for t in teams(conn, last["id"])] if last else list(range(1, MIN_TEAMS + 1))
+    names = [_default_name(n) for n in numbers] if fresh_names else next_names(conn, party_id)
     with transaction(conn):
         game_id = conn.execute(
             "INSERT INTO peril_game (party_id, difficulty) VALUES (?, ?)", (party_id, difficulty)
         ).lastrowid
-        for number, name in enumerate(names, start=1):
-            conn.execute(
-                "INSERT INTO peril_team (game_id, team, name) VALUES (?, ?, ?)", (game_id, number, name)
-            )
+        for number, name in zip(numbers, names):
+            _insert_team(conn, game_id, number, name)
         levels = DIFFICULTY_LEVELS[difficulty][:]
         random.shuffle(levels)   # so the harder columns aren't always on the right
         for col, level in enumerate(levels):
             _fill_column(conn, clues, game_id, col, level)
-        _hide_double_troubles(conn, game_id)
+        if last and not last["double_troubles"]:     # played without them last time: the same again
+            conn.execute("UPDATE peril_game SET double_troubles = 0 WHERE id = ?", (game_id,))
+        else:
+            _hide_double_troubles(conn, game_id)
         _event(conn, party_id, None, "peril_new", "Peril! A new board is ready")
     return game_id
+
+
+def next_names(conn, party_id: int) -> list[str]:
+    """The team names a new game would keep."""
+    last = current_game(conn, party_id)
+    own = [t["name"] for t in teams(conn, last["id"])] if last else [_default_name(n) for n in range(1, MIN_TEAMS + 1)]
+    return from_other_game(conn, party_id, "peril") or own
 
 
 def reroll(conn, clues, party_id: int, col: int) -> None:
@@ -129,48 +139,71 @@ def set_difficulty(conn, clues, party_id: int, difficulty: str) -> None:
         new_game(conn, clues, party_id, difficulty)
 
 
+def set_double_troubles(conn, party_id: int, on: bool) -> None:
+    """Play with or without Double Troubles (setup only)."""
+    game = _game(conn, party_id, "setup")
+    with transaction(conn):
+        conn.execute("UPDATE peril_game SET double_troubles = ? WHERE id = ?", (int(on), game["id"]))
+        conn.execute("UPDATE peril_clue SET double_trouble = 0 WHERE category_id IN"
+                     " (SELECT id FROM peril_category WHERE game_id = ?)", (game["id"],))
+        if on:
+            _hide_double_troubles(conn, game["id"])
+        _event(conn, party_id, None, "peril_double_troubles", f"Double Troubles {'on' if on else 'off'}")
+
+
 # Teams ----------------------------------------------------------------------------
 
 
 def add_team(conn, party_id: int, name: str | None = None) -> None:
-    """Add a team (setup only). With no name it's "Team 3" and so on."""
+    """Add a team (setup only), in the first color nobody has. With no name it's called by its color."""
     game = _game(conn, party_id, "setup")
-    count = len(teams(conn, game["id"]))
-    if count >= MAX_TEAMS:
+    taken = {t["team"] for t in teams(conn, game["id"])}
+    if len(taken) >= MAX_TEAMS:
         raise ActionError(f"{MAX_TEAMS} teams at most.", "too_many_teams")
-    number = count + 1
+    number = next(n for n in range(1, MAX_TEAMS + 1) if n not in taken)
     name = _clean_team_name(conn, game["id"], name) if name else _free_default_name(conn, game["id"], number)
     with transaction(conn):
-        conn.execute(
-            "INSERT INTO peril_team (game_id, team, name) VALUES (?, ?, ?)", (game["id"], number, name)
-        )
+        _insert_team(conn, game["id"], number, name)
         _event(conn, party_id, None, "peril_team_add", f"Peril: {name} joined")
 
 
+def _insert_team(conn, game_id: int, number: int, name: str) -> None:
+    conn.execute("INSERT INTO peril_team (game_id, team, name) VALUES (?, ?, ?)", (game_id, number, name))
+
+
 def remove_team(conn, party_id: int, team: int) -> None:
-    """Remove a team (setup only, so nobody has points yet). Later teams move up a number."""
+    """Remove a team (setup only, so nobody has points yet). The others keep their numbers,
+    which are their colors and what their controllers are set to."""
     game = _game(conn, party_id, "setup")
     name = _team_name(conn, game["id"], team)
     if len(teams(conn, game["id"])) <= MIN_TEAMS:
         raise ActionError(f"Peril needs at least {MIN_TEAMS} teams.", "too_few_teams")
     with transaction(conn):
         conn.execute("DELETE FROM peril_team WHERE game_id = ? AND team = ?", (game["id"], team))
-        # One at a time, lowest first, so UNIQUE (game_id, team) never clashes.
-        later = conn.execute(
-            "SELECT id FROM peril_team WHERE game_id = ? AND team > ? ORDER BY team", (game["id"], team)
-        ).fetchall()
-        for row in later:
-            conn.execute("UPDATE peril_team SET team = team - 1 WHERE id = ?", (row["id"],))
-        # A team still called by its color moved to a new color: rename it to match.
-        for t in teams(conn, game["id"]):
-            if t["name"] in TEAM_COLORS and t["name"] != _default_name(t["team"]):
-                taken = {x["name"] for x in teams(conn, game["id"])}
-                if _default_name(t["team"]) not in taken:
-                    conn.execute(
-                        "UPDATE peril_team SET name = ? WHERE game_id = ? AND team = ?",
-                        (_default_name(t["team"]), game["id"], t["team"]),
-                    )
         _event(conn, party_id, None, "peril_team_remove", f"Peril: {name} left")
+
+
+def pick_teams(conn, party_id: int, picked: list[int], drop_empty: bool = False) -> None:
+    """The teams the controllers picked are in the game (setup only).
+
+    drop_empty: a team nobody picked goes, if it only ever had its color's name. So Blue
+    and Green play without an empty Red between them.
+    """
+    game = _game(conn, party_id, "setup")
+    picked = sorted({n for n in picked if 1 <= n <= MAX_TEAMS})
+    before = [t["team"] for t in teams(conn, game["id"])]
+    with transaction(conn):
+        for number in picked:
+            if number not in before:
+                _insert_team(conn, game["id"], number, _free_default_name(conn, game["id"], number))
+        if drop_empty and len(picked) >= MIN_TEAMS:
+            for t in teams(conn, game["id"]):
+                if t["team"] not in picked and t["name"] == _default_name(t["team"]):
+                    conn.execute("DELETE FROM peril_team WHERE game_id = ? AND team = ?", (game["id"], t["team"]))
+        after = [t["team"] for t in teams(conn, game["id"])]
+        if after != before:
+            _event(conn, party_id, None, "peril_team_add",
+                   "Peril: " + ", ".join(t["name"] for t in teams(conn, game["id"])) + " are in")
 
 
 def rename_team(conn, party_id: int, team: int, name: str) -> None:
@@ -346,6 +379,16 @@ def back_to_board(conn, party_id: int) -> None:
         _event(conn, party_id, None, "peril_board", "Back to the board")
 
 
+def finish(conn, party_id: int) -> None:
+    """End the game with the scores as they are: no Final Peril, or no more of it."""
+    game = _game(conn, party_id, "board", "final")
+    if game["clue_id"] is not None:
+        raise ActionError("Finish the clue on screen first.", "clue_open")
+    with transaction(conn):
+        conn.execute("UPDATE peril_game SET status = 'done' WHERE id = ?", (game["id"],))
+        _event(conn, party_id, None, "peril_done", "Peril: final scores")
+
+
 def undo(conn, party_id: int) -> None:
     """Step back exactly one thing the judge did."""
     game = _game(conn, party_id)
@@ -432,6 +475,8 @@ def _undo_step(conn, game) -> tuple[str, dict, int | None] | None:
         wager = abs(score["delta"]) if last["double_trouble"] else None
         return ("back to the last clue", {"clue_id": last["id"], "clue_phase": "revealed", "dd_wager": wager,
                                           "buzzers_opened_at": now()}, None)
+    if game["status"] == "done" and not all(_final_scored(conn, game["id"], t["team"]) for t in teams(conn, game["id"])):
+        return "keep playing", {"status": "final" if game["final_phase"] else "board"}, None      # see finish
     if game["status"] in ("final", "done"):
         score = last_score(None)
         if score:
@@ -614,6 +659,8 @@ def view(conn, party_id: int) -> dict | None:
         "id": game["id"],
         "status": game["status"],
         "difficulty": game["difficulty"],
+        "double_troubles": bool(game["double_troubles"]),
+        "next_names": next_names(conn, party_id),
         "teams": [
             {"team": t["team"], "name": t["name"], "score": totals[t["team"]],
              "max_wager": max(totals[t["team"]], 0)}

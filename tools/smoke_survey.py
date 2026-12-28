@@ -1,6 +1,6 @@
 """Browser smoke test for Household Quarrel: a whole game, the way people play it.
 
-Opens the TV page, the judge's phone (/judge) and a backup phone buzzer in headless
+Opens the TV page, the judge's phone (/judge) and a player's phone in headless
 Chromium, then plays: the phone joins Red, buzzes the face-off, the judge taps answers,
 strikes and undo, play or pass, the steal, and every round to the final scores. Then
 Peril opens on the TV and the judge's phone follows. Fails on any JavaScript error.
@@ -83,6 +83,9 @@ class Page:
         return self.js("window.__errors || []") or []
 
 
+CLUES = Path(__file__).resolve().parent.parent / "data" / "clues.db"
+
+
 def main() -> int:
     global SHOTS
     if "--shots" in sys.argv:
@@ -97,6 +100,9 @@ def main() -> int:
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        if CLUES.exists():                                     # for the switch to Peril at the end
+            (work / "data").mkdir()
+            shutil.copy(CLUES, work / "data" / "clues.db")
         port = free_port()
         server = Server(port, work / "data")
         server.start()
@@ -118,20 +124,26 @@ def state(base: str) -> dict:
 def play(browser: Browser, base: str) -> None:
     tv = Page(browser, f"{base}/survey", 1920, 1080, mobile=False)
     tv.wait_text("Press any button")
-    judge = Page(browser, f"{base}/judge", 390, 780, mobile=True)   # the same page as Peril's: it follows the TV
-    judge.tap("New game")
-    tv.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")
-    tv.wait_text("Quarrel!", "Judge is ready")
-    judge.tap("3", exact=True)                                 # three rounds
-    tv.wait_text("3 rounds")
-    phone = Page(browser, f"{base}/buzz?game=survey", 390, 844, mobile=True)   # a backup buzzer
+    phone = Page(browser, f"{base}/buzz?game=survey", 390, 844, mobile=True)   # a player's phone, in before the judge
     phone.tap("Red")
-    tv.wait_text("1 phone", "A phone joined Red")
+    tv.js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))")
+    tv.wait_text("Quarrel!", "Players: scan this", "Judge: scan this", "1 phone", "/buzz?game=survey")
+    assert tv.js("document.documentElement.scrollHeight <= innerHeight"), "the setup screen doesn't fit the TV"
+    tv.shoot("0-codes")
+    judge = Page(browser, f"{base}/judge", 390, 780, mobile=True)   # the same page as Peril's: it follows the TV
+    tv.wait_text("Judge is ready")
+    judge.tap("6", exact=True)                                 # the longest game has a bigger finish
+    tv.wait_text("6 rounds", "double, then quadruple")
+    judge.tap("Teams are ready")
+    judge.wait_text("double, then quadruple")
+    judge.tap("Back to setup")
+    judge.tap("3", exact=True)                                 # three rounds
+    tv.wait_text("3 rounds", "1 phone")
     judge.shoot("1-setup")
-    ok("setup from the judge's phone; a backup phone buzzer joined Red and the TV showed it")
+    ok("a phone buzzer joined Red before the judge was there; then setup from the judge's phone")
 
     judge.tap("Teams are ready")
-    judge.wait_text("Tell them how it works")
+    judge.wait_text("Tell them how it works", "double, then triple")
     judge.shoot("1b-rules")
     judge.tap("Start the game")
     judge.wait_text("Read it out loud")
@@ -150,11 +162,13 @@ def play(browser: Browser, base: str) -> None:
     judge.wait_text("Waiting for a buzz")
     ok("the question waits for the judge's tap")
 
+    judge.js("window.__buzzes = 0; navigator.vibrate = (p) => { if (Array.isArray(p)) window.__buzzes++; return true; }")
     phone.wait_text("BUZZ")
     phone.js("document.querySelector('.buzz-button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
     phone.wait_text("You're in")
     tv.wait_text("Red buzzed!")
     judge.wait_text("Red buzzed in")
+    assert judge.js("window.__buzzes") == 1, "the judge's phone should buzz once when a team does"
     judge.shoot("3-buzzed")
 
     def answer():
@@ -228,6 +242,16 @@ def play(browser: Browser, base: str) -> None:
     tv.wait_text("Household Quarrel champions", "Blue")
     ok("three rounds (face-offs: a miss, then the other side's answer wins), last one triple, final scores")
 
+    # The finished game stays on the TV: with no judge on, it shows the judge's code.
+    assert not tv.js("!!document.querySelector('.judge-lost')"), "the judge is on: no code"
+    browser.call("Page.navigate", judge.session, url="about:blank")
+    tv.wait_text("Judge: scan this")
+    tv.shoot("8-winner-no-judge")
+    browser.call("Page.navigate", judge.session, url=f"{base}/judge")
+    judge.wait_text("Play again")
+    wait_for(lambda: "scan this" not in tv.text(), "the corner code to go")
+    ok("a finished game with no judge shows the judge's code")
+
     judge.tap("Play again")
     judge.tap("New game")                                      # the "are you sure?" box
     judge.wait_text("Set up the game")
@@ -238,7 +262,7 @@ def play(browser: Browser, base: str) -> None:
 
     # Peril on the TV: the judge's phone follows without scanning anything.
     browser.call("Page.navigate", tv.session, url=f"{base}/peril")
-    judge.wait_text("How hard should it be?")
+    judge.wait_text("Set up the game" if CLUES.exists() else "How hard should it be?")   # no clues, no board yet
     ok("play again, then Peril on the TV: the judge's phone followed")
     for page, name in ((tv, "TV"), (judge, "judge's phone"), (phone, "phone buzzer")):
         assert not page.errors(), f"JavaScript errors on the {name}: {page.errors()}"

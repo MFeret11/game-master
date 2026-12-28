@@ -25,3 +25,17 @@ def test_a_controller_that_vanishes_while_opening_does_not_stop_the_watch(tmp_pa
         await pads.stop()
 
     asyncio.run(run())
+
+
+def test_a_controller_that_wakes_up_with_a_new_number_is_the_same_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(gamepads, "SYS_INPUT", tmp_path)
+    for event, uniq, phys in (("event4", "", "usb-1/input0"), ("event9", "", "usb-1/input0"), ("event5", "", "usb-2/input0"),
+                              ("event6", "aa:bb", "adapter"), ("event7", "cc:dd", "adapter"), ("event8", "", "")):
+        device = tmp_path / event / "device"
+        device.mkdir(parents=True)
+        (device / "uniq").write_text(uniq + "\n")
+        (device / "phys").write_text(phys + "\n")
+    ids = {n: gamepads.controller_id(f"event{n}", "Pad") for n in range(4, 10)}
+    assert ids[4] == ids[9]                                  # the same receiver, plugged in at the same place
+    assert len({ids[n] for n in (4, 5, 6, 7, 8)}) == 5       # two receivers, two Bluetooth pads, one with no address
+    assert ids[8] == "event8"

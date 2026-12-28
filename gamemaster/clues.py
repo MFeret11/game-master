@@ -24,8 +24,9 @@ then from the rest once those run out. No file, and every category counts the sa
 
 Even the show's first round is hard: it's written for contestants who passed a test.
 data/peril-easy.yaml is a hand-picked list for a casual crowd, with its clues in it:
-    categories: [{key, name, note, clues: [[text, response] x 5, easiest first]}]
+    categories: [{key, name, note, clues: [[text, response] x 5]}]
     finals: [keys of easy Final Peril clues in clues.db]
+The clues are in the list's own order, easiest first; boards never reach the fifth, a spare.
 Without it, easy columns are first-round ones.
 """
 
@@ -164,11 +165,14 @@ def _add_easy(conn: sqlite3.Connection, path: Path) -> None:
         if len(category["clues"]) != CLUES_PER_CATEGORY:
             raise ValueError(f"{path}: {category['name']} needs {CLUES_PER_CATEGORY} clues")
         conn.execute("INSERT OR IGNORE INTO easy VALUES (?)", (category["key"],))
-        if conn.execute("SELECT 1 FROM category WHERE key = ?", (category["key"],)).fetchone():
-            continue
-        category_id = conn.execute(
-            "INSERT INTO category (key, level, name, note, air_date) VALUES (?, 'single', ?, ?, '')",
-            (category["key"], category["name"], category["note"])).lastrowid
+        known = conn.execute("SELECT id FROM category WHERE key = ?", (category["key"],)).fetchone()
+        if known:    # the list's own order counts, not the show's
+            category_id = known["id"]
+            conn.execute("DELETE FROM clue WHERE category_id = ?", (category_id,))
+        else:
+            category_id = conn.execute(
+                "INSERT INTO category (key, level, name, note, air_date) VALUES (?, 'single', ?, ?, '')",
+                (category["key"], category["name"], category["note"])).lastrowid
         for row, (text, response) in enumerate(category["clues"], start=1):
             conn.execute("INSERT INTO clue (category_id, row, text, response) VALUES (?, ?, ?, ?)",
                          (category_id, row, text, response))

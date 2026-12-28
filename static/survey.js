@@ -1,6 +1,6 @@
 // Household Quarrel on the TV (gamemaster/survey.py): only the show. The judge runs
 // the game from their phone (judge.js, judge_survey.js); the teams buzz the face-offs
-// with controllers (gamepad.js), or phones as a backup (buzz.js).
+// with their phones (buzz.js), or controllers (gamepad.js).
 //
 // The TV never gets the question or an answer before it's up: the server leaves the
 // words out. The judge reads the question aloud, then shows it.
@@ -9,17 +9,17 @@
 
 import { Live, h } from "/static/live.js";
 import * as fx from "/static/fx.js";
-import { setupGamepads, setServerPads, closeLobby } from "/static/gamepad.js";
+import { setupGamepads, setServerPads, closeLobby, gameStarts, pickTeams, refreshPicker, rememberTeams } from "/static/gamepad.js";
 import { dialogOpen } from "/static/ask.js";
 import { showTitle, dismissTitle, TITLES } from "/static/title.js";
-import { phoneBadge, phonesChanged, judgeCard, backupBuzzers, judgeNeeded } from "/static/phones.js";
+import { phoneBadge, phonesChanged, judgeCard, playersCard, judgeNeeded, judgeOn } from "/static/phones.js";
 import { sounds } from "/static/sounds.js";
 import { gameLogo, winnerScreen } from "/static/brand.js";
 
 const $ = (id) => document.getElementById(id);
 const TITLE = TITLES.quarrel;
 const BOARD_SLOTS = 8;            // two columns of four, like survey.MAX_ANSWERS
-const MULTIPLIER_NAMES = { 2: "Double points", 3: "Triple points" };
+const MULTIPLIER_NAMES = { 2: "Double points", 3: "Triple points", 4: "Quadruple points" };
 
 let game = null;        // the latest Household Quarrel view from the server
 let drawnKey = "";
@@ -27,7 +27,7 @@ let flipping = new Set();   // ranks that just went up, so their tiles flip over
 
 // Server calls -----------------------------------------------------------------
 
-// The TV only sends the controllers' buzzes.
+// The TV only sends the controllers' buzzes, and a new game.
 async function act(action, extra = {}) {
   try {
     await fetch("/api/survey", {
@@ -79,7 +79,7 @@ function draw() {
   if (key === drawnKey) return;
   drawnKey = key;
 
-  judgeNeeded(game?.status === "rounds");
+  judgeNeeded({ rounds: "playing", done: "over" }[game?.status] ?? null);
   if (!game) return drawStart();
   if (game.status === "setup") return drawSetup();
   if (game.status === "rounds") return drawRound();
@@ -102,14 +102,14 @@ function drawSetup() {
         h("ol", {},
           h("li", {}, "Face-off: one player from each team. First to buzz answers; the #1 answer wins it, or the other player tries to beat it."),
           h("li", {}, "The winner plays or passes. Guess one at a time; three strikes and the other team gets one guess to steal the bank."),
-          h("li", {}, "The last two rounds count double, then triple."),
+          h("li", {}, `The last two rounds count double, then ${game.finale === 4 ? "quadruple" : "triple"}.`),
           h("li", {}, "Tied at the end? Sudden death: one face-off, and only the #1 answer counts."))),
       h("div", { class: "jp-setup-side" },
+        playersCard(),
         judgeCard(),
         h("div", { class: "jp-names" }, ...game.teams.map((t) =>
           h("div", { class: `jp-name-box ${teamClass(t.team)}` },
-            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))),
-        backupBuzzers())));
+            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))))));
 }
 
 function tile(a) {
@@ -217,7 +217,7 @@ function playChanges(before, after) {
   if (before.status === "rounds" && after.status === "done") {
     const winners = after.teams.filter((t) => after.winners.includes(t.team));
     sounds.champion();
-    return fx.champion(winners.length === 1 ? winners[0].team : null, winners.map((t) => t.name).join(" & "));
+    return fx.champion(winners);
   }
   if (after.round?.sudden_death && !before.round?.sudden_death) {
     sounds.final();
@@ -264,6 +264,16 @@ function buzz(team) {
 
 // Live updates -----------------------------------------------------------------
 
+// No game yet: set one up with the usual settings, so the teams can join (phones or
+// controllers) before the judge does. The judge can still change everything, and starts it.
+let settingUp = false;
+async function setUpFirstGame() {
+  if (settingUp) return;
+  settingUp = true;
+  await act("new");
+  settingUp = false;
+}
+
 const live = new Live({
   onMessage: (msg) => {
     if (msg.type === "pads") return setServerPads(msg.pads);
@@ -276,14 +286,19 @@ const live = new Live({
     if (msg.type !== "state") return;
     const before = game;
     game = msg.state.survey;
+    if (!game) setUpFirstGame();
     // The judge moved on: the title screen and the team picker step aside.
     if (before && game?.status !== before.status) {
       dismissTitle();
-      if (game?.status !== "setup") closeLobby();
+      if (before.status === "setup" && playing()) gameStarts();
+      else if (game?.status !== "setup") closeLobby();
     }
     playChanges(before, game);
     draw();
     if (before && game?.status === "setup" && before.id !== game.id && before.status === "done") showTitle(TITLE);
+    if (before && game?.status === "setup" && before.id !== game.id) pickTeams();
+    refreshPicker();
+    if (playing()) rememberTeams();
   },
   onStatus: (status) => $("banner").classList.toggle("show", status === "offline"),
 });
@@ -295,11 +310,19 @@ showTitle(TITLE);
 let canQuit = false;
 fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => { canQuit = info.can_quit; }).catch(() => {});
 
+const playing = () => game?.status === "rounds";
 setupGamepads({
+  game: "survey",
   teams: () => game?.teams || [],
+  playing,
+  started: () => Boolean(game) && game.status !== "setup",
+  onNewGame: () => act("new"),
   teamSlots: 2,
+  joinCodes: () => [playersCard(), judgeCard()],
   onBuzz: buzz,
   onTeams: () => {},
+  judgeOn,
+  onChangeJudge: () => live.send({ type: "change_judge" }),
   canQuit: () => canQuit,
   onQuit: async () => {
     showToast("Closing Game Master…", 10000);

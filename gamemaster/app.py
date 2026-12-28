@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import clues, peril, library, party, roulette, survey
+from . import clues, peril, library, party, roulette, survey, team_names
 from .gamepads import Gamepads
 from .db import connect
 from .netinfo import lan_ip
@@ -67,6 +67,7 @@ class Hub:
     screens: set[Screen] = field(default_factory=set)
     closing: set[asyncio.Task] = field(default_factory=set)
     told: dict | None = None                # the last phones() every screen was sent
+    changing_judge: bool = False            # the last judge was let go, and nobody has taken over yet
 
     async def send(self, screen: Screen, message: dict) -> bool:
         # A phone that left the Wi-Fi without closing its page stops taking messages.
@@ -111,7 +112,15 @@ class Hub:
             if s.buzzer:
                 game, team = s.buzzer
                 counts[game][str(team)] = counts[game].get(str(team), 0) + 1
-        return {"type": "phones", "judges": sum(s.judge for s in awake), **counts}
+        return {"type": "phones", "judges": sum(s.judge for s in awake), "changing_judge": self.changing_judge, **counts}
+
+    async def change_judge(self) -> None:
+        """Let the judge's phone go, so the TV shows the judge's code for someone else to scan."""
+        for screen in [s for s in self.screens if s.judge]:
+            screen.judge = False
+            await self.send(screen, {"type": "judge_changed"})
+        self.changing_judge = True
+        await self.broadcast_phones()
 
     async def sign_out(self, player_id: int, message: dict) -> None:
         """Tell a player's other phones their token no longer works, then close them."""
@@ -143,12 +152,16 @@ class PerilBody(BaseModel):
     action: str
     col: int | None = None
     clue_id: int | None = None
-    team: int | None = None          # a team's number (1, 2, 3...)
+    team: int | None = None          # a team's number (1 to 6)
+    teams: list[int] = []            # for pick_teams: the teams the controllers picked
+    drop_empty: bool = False         # for pick_teams: teams nobody picked go
     name: str | None = None          # a team name, for add_team and rename_team
     right: bool | None = None
     wager: int | None = None
     amount: int | None = None        # for fix_score
+    fresh_names: bool = False        # for new: the teams start over with their colors' names
     difficulty: str | None = None
+    on: bool | None = None           # for double_troubles
 
 
 class SurveyBody(BaseModel):
@@ -158,6 +171,7 @@ class SurveyBody(BaseModel):
     rank: int | None = None          # an answer on the board, 1 is the top one
     rounds: int | None = None
     amount: int | None = None        # for fix_score
+    fresh_names: bool = False        # for new: the teams start over with their colors' names
 
 
 def create_app(data_dir: str | Path | None = None, port: int | None = None) -> FastAPI:
@@ -212,6 +226,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     async def put_on_tv(name: str) -> None:
         app.state.on_tv = name
+        if name in team_names.OTHER:
+            team_names.carry_over(conn, the_party()["id"], name)
         await changed()
 
     async def changed() -> None:
@@ -388,9 +404,12 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             needs_clues = b.action in ("new", "reroll", "difficulty", "final")
             db = await clue_conn() if needs_clues else None
             actions = {
-                "new": lambda: peril.new_game(conn, db, party_id, b.difficulty or peril.DEFAULT_DIFFICULTY),
+                "new": lambda: peril.new_game(conn, db, party_id, b.difficulty or peril.DEFAULT_DIFFICULTY, b.fresh_names),
                 "difficulty": lambda: peril.set_difficulty(conn, db, party_id, b.difficulty),
                 "add_team": lambda: peril.add_team(conn, party_id, b.name),
+                # A phone buzzer counts as picking its team too.
+                "pick_teams": lambda: peril.pick_teams(
+                    conn, party_id, b.teams + [int(t) for t in hub.phones()["peril"]], b.drop_empty),
                 "remove_team": lambda: peril.remove_team(conn, party_id, b.team),
                 "rename_team": lambda: peril.rename_team(conn, party_id, b.team, b.name),
                 "reroll": lambda: peril.reroll(conn, db, party_id, b.col),
@@ -407,6 +426,8 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 "board": lambda: peril.back_to_board(conn, party_id),
                 "undo": lambda: peril.undo(conn, party_id),
                 "fix_score": lambda: peril.fix_score(conn, party_id, b.team, b.amount),
+                "double_troubles": lambda: peril.set_double_troubles(conn, party_id, bool(b.on)),
+                "finish": lambda: peril.finish(conn, party_id),
                 "final": lambda: peril.start_final(conn, db, party_id),
                 "final_clue": lambda: peril.show_final_clue(conn, party_id),
                 "final_reveal": lambda: peril.reveal_final(conn, party_id),
@@ -438,7 +459,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         party_id = the_party()["id"]
         b = body
         actions = {
-            "new": lambda: survey.new_game(conn, party_id, b.rounds),
+            "new": lambda: survey.new_game(conn, party_id, b.rounds, b.fresh_names),
             "rounds": lambda: survey.set_rounds(conn, party_id, b.rounds),
             "rename_team": lambda: survey.rename_team(conn, party_id, b.team, b.name),
             "start": lambda: survey.start(conn, question_bank, party_id),
@@ -526,7 +547,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                     await hub.broadcast_phones()
                 elif message.get("type") == "judge":
                     screen.judge = True   # the TV shows the judge is here, and offers the code again if they drop
+                    hub.changing_judge = False
                     await hub.broadcast_phones()
+                elif message.get("type") == "change_judge":
+                    await hub.change_judge()
                 elif message.get("type") == "buzz":
                     # Over the open socket, not HTTP: the fastest path from a phone.
                     game = survey if message.get("game") == "survey" else peril

@@ -64,6 +64,7 @@ def _eviocgabs(axis: int) -> int:
 class Pad:
     name: str
     fd: int
+    id: str = ""        # the same each time this controller comes back (see controller_id)
     ranges: dict[int, tuple[int, int]] = field(default_factory=dict)
     buttons: set[int] = field(default_factory=set)    # pressed button numbers
     axes: dict[int, float] = field(default_factory=dict)
@@ -109,6 +110,22 @@ def is_gamepad(event_name: str) -> bool:
     return bool(bits >> BTN_SOUTH & 1)
 
 
+def controller_id(event_name: str, name: str) -> str:
+    """What to call a controller: its own address and where it's plugged in.
+
+    Linux may give a controller a new event number each time it wakes up, so that
+    alone would make it look like a new one.
+    """
+    device = SYS_INPUT / event_name / "device"
+    parts = []
+    for part in ("uniq", "phys"):
+        try:
+            parts.append((device / part).read_text().strip())
+        except OSError:
+            parts.append("")
+    return "|".join((*parts, name)) if any(parts) else event_name
+
+
 class Gamepads:
     """Watches /dev/input and calls send({"type": "pads", "pads": [...]}) on every change."""
 
@@ -130,7 +147,7 @@ class Gamepads:
 
     def snapshot(self) -> dict:
         return {"type": "pads", "pads": [
-            {"id": event_name, "name": pad.name, "pressed": pad.pressed()}
+            {"id": pad.id, "name": pad.name, "pressed": pad.pressed()}
             for event_name, pad in sorted(self.pads.items())
         ]}
 
@@ -154,7 +171,10 @@ class Gamepads:
             fd = os.open(INPUT_DIR / event_name, os.O_RDONLY | os.O_NONBLOCK)
         except OSError:            # unplugged just now: the next look finds it if it comes back
             return
-        pad = Pad(name=name, fd=fd)
+        known = controller_id(event_name, name)
+        if any(p.id == known for p in self.pads.values()):    # two that can't be told apart
+            known = f"{known}|{event_name}"
+        pad = Pad(name=name, fd=fd, id=known)
         for axis in (ABS_X, ABS_Y):
             try:
                 info = fcntl.ioctl(fd, _eviocgabs(axis), bytes(struct.calcsize("6i")))

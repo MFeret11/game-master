@@ -20,7 +20,7 @@ All the names in these pictures are made up.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **Hands off to an emulator and back.** Cabinet of Challenge asks the console's game menu to launch the game it landed on, waits for it to end, then brings the cabinet back with that game crossed off.
 - **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the cabinet's splash) is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 159 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: all 20 Peril clues and a full Household Quarrel game, with the TV, the judge's phone, controllers and a phone buzzer.
+- **Tested like a party.** 172 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: all 20 Peril clues and a full Household Quarrel game, with the TV, the judge's phone, controllers and a phone buzzer.
 
 ## Status
 
@@ -34,18 +34,18 @@ All the names in these pictures are made up.
 
 ## Playing Peril
 
-One person is the **judge**: they host, and don't play. The TV shows the game, the judge runs it from their phone, and the teams buzz with game controllers.
+One person is the **judge**: they host, and don't play. The TV shows the game, the judge runs it from their phone, and the teams buzz with their phones or game controllers.
 
-1. Open `/peril` on the TV (start.command opens it for you). The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the night.
-2. Each controller picks a team (left and right, then **A**); a team without one can buzz from a phone with the small code. The judge picks the difficulty, swaps any category nobody would enjoy, renames teams (two to six) and taps **Start the game**.
+1. Open `/peril` on the TV (start.command opens it for you). The judge and the teams can join in any order. The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the night.
+2. Players scan the green code and pick a team: their phone is the buzzer, and one per team is enough. Rather use a controller? Press **Start** on it and pick a team (left and right, then **A**). One that's only plugged in to charge stays out until someone presses Start on it, even mid-game. In Peril, once controllers have picked, only the teams someone has joined are in the game. The TV remembers the picks, so a controller that falls asleep comes back to its team. The judge picks the difficulty, swaps any category nobody would enjoy, renames teams (two to six) and taps **Start the game**.
 3. The judge taps which team goes first; after that, the last team to get one right picks. They call a square and the judge taps it. The clue goes up on the TV, and the judge's phone shows it with the answer. The judge reads it out, then taps **Open the buzzers**: nobody can buzz before that. The teams have 15 seconds.
 4. The first team in gets **one** answer, out loud, with a 16-second clock. **Right** gives them the value and puts the answer on the TV. **Wrong** takes it away and lets the other teams buzz to **steal**, one answer each.
    Two squares hide a **Double Trouble**: the team that picked it plays alone, no buzzers and no steal. The app knows whose turn it was; the judge just enters their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
    A dud clue (it needs a picture, or makes no sense)? **Skip it**: the square closes for no points and the same team picks again.
 5. **Slips are expected.** Opening a square or showing an answer takes two taps in two places, since the room can't un-see it. **Undo** takes back the last thing the judge did, whatever it was, and says what that is; **Fix a score** (under **More**) puts an older mistake right. If a buzzer fails, the judge can tap the team that was first.
-6. **Final Peril** after the last clue, or any time from **More** (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then the judge enters one team at a time.
+6. **Final Peril** after the last clue, or any time from **More** (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then the judge enters one team at a time. It can be skipped: **End the game now**, also under **More**, goes straight to the winner. Double Troubles can be turned off in setup.
 
-If the judge's phone drops off, the TV shows the code again and any phone can carry on from the same spot. The page keeps the phone's screen on. **Start** on any controller opens the TV's own menu: change teams, sound, quit.
+If the judge's phone drops off, the TV shows the code again and any phone can carry on from the same spot. To swap judges while one is on, press **X** or **Y** on a controller during setup, pick **Change judge** from the TV's menu mid-game, or tap **Let someone else host** under **More** on the judge's phone. A finished game shows it too. The page keeps the phone's screen on. **Start** on any controller opens the TV's own menu: new game, change teams, change judge, sound, quit. So an old game never needs a phone to clear; a new one started by mistake can be taken back from the judge's phone until play begins.
 
 The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video (the few the dataset missed are dropped by their wording, so an odd one can still turn up). They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
 
@@ -61,13 +61,13 @@ Open `/survey` (on a console: **Household Quarrel** in the Game Master menu).
 
 The judge runs it from the same phone page as Peril, with every answer on it; the players can't see the question until the judge has read it out.
 
-1. The judge names the two teams, picks 3 to 6 rounds and starts. Each controller picks a team.
+1. The judge names the two teams, picks 3 to 6 rounds and starts. Players join as in Peril: scan the green code, or press **Start** on a controller. After a two-team game of Peril, the names and controllers carry over (and the other way around), so Start alone puts a controller back on its team.
 2. **Face-off:** one player from each team. The judge reads the question aloud, then taps **Show it on the TV**. First to buzz answers, even mid-question, and the judge taps what they said, then **Show** (or **Not up there**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
 3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike**. After three, the other team gets one guess to steal the bank (the steal answer itself adds nothing).
-4. The last round counts triple and the one before double. **Undo** takes back any step, and **Fix a score** is under **More**.
+4. The last round counts triple and the one before double, with questions worth at least 90 points. In a six-round game the last one counts quadruple, so a team that's behind can still win. Four rounds is the default. **Undo** takes back any step, and **Fix a score** is under **More**.
 5. Tied at the end (or when the judge ends the game early, under **More**)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
 
-The questions are real survey answers. `games/survey.yaml` holds 33 questions put to about 100 people each by the researchers behind the [ProtoQA dataset](https://github.com/iesl/protoqa-data) (CC BY 4.0). Add more in `data/survey.yaml` (never committed) and they're played alongside; check them with `uv run python -m gamemaster.survey check data/survey.yaml`. `tools/import_protoqa.py` turns ProtoQA's larger set of questions, which fans copied from TV-show surveys, into candidates to pick from for that file. Questions don't repeat until every one has been played.
+The questions are real survey answers. `games/survey.yaml` holds 30 questions put to about 100 people each by the researchers behind the [ProtoQA dataset](https://github.com/iesl/protoqa-data) (CC BY 4.0). Add more in `data/survey.yaml` (never committed) and they're played alongside; check them with `uv run python -m gamemaster.survey check data/survey.yaml`. `tools/import_protoqa.py` turns ProtoQA's larger set of questions, which fans copied from TV-show surveys, into candidates to pick from for that file. Questions don't repeat until every one has been played.
 
 ## Playing Cabinet of Challenge
 
@@ -109,10 +109,10 @@ tar --exclude=.git --exclude=data --exclude=.venv -cf - . | \
 
 The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app to `/userdata/gamemaster`, makes a Python environment, downloads the clues, installs the Chromium Flatpak, and adds the system, the game and their artwork to the menu. Run it again to update; scores are kept.
 
-- **Grab a controller:** after the title screen, each controller picks a team or **Judge** (left/right, then A). There is exactly one Judge, and only the Judge's Start begins play.
-- **The Judge runs everything:** the d-pad moves between buttons, A presses, B backs out, and on a wager box left/right changes the amount and A moves on. Start opens the Judge menu: change controllers, sound on/off, quit.
-- **Teams only buzz,** with any face button. Phones still join as buzzers by QR code, and can rename their team.
-- **Quitting:** the Judge menu, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
+- **Phones first:** after the title screen, the TV shows a code for the players and one for the judge, who runs the game from their phone.
+- **Controllers can buzz too:** press Start on one, pick a team (left/right, then A), and any face button buzzes. Start again opens the TV's menu: new game, change teams, change judge, sound, quit.
+- **Anyone on a team's phone** can rename it.
+- **Quitting:** Start on a controller, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
 
 The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Cabinet of Challenge's menu art is the cabinet itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the cabinet's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the cabinet cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
 

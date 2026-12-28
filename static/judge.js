@@ -22,13 +22,14 @@
 // each time something changes.
 
 import { Live, h } from "/static/live.js";
-import { ask, dialogOpen } from "/static/ask.js";
+import { ask, closeDialog } from "/static/ask.js";
 import { keepAwake } from "/static/awake.js";
 import * as peril from "/static/judge_peril.js";
 import * as survey from "/static/judge_survey.js";
 
 const app = document.getElementById("app");
 const GAMES = { peril, survey };
+const COLORS = ["Blue", "Red", "Green", "Purple", "Orange", "Pink"];   // TEAM_COLORS on the server
 
 let state = null;     // everything the server sent last
 let card = null;      // the current game's answers, for the judge only
@@ -40,6 +41,7 @@ let stepAt = 0;
 let hold = 0;         // how long after a step the big buttons take no taps
 let stateAt = 0;      // when the state arrived: countdowns run from here
 let clock = null;     // { deadline, up } while a countdown is on screen
+let replaced = false; // someone chose Change judge: this phone lets go until it's told to host again
 let fixing = null;    // { team, amount } while fixing a score by hand
 
 // A double tap must not count twice: the next step's button is often right where the
@@ -83,7 +85,7 @@ const sure = (question, yes) => ask(question, [{ label: "Cancel", value: false }
 
 async function loadCard() {
   const mine = ++loading;
-  if (current()) {
+  if (current() && !replaced) {
     try {
       const body = await (await fetch(`/api/${state.on_tv}/card`, { cache: "no-store" })).json();
       if (mine !== loading) return;
@@ -113,6 +115,17 @@ const kit = {
     h("div", { class: "host-teams" }, ...teams.map((t) =>
       h("button", { class: `host-team team-${t.team}${picked === t.team ? " on" : ""}`, disabled: off.includes(t.team),
         onclick: () => onPick(t.team) }, t.name))),
+  // A new game, asking about the teams first. question: "Start a new game?"
+  async newGame(g, question, extra = {}) {
+    const names = g.next_names;   // this game's, or the other game's if they were set later
+    const custom = names.some((n) => !COLORS.includes(n));   // plain color names: nothing to ask about
+    const choice = await ask(`${question} These scores go away.${custom ? " Same teams?" : ""}`, [
+      { label: "Cancel", value: null },
+      { label: custom ? `Keep the names: ${names.join(", ")}` : "New game", value: "keep" },
+      ...(custom ? [{ label: "New team names", value: "fresh" }] : []),
+    ]);
+    if (choice) await act("new", { ...extra, fresh_names: choice === "fresh" });
+  },
   async rename(team) {
     const name = prompt("Team name", team.name);
     if (name != null && name.trim() !== team.name) await act("rename_team", { team: team.team, name });
@@ -165,13 +178,14 @@ function stopFixing() {
 }
 
 function draw(force = false) {
-  const g = game();
-  const key = JSON.stringify([state?.on_tv, g, card], (k, v) => (k.endsWith("_left") && k !== "clues_left" ? undefined : v));
+  const g = replaced ? null : game();
+  const key = JSON.stringify([replaced, state?.on_tv, g, card], (k, v) => (k.endsWith("_left") && k !== "clues_left" ? undefined : v));
   if (!force && key === drawnKey) return;
   drawnKey = key;
 
   // { cue, say, team, seconds, body, actions, more, hold }: see the two games' screen().
   const s = !state ? { cue: "Connecting…" }
+    : replaced ? { cue: "You're not the judge now", body: [note("The new judge scans the code on the TV.")], actions: [kit.button("Host again", hostAgain)] }
     : state.on_tv === "roulette" ? { cue: "Cabinet of Challenge", body: [note("This one runs from the controllers. Nothing to do here.")] }
     : !current() ? { cue: "Open a game on the TV", body: [note("This page follows along by itself.")] }
     : fixing && g ? fixScreen(g)
@@ -180,6 +194,7 @@ function draw(force = false) {
   const more = (s.more || []).filter(Boolean);
   const started = g && g.status !== "setup";
   if (started && !fixing) more.unshift({ label: "Fix a score", run: () => { fixing = { team: null, amount: current().FIX_STEP }; draw(true); } });
+  if (g) more.push({ label: "Let someone else host", run: handOver });
   if (g?.undo && !started) more.push({ label: "Bring back the last game", run: () => act("undo") });
 
   const scroll = app.querySelector(".host-body")?.scrollTop || 0;
@@ -211,6 +226,16 @@ function draw(force = false) {
   tick();
 }
 
+// Another phone takes over. The server says so back (judge_changed), as it does when it's chosen on the TV.
+async function handOver() {
+  if (await kit.sure("Let someone else host? The TV shows the code for their phone.", "Yes")) live.send({ type: "change_judge" });
+}
+function hostAgain() {
+  replaced = false;
+  live.send({ type: "judge" });
+  loadCard();
+}
+
 const note = (text) => h("p", { class: "host-note" }, text);
 
 async function openMore(more) {
@@ -230,11 +255,25 @@ setInterval(tick, 200);
 
 // Live updates ----------------------------------------------------------------------
 
+// A team just rang in: someone is answering who wasn't a moment ago.
+function justBuzzed(before, after) {
+  const buzzed = (s) => (s?.on_tv === "peril" ? s.peril?.clue?.buzzed : s?.on_tv === "survey" ? s.survey?.round?.buzzed : null);
+  return Boolean(before && before.on_tv === after.on_tv && !buzzed(before) && buzzed(after));
+}
+
 const live = new Live({
   onMessage: (msg) => {
-    if (msg.type === "hello") live.send({ type: "judge" });   // the TV shows the judge is here
+    if (msg.type === "hello" && !replaced) live.send({ type: "judge" });   // the TV shows the judge is here
+    if (msg.type === "judge_changed") {
+      replaced = true;
+      card = fixing = null;
+      loading++;               // answers still on their way don't count
+      closeDialog();
+      draw();
+    }
     if (msg.type !== "state") return;
     if (state && state.on_tv !== msg.state.on_tv) card = null;
+    if (justBuzzed(state, msg.state)) navigator.vibrate?.([180, 80, 180]);   // felt without looking down (not on iPhones)
     state = msg.state;
     stateAt = Date.now();
     document.body.classList.toggle("quarrel", state.on_tv === "survey");

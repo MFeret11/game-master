@@ -22,6 +22,7 @@ export function winnerScreen(winners, label, scores) {
   return h("div", { class: "jp-center gm-winner" },
     h("img", { class: "gm-trophy", src: "/static/trophy.png", alt: "" }),
     h("div", { class: "jp-label" }, tie ? "It's a tie!" : label),
-    h("h1", { class: `jp-big-title ${tie ? "" : `team-${winners[0].team}`}` }, winners.map((t) => t.name).join(" & ")),
-    h("p", { class: "jp-muted big" }, scores));
+    h("h1", { class: `jp-big-title${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: `team-${t.team}` }, t.name))),
+    h("p", { class: "jp-muted big" }, scores),
+    h("p", { class: "jp-muted gm-next" }, "Press Start for a new game"));
 }

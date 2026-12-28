@@ -119,6 +119,23 @@ def test_names_and_rounds_carry_over_to_the_next_game(conn, party_id):
 def test_multipliers_count_up_at_the_end():
     assert [survey.multiplier(n, 4) for n in range(1, 5)] == [1, 1, 2, 3]
     assert [survey.multiplier(n, 3) for n in range(1, 4)] == [1, 2, 3]
+    assert [survey.multiplier(n, 6) for n in range(1, 7)] == [1, 1, 1, 1, 2, 4]   # a longer game, a bigger finish
+
+
+def test_the_big_rounds_get_big_questions(conn, party_id):
+    def question(n, points):
+        return survey.Question(question=f"Question {n} here?", answers=dict(zip("abcd", points, strict=True)))
+    small = [question(n, (30, 20, 10, 4)) for n in range(20)]
+    bank = small + [question(20, (50, 20, 15, 5)), question(21, (60, 20, 15, 5))]
+    survey.new_game(conn, party_id, rounds=3)
+    game = survey.current_game(conn, party_id)
+    for number in (2, 3):
+        survey._add_round(conn, bank, game, number)
+    totals = [r[0] for r in conn.execute("SELECT SUM(points) FROM survey_answer GROUP BY round_id ORDER BY round_id")]
+    assert sorted(totals) == [90, 100]
+    assert survey.view(conn, party_id)["finale"] == 3
+    survey.new_game(conn, party_id, rounds=3)
+    survey._add_round(conn, small, survey.current_game(conn, party_id), 3)   # none that big: any question will do
 
 
 # A round --------------------------------------------------------------------------------------
@@ -537,3 +554,13 @@ def test_show_question_over_http(tmp_path):
         for action in ("new", "start", "show_question"):
             assert client.post("/api/survey", json={"action": action}).status_code == 200
         assert client.get("/api/survey/card").json()["card"]["round"]["question_shown"]
+
+
+def test_a_new_game_keeps_the_team_names_or_starts_them_over(conn, party_id):
+    survey.new_game(conn, party_id)
+    survey.rename_team(conn, party_id, 1, "Sharks")
+    names = lambda: [t["name"] for t in survey.view(conn, party_id)["teams"]]
+    survey.new_game(conn, party_id)
+    assert names() == ["Sharks", "Red"]
+    survey.new_game(conn, party_id, fresh_names=True)
+    assert names() == ["Blue", "Red"]

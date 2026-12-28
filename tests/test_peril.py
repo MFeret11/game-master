@@ -110,7 +110,8 @@ def test_reroll_swaps_one_category_for_a_new_one_of_the_same_level(game):
     before = [c["name"] for c in peril.view(conn, party_id)["categories"]]
     peril.reroll(conn, db, party_id, 2)
     after = [c["name"] for c in peril.view(conn, party_id)["categories"]]
-    assert after[2] != before[2] and after[2][:6] == before[2][:6]
+    second_round = lambda name: name.startswith("DOUBLE")     # not every first-round one here is called SINGLE
+    assert after[2] != before[2] and second_round(after[2]) == second_round(before[2])
     assert after[:2] == before[:2] and after[3:] == before[3:]
     assert len(set(after)) == 5
 
@@ -161,20 +162,44 @@ def test_add_and_remove_teams_within_limits(game):
         peril.add_team(conn, party_id)                # six is the maximum
     peril.remove_team(conn, party_id, 2)
     teams = peril.view(conn, party_id)["teams"]
-    assert [t["team"] for t in teams] == [1, 2, 3, 4, 5]   # later teams move up
-    # Teams named after their color take the color of their new number.
-    assert [t["name"] for t in teams] == ["Blue", "Red", "Green", "Purple", "Orange"]
-    peril.add_team(conn, party_id)
-    assert peril.view(conn, party_id)["teams"][-1]["name"] == "Pink"
+    assert [t["team"] for t in teams] == [1, 3, 4, 5, 6]   # the others keep their colors
+    assert [t["name"] for t in teams] == ["Blue", "Green", "Purple", "Orange", "Pink"]
+    peril.add_team(conn, party_id)                         # the free color comes back
+    assert [t["name"] for t in peril.view(conn, party_id)["teams"]][:3] == ["Blue", "Red", "Green"]
 
 
-def test_a_renamed_team_keeps_its_name_when_teams_move_up(game):
+def test_only_the_teams_people_picked_are_in_the_game(game):
+    conn, db, party_id = game
+    teams = lambda: [(t["team"], t["name"]) for t in peril.view(conn, party_id)["teams"]]
+    peril.new_game(conn, db, party_id)
+    peril.pick_teams(conn, party_id, [1, 3], drop_empty=True)
+    assert teams() == [(1, "Blue"), (3, "Green")]                  # no empty Red between them
+    peril.add_team(conn, party_id)                                 # the judge wants one more
+    peril.rename_team(conn, party_id, 2, "Sharks")
+    peril.pick_teams(conn, party_id, [1, 3], drop_empty=True)
+    assert teams() == [(1, "Blue"), (2, "Sharks"), (3, "Green")]   # named on purpose: it stays
+    peril.remove_team(conn, party_id, 2)
+    peril.pick_teams(conn, party_id, [3], drop_empty=True)
+    assert teams() == [(1, "Blue"), (3, "Green")]                  # never fewer than two
+    peril.new_game(conn, db, party_id)
+    assert teams() == [(1, "Blue"), (3, "Green")]                  # the next game keeps the colors
+    peril.start(conn, party_id)
+    with pytest.raises(ActionError):
+        peril.pick_teams(conn, party_id, [4])
+
+
+def test_a_game_with_a_gap_in_its_colors_plays_and_scores(game):
     conn, db, party_id = game
     peril.new_game(conn, db, party_id)
-    peril.add_team(conn, party_id)
-    peril.rename_team(conn, party_id, 3, "Sharks")
-    peril.remove_team(conn, party_id, 1)
-    assert [t["name"] for t in peril.view(conn, party_id)["teams"]] == ["Blue", "Sharks"]
+    peril.set_double_troubles(conn, party_id, False)
+    peril.pick_teams(conn, party_id, [1, 3], drop_empty=True)
+    peril.start(conn, party_id)
+    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    peril.open_buzzers(conn, party_id)
+    assert peril.buzz(conn, party_id, 3)
+    peril.judge(conn, party_id, True)
+    view = peril.view(conn, party_id)
+    assert {t["team"]: t["score"] for t in view["teams"]} == {1: 0, 3: view["clue"]["value"]} and view["next_team"] == 3
 
 
 def test_a_color_name_already_taken_falls_back_to_a_number(game):
@@ -868,6 +893,20 @@ def test_easier_boards_use_the_easy_list_and_swaps_stay_easy(data_dir):
     assert len([n for n in names() if n.startswith("EASY")]) <= 3
 
 
+def test_the_easy_list_sets_the_order_of_clues_already_in_the_file(data_dir):
+    import yaml
+    db = clues.open_clues(data_dir)
+    known = db.execute("SELECT * FROM category LIMIT 1").fetchone()
+    db.close()
+    ordered = [[f"Clue {n}", f"Answer {n}"] for n in (3, 1, 5, 4, 2)]
+    easy = [{"key": known["key"], "name": known["name"], "note": "", "clues": ordered}]
+    (data_dir / clues.EASY_FILE).write_text(yaml.safe_dump({"categories": easy}))
+    clues.open_clues(data_dir).close()
+    db = clues.open_clues(data_dir)                                              # opened twice: no doubles
+    rows = db.execute("SELECT text, response FROM clue WHERE category_id = ? ORDER BY row", (known["id"],))
+    assert [list(r) for r in rows] == ordered
+
+
 def test_categories_full_of_old_dates_come_last(data_dir):
     with sqlite3.connect(clues.db_path(data_dir)) as db:
         db.execute("UPDATE clue SET text = 'In 1883 this happened' WHERE row <= 2 AND category_id IN"
@@ -898,3 +937,48 @@ def test_the_judge_says_who_goes_first_then_right_answers_take_over(game):
     peril.back_to_board(conn, party_id)
     peril.set_picker(conn, party_id, 2)                                # the judge changes it
     assert next_team() == 2
+
+
+def test_a_new_game_keeps_the_team_names_or_starts_them_over(game):
+    conn, db, party_id = started(game, ("Sharks", "Jets", "Owls"))
+    names = lambda: [t["name"] for t in peril.view(conn, party_id)["teams"]]
+    peril.new_game(conn, db, party_id, "harder")
+    assert names() == ["Sharks", "Jets", "Owls"]
+    peril.new_game(conn, db, party_id, "harder", fresh_names=True)
+    assert names() == ["Blue", "Red", "Green"]
+
+
+def test_double_troubles_can_be_turned_off_and_stay_off(game):
+    conn, db, party_id = game
+    peril.new_game(conn, db, party_id, "harder")
+    assert len(double_troubles(conn, party_id)) == 2
+    peril.set_double_troubles(conn, party_id, False)
+    assert not double_troubles(conn, party_id)
+    peril.new_game(conn, db, party_id, "harder")
+    assert not double_troubles(conn, party_id) and not peril.view(conn, party_id)["double_troubles"]
+    peril.set_double_troubles(conn, party_id, True)
+    assert len(double_troubles(conn, party_id)) == 2
+
+
+def test_the_game_can_end_without_final_peril_and_go_on_again(game):
+    conn, db, party_id = started(game)
+    ready_clue(conn, party_id, first_clue(conn, party_id, 1)["id"])
+    with pytest.raises(ActionError):
+        peril.finish(conn, party_id)                           # a clue is up
+    peril.buzz(conn, party_id, 2)
+    peril.judge(conn, party_id, True)
+    peril.back_to_board(conn, party_id)
+    peril.finish(conn, party_id)
+    view = peril.view(conn, party_id)
+    assert view["status"] == "done" and view["winners"] == [2]
+    peril.undo(conn, party_id)
+    assert peril.view(conn, party_id)["status"] == "board"
+
+    peril.start_final(conn, db, party_id)
+    peril.show_final_clue(conn, party_id)
+    peril.reveal_final(conn, party_id)
+    peril.score_final(conn, party_id, 1, 0, True)
+    peril.finish(conn, party_id)                               # given up halfway
+    peril.undo(conn, party_id)
+    view = peril.view(conn, party_id)
+    assert view["status"] == "final" and view["final"]["scored"] == [1]

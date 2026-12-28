@@ -190,6 +190,22 @@ def test_phone_buzzers_show_up_on_their_team(client):
         assert read_until(tv, "phones")["peril"] == {}   # the phone left
 
 
+def test_change_judge_lets_the_old_phone_go_until_a_new_one_scans(client):
+    with client.websocket_connect("/ws") as tv, client.websocket_connect("/ws") as old:
+        read_until(tv, "phones")
+        old.send_json({"type": "judge"})
+        assert read_until(tv, "phones")["judges"] == 1
+        tv.send_json({"type": "change_judge"})
+        now = read_until(tv, "phones")
+        assert now["judges"] == 0 and now["changing_judge"]
+        assert read_until(old, "judge_changed")
+        with client.websocket_connect("/ws") as new:
+            new.send_json({"type": "judge"})
+            while (now := read_until(tv, "phones"))["judges"] == 0:
+                pass
+            assert now["judges"] == 1 and not now["changing_judge"]
+
+
 def test_a_phone_that_vanished_does_not_hold_up_the_others(monkeypatch):
     """A phone that left the Wi-Fi stops taking messages: the TV still gets them, and it is let go."""
     monkeypatch.setattr(app_module, "SEND_SECONDS", 0.05)

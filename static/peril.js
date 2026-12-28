@@ -1,6 +1,6 @@
 // Peril on the TV (SPEC §6): only the show. The judge runs the game from their phone
-// (judge.js, judge_peril.js); the teams buzz with controllers (gamepad.js), or phones
-// as a backup (buzz.js).
+// (judge.js, judge_peril.js); the teams buzz with their phones (buzz.js), or
+// controllers (gamepad.js).
 //
 // Nothing here ever holds a response before it's revealed: the server only sends it then.
 //
@@ -8,10 +8,10 @@
 
 import { Live, h } from "/static/live.js";
 import * as fx from "/static/fx.js";
-import { setupGamepads, setServerPads, closeLobby } from "/static/gamepad.js";
+import { setupGamepads, setServerPads, closeLobby, gameStarts, pickTeams, refreshPicker, rememberTeams } from "/static/gamepad.js";
 import { dialogOpen } from "/static/ask.js";
 import { showTitle, dismissTitle } from "/static/title.js";
-import { phoneBadge, phonesChanged, judgeCard, backupBuzzers, judgeNeeded } from "/static/phones.js";
+import { phoneBadge, phonesChanged, judgeCard, playersCard, phoneTeams, judgeNeeded, judgeOn } from "/static/phones.js";
 import { sounds, thinkUntil, stopThinking } from "/static/sounds.js";
 import { gameLogo, winnerScreen } from "/static/brand.js";
 
@@ -26,7 +26,7 @@ let streak = { team: null, count: 0 };   // right answers in a row by one team
 
 // Server calls -----------------------------------------------------------------
 
-// The TV only sends what the controllers do: buzzes, and the teams they picked.
+// The TV only sends what the controllers do: buzzes, the teams they picked, and a new game.
 async function act(action, extra = {}) {
   try {
     const res = await fetch("/api/peril", {
@@ -93,7 +93,7 @@ function draw() {
   clearInterval(countdown);
   if (!(game?.status === "final" && game.final?.phase === "clue")) stopThinking();
 
-  judgeNeeded(["board", "final"].includes(game?.status));
+  judgeNeeded({ board: "playing", final: "playing", done: "over" }[game?.status] ?? null);
   if (!game) return drawStart();
   if (game.status === "setup") return drawSetup();
   if (game.status === "board" && game.clue) return drawClue();
@@ -121,14 +121,14 @@ function drawSetup() {
               h("div", { class: "jp-cat-text" }, h("div", { class: "jp-cat-name" }, c.name), c.note ? h("div", { class: "jp-cat-note" }, c.note) : null)))),
         h("ul", { class: "jp-rules" },
           h("li", {}, "Pick a category and an amount. The judge reads the clue."),
-          h("li", {}, "Wait for “Buzz in!”, then hit any button. First one in answers."),
+          h("li", {}, "Wait for “Buzz in!”, then tap your phone. First one in answers."),
           h("li", {}, "Right wins the money. Wrong loses it, and another team can steal."))),
       h("div", { class: "jp-setup-side" },
+        playersCard(),
         judgeCard(),
         h("div", { class: "jp-names" }, ...game.teams.map((t) =>
           h("div", { class: `jp-name-box ${teamClass(t.team)}` },
-            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))),
-        backupBuzzers())),
+            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))))),
   );
 }
 
@@ -160,10 +160,23 @@ function clueStatus(c) {
     const others = game.teams.filter((t) => !c.missed.includes(t.team)).map((t) => t.name).join(", ");
     return status("open", "Steal it!", `${others}: buzz in for ${money(c.value)}`);
   }
-  if (c.phase === "open") return status("open", "Buzz in!", "any button on your controller");
-  if (c.phase === "buzzed" && c.double_trouble) return status(buzzing, `${teamName(c.buzzed)}: Double Trouble`, `for ${money(c.wager)}, one answer, out loud`);
+  if (c.phase === "open") return status("open", "Buzz in!", "Tap your phone, or A, B, X or Y on a controller");
+  if (c.phase === "buzzed" && c.double_trouble) return status(buzzing, `${teamName(c.buzzed)} plays for ${money(c.wager)}`, "one answer, out loud");
   if (c.phase === "buzzed") return status(buzzing, `${teamName(c.buzzed)} buzzed!`, "one answer, out loud");
-  return h("div", { class: "jp-response" }, h("div", { class: "jp-label" }, "Correct response"), h("div", { class: "jp-response-text" }, c.response));
+  const worth = c.double_trouble ? c.wager : c.value;
+  const result = c.winner ? [c.winner, `${teamName(c.winner)} +${money(worth)}`]
+    : c.double_trouble && c.missed.length ? [c.missed[0], `${teamName(c.missed[0])} −${money(worth)}`] : [null, "Nobody got it"];
+  return answerUp(c.response, h("div", { class: `jp-result${result[0] ? ` ${teamClass(result[0])}` : ""}` }, result[1]));
+}
+
+// The answer, the biggest thing on the screen.
+const answerUp = (text, result = null) => h("div", { class: "jp-response" },
+  h("div", { class: `jp-response-text${text.length > 45 ? " longer" : text.length > 22 ? " long" : ""}` }, text), result);
+
+// Short clues fill the screen; once the answer is up, it's the answer's turn.
+function clueSize(text, revealed) {
+  if (revealed || text.length > 160) return " long";
+  return text.length <= 70 ? " short" : text.length <= 115 ? " medium" : "";
 }
 
 function drawClue() {
@@ -172,9 +185,9 @@ function drawClue() {
   $("main").replaceChildren(
     h("div", { class: "jp-clue", id: "clue" },
       h("div", { class: "jp-clue-head" }, h("span", {}, c.category),
-        h("span", { class: "jp-clue-value" }, c.double_trouble ? `Double Trouble: ${money(c.wager)}` : money(c.value))),
+        h("span", { class: "jp-clue-value" }, c.double_trouble ? "Double Trouble" : money(c.value))),
       c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
-      h("div", { class: `jp-clue-text${c.text.length > 160 ? " long" : ""}` }, c.text),
+      h("div", { class: `jp-clue-text${clueSize(c.text, c.phase === "revealed")}` }, c.text),
       clueStatus(c),
       ["open", "buzzed"].includes(c.phase)
         ? h("div", { class: `jp-clock${c.phase === "buzzed" ? ` ${teamClass(c.buzzed)}` : ""}`, id: "clock" },
@@ -212,11 +225,11 @@ function drawFinal() {
       h("div", { class: "jp-final-limits" },
         ...game.teams.map((t) => h("div", { class: teamClass(t.team) }, `${t.name}: up to ${money(t.max_wager)}`))));
   } else {
-    parts.push(h("div", { class: `jp-clue-text${f.text.length > 160 || f.phase === "revealed" ? " long" : ""}` }, f.text));
+    parts.push(h("div", { class: `jp-clue-text${clueSize(f.text, f.phase === "revealed")}` }, f.text));
     if (f.phase === "clue") {
       parts.push(h("div", { class: "jp-timer", id: "timer" }), h("div", { class: "jp-label center" }, "Write your answer on paper"));
     } else {
-      parts.push(h("div", { class: "jp-response" }, h("div", { class: "jp-label" }, "Correct response"), h("div", { class: "jp-response-text" }, f.response)));
+      parts.push(answerUp(f.response));
     }
   }
   $("main").replaceChildren(h("div", { class: "jp-clue final" }, ...parts));
@@ -321,7 +334,7 @@ function playChanges(before, after) {
     setTimeout(() => {
       if (game?.id !== after.id || game.status !== "done") return;   // undone, or a new game already
       sounds.champion();
-      fx.champion(winners.length === 1 ? winners[0].team : null, winners.map((t) => t.name).join(" & "));
+      fx.champion(winners);
     }, moved ? 1600 : 0);
   }
 }
@@ -354,6 +367,16 @@ document.addEventListener("keydown", (e) => {
 
 // Live updates -----------------------------------------------------------------
 
+// No game yet: set one up with the usual settings, so the teams can join (phones or
+// controllers) before the judge does. The judge can still change everything, and starts it.
+let settingUp = false;
+async function setUpFirstGame() {
+  if (settingUp) return;
+  settingUp = true;
+  await act("new");
+  settingUp = false;
+}
+
 const live = new Live({
   onMessage: (msg) => {
     if (msg.type === "pads") return setServerPads(msg.pads);
@@ -366,15 +389,20 @@ const live = new Live({
     if (msg.type !== "state") return;
     const before = game;
     game = msg.state.peril;
+    if (!game) setUpFirstGame();
     // The judge moved on: the title screen and the team picker step aside.
     if (before && game?.status !== before.status) {
       dismissTitle();
-      if (game?.status !== "setup") closeLobby();
+      if (before.status === "setup" && playing()) gameStarts();
+      else if (game?.status !== "setup") closeLobby();
     }
     playChanges(before, game);
     draw();
     if (before && game?.status === "setup" && before.id !== game.id && before.status === "done") showTitle();
+    if (before && game?.status === "setup" && before.id !== game.id) pickTeams();
     addPickedTeams();
+    refreshPicker();
+    if (playing()) rememberTeams();
   },
   onStatus: (status) => $("banner").classList.toggle("show", status === "offline"),
 });
@@ -385,17 +413,30 @@ showTitle();
 
 let canQuit = false;
 fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => { canQuit = info.can_quit; }).catch(() => {});
-let pickedTeams = 0;   // the highest team number a controller picked
+let picked = [];        // the team numbers the controllers picked
+let justPicked = false; // they picked just now, so a team nobody is on can go
+const playing = () => ["board", "final"].includes(game?.status);
 
 setupGamepads({
+  game: "peril",
   teams: () => game?.teams || [],
+  playing,
+  started: () => Boolean(game) && game.status !== "setup",
+  onNewGame: async () => {
+    if (!(await act("new", { difficulty: game.difficulty }))) showToast("No new game yet. Try again.");
+  },
+  joinCodes: () => [playersCard(), judgeCard()],
   onBuzz: (team) => {
     if (game?.clue?.phase === "open" && game.teams.some((t) => t.team === team)) act("buzz", { team });
   },
   onTeams: (teams) => {
-    pickedTeams = Math.max(0, ...teams);
+    picked = [...new Set([...teams, ...phoneTeams()])];   // a team that's only on phones stays in
+    justPicked = true;
+    addedFor = "";
     addPickedTeams();
   },
+  judgeOn,
+  onChangeJudge: () => live.send({ type: "change_judge" }),
   canQuit: () => canQuit,
   onQuit: async () => {
     showToast("Closing Game Master…", 10000);
@@ -403,19 +444,17 @@ setupGamepads({
   },
 });
 
-// A controller picked "Purple" (team 4) but the board has two teams: add teams up to it.
-// Only while setting up, since teams are fixed once the game starts.
-// Runs once per board and set of picks, so a late update can't add a team twice.
+// The teams someone has joined are the ones that play, once controllers have picked: Blue and Purple, say, and not the empty
+// Red between them. Only while setting up, since teams are fixed once the game starts.
+// Runs once per board and set of picks, so the judge can still add or remove one after.
 let addedFor = "";
 async function addPickedTeams() {
-  const key = `${game?.id}:${pickedTeams}`;
-  if (game?.status !== "setup" || key === addedFor) return;
+  const key = `${game?.id}:${picked}`;
+  if (game?.status !== "setup" || !picked.length || key === addedFor) return;
   addedFor = key;
-  const missing = Math.min(pickedTeams, game.max_teams) - game.teams.length;
-  for (let i = 0; i < missing; i++) {
-    if (!(await act("add_team"))) {
-      addedFor = "";   // try again on the next update
-      break;
-    }
-  }
+  const drop_empty = justPicked;
+  justPicked = false;
+  if (await act("pick_teams", { teams: picked, drop_empty })) return;
+  addedFor = "";         // try again on the next update
+  justPicked = drop_empty;
 }
