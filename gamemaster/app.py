@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import live, night
+from . import live, night, problems
 from .night.routes import routes as night_routes
 from .pages import html_page, static_version
 from .paths import STATIC
@@ -32,6 +32,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     app.state.server = server    # for the tests
     for routes in (night_routes, peril_routes, survey_routes, roulette_routes):
         app.include_router(routes(server))
+    app.include_router(problems.routes(server.problems))
 
     def page(name: str) -> Response:
         return html_page(name, version)
@@ -114,6 +115,17 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         response = await call_next(request)
         if request.url.path.startswith("/static/"):
             response.headers["Cache-Control"] = "no-cache"
+        return response
+
+    @app.middleware("http")
+    async def keep_the_log(request: Request, call_next):
+        try:
+            response = await call_next(request)
+        except Exception as err:
+            server.problems.crashed(request, err)
+            raise
+        if response.headers.get("content-type", "").startswith("text/html"):
+            server.problems.note(f"{request.url.path} opened", request)
         return response
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")

@@ -18,6 +18,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 from . import peril, survey
 from .netinfo import on_console
 from .party import ActionError
+from .problems import Problems
 
 if TYPE_CHECKING:
     from .server import Server
@@ -30,7 +31,9 @@ SEND_SECONDS = 2.0      # a screen that takes longer than this to take a message
 @dataclass(eq=False)
 class Screen:
     ws: WebSocket
+    page: str                               # its address, like "/buzz"
     judge: bool = False                     # the judge's phone
+    since: float = field(default_factory=time.monotonic)
     heard: float = field(default_factory=time.monotonic)   # its last message
     buzzer: tuple[str, int] | None = None   # a phone buzzer: (game, team), e.g. ("survey", 2)
 
@@ -39,6 +42,7 @@ class Screen:
 class Hub:
     """Every open screen, so a change can be sent to all of them."""
 
+    problems: Problems
     screens: set[Screen] = field(default_factory=set)
     closing: set[asyncio.Task] = field(default_factory=set)
     told: dict | None = None                # the last phones() every screen was sent
@@ -53,6 +57,7 @@ class Hub:
             return True
         except TimeoutError:
             self.screens.discard(screen)
+            self.problems.note(f"{screen.page} stopped taking messages, let go", screen.ws)
             closing = asyncio.create_task(self._close(screen))
             self.closing.add(closing)            # keeps the task alive until it is done
             closing.add_done_callback(self.closing.discard)
@@ -102,8 +107,9 @@ async def serve(ws: WebSocket, server: Server) -> None:
     """One screen, from the moment it connects until it's gone."""
     await ws.accept()
     hub = server.hub
-    screen = Screen(ws)
+    screen = Screen(ws, ws.query_params.get("page", "?"))
     hub.screens.add(screen)
+    hub.problems.note(f"{screen.page} connected", ws)
     await hub.send(screen, {"type": "hello"})
     await hub.send(screen, {"type": "state", "state": server.state()})
     if server.pads and not server.away:
@@ -114,8 +120,10 @@ async def serve(ws: WebSocket, server: Server) -> None:
             message = json.loads(await ws.receive_text())
             screen.heard = time.monotonic()
             await _heard(message, screen, server)
-    except (WebSocketDisconnect, json.JSONDecodeError, RuntimeError):
-        pass
+    except (WebSocketDisconnect, json.JSONDecodeError, RuntimeError) as err:
+        why = f"code {err.code}" if isinstance(err, WebSocketDisconnect) else repr(err)
+        now = time.monotonic()
+        hub.problems.note(f"{screen.page} left ({why}) after {now - screen.since:.0f} s, last heard {now - screen.heard:.0f} s ago", ws)
     finally:
         hub.screens.discard(screen)
         if screen.buzzer or screen.judge:

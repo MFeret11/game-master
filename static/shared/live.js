@@ -63,7 +63,7 @@ export class Live {
 
   open() {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${scheme}//${location.host}/ws`);
+    const ws = new WebSocket(`${scheme}//${location.host}/ws?page=${encodeURIComponent(location.pathname)}`);
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;

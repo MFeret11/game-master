@@ -1,6 +1,8 @@
 """End-to-end through HTTP and real WebSocket connections (SPEC §5.1)."""
 
 import asyncio
+from types import SimpleNamespace
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -139,13 +141,16 @@ def test_a_phone_that_vanished_does_not_hold_up_the_others(monkeypatch):
         async def close(self, code):
             self.closed = True
 
+    noted = []
+
     async def run():
-        hub, tv, phone = live.Hub(), Socket(), Socket(gone=True)
-        hub.screens = {live.Screen(tv), live.Screen(phone)}
+        hub, tv, phone = live.Hub(SimpleNamespace(note=lambda *what: noted.append(what))), Socket(), Socket(gone=True)
+        hub.screens = {live.Screen(tv, "/tv"), live.Screen(phone, "/buzz")}
         await asyncio.wait_for(hub.broadcast({"type": "state"}), 5)
         await asyncio.sleep(0.05)
         assert len(tv.got) == 1 and phone.closed
         assert [s.ws for s in hub.screens] == [tv]
+        assert [what for what, _ in noted] == ["/buzz stopped taking messages, let go"]
 
     asyncio.run(run())
 

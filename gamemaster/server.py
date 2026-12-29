@@ -21,6 +21,7 @@ from .netinfo import lan_ip, on_console
 from .night import games_list, our_games
 from .paths import DATA, GAMES
 from .peril import clues
+from .problems import Problems
 
 STARTER = GAMES / "starter.yaml"
 HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
@@ -31,7 +32,8 @@ class Server:
         self.data_dir = Path(data_dir or os.environ.get("GM_DATA", DATA))
         self.port = port or int(os.environ.get("GM_PORT", "8000"))
         self.conn = connect(self.data_dir / "gamemaster.db")
-        self.hub = Hub()
+        self.problems = Problems(self.data_dir)
+        self.hub = Hub(self.problems)
         self.on_tv: str | None = None   # "night", "peril", "survey" or "roulette": the page the TV opened last
         self.away = False               # a game picked in the Cabinet has the TV, and the page waits behind it
         # On a games console (batocera/launch.sh) this file closes the browser and the server once it
@@ -57,6 +59,7 @@ class Server:
         sweeping = asyncio.create_task(self.hub.sweep())
         # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
         warming = asyncio.create_task(self.clue_db()) if clues.is_ready(self.data_dir) else None
+        self.problems.note(f"Game Master started, phones go to {self.base_url()}")
         yield
         sweeping.cancel()
         if warming:
@@ -66,6 +69,7 @@ class Server:
             await self.pads.stop()
         if self.music:
             await self.music.stop()
+        self.problems.close()
 
     async def _send_pads(self, message: dict) -> None:
         # Not while the Cabinet's game is being played: the page waits behind it, and
