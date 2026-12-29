@@ -1,0 +1,29 @@
+/* Phones, on the TV (phones.js): the codes to scan, and who's on. */
+
+/* A code to scan. */
+.qr { width: min(42vh, 100%); aspect-ratio: 1; background: #fff; border-radius: 14px; padding: 1.2vh; }
+.qr img { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+/* The judge's code on the TV: big in setup, small in the corner if their phone drops mid-game. */
+.judge-join { display: flex; align-items: center; gap: 1.6vw; padding: 1.6vh; border: .5vh solid var(--gold); border-radius: 2vh; background: color-mix(in srgb, var(--gold) 10%, var(--bg)); }
+.judge-join .qr { width: 21vh; flex: none; }
+.judge-join h3 { margin: 0 0 .8vh; font-family: var(--display); font-weight: 400; font-size: 3.4vh; line-height: 1.1; color: var(--gold); }
+.judge-join p { margin: 0 0 .8vh; font-size: 2.4vh; font-weight: 700; }
+.judge-join small { font-size: 2vh; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.judge-join.players { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, var(--bg)); }
+.judge-join.players .qr { width: 26vh; }
+.judge-join.players h3 { color: var(--mint); }
+.judge-join .or-controller { margin: 1vh 0 0; font-size: 2vh; font-weight: 600; color: var(--muted); }
+.judge-join.here { border-color: var(--mint); background: color-mix(in srgb, var(--mint) 12%, var(--bg)); }
+.judge-join.here h3 { color: var(--mint); }
+.judge-lost { position: fixed; z-index: 30; right: 2vw; bottom: 3vh; max-width: 44vw; }
+.judge-lost .qr { width: 17vh; }
+/* A finished game: beside the trophy, clear of the winner's name and the scores under it. */
+.judge-lost.over { top: 20vh; bottom: auto; width: 21vw; flex-direction: column; text-align: center; }
+
+/* How many phones buzz for a team: a badge in the setup screen's team boxes. */
+.phones { flex: none; font-size: 2vh; font-weight: 800; padding: .5vh .8vw; border-radius: 999px; background: var(--team); color: var(--team-ink, #0b0d22); }
+.phones.none { background: transparent; color: var(--muted); font-weight: 600; }
+@keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+.phones.pop { animation: pop .6s cubic-bezier(.2, 1.6, .4, 1); }
+@media (prefers-reduced-motion: reduce) { .phones.pop { animation: none; } }

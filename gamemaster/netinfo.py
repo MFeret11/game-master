@@ -1,8 +1,10 @@
-"""Find the laptop's address on the local Wi-Fi, for the join QR code."""
+"""Addresses: this machine's on the Wi-Fi, for the QR codes, and who is asking."""
 
 from __future__ import annotations
 
 import socket
+
+from starlette.requests import HTTPConnection
 
 # Addresses to ask about. The second is for a network that uses all of 10.x.x.x, where the
 # first is its broadcast address and refused. (192.0.2.1 is reserved for examples.)
@@ -23,3 +25,8 @@ def lan_ip() -> str:
             except OSError:
                 continue
     return "127.0.0.1"
+
+
+def on_console(connection: HTTPConnection) -> bool:
+    """Whether a page (or a script) on this very machine is asking, not a phone on the Wi-Fi."""
+    return connection.client is not None and connection.client.host in ("127.0.0.1", "::1")

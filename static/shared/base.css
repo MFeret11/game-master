@@ -1,0 +1,125 @@
+/* Every page's start: the fonts, the colors, and the pieces any page can use.
+   The look is a boardwalk at the shore in December: a cold night sky, warm
+   bulbs, painted signs in cream and red. No fonts from the web, because the party
+   has no internet: they all ship in static/fonts (SIL Open Font License), and the
+   menu art (tools/make_art.py) draws with the same files. One job each:
+     Shrikhand       the Game Master name, like a hand-painted sign
+     Alfa Slab One   big numbers and the games' names: dollars, scores, the bank
+     League Gothic   tall, narrow sign capitals: Peril categories, Quarrel answers
+     Nunito Sans     everything else: clues, questions, buttons, phones
+     Oswald          Cabinet of Challenge's reels (roulette.css has more of its own lettering)
+   The display faces come in one weight; declaring the whole weight range stops
+   the browser from faking a bolder one. */
+
+@font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(/static/fonts/NunitoSans.ttf) format("truetype"); }
+@font-face { font-family: "Alfa Slab One"; font-weight: 100 900; src: url(/static/fonts/AlfaSlabOne.ttf) format("truetype"); }
+@font-face { font-family: "League Gothic"; font-weight: 100 900; src: url(/static/fonts/LeagueGothic.ttf) format("truetype"); }
+@font-face { font-family: "Shrikhand"; font-weight: 100 900; src: url(/static/fonts/Shrikhand.ttf) format("truetype"); }
+@font-face { font-family: "Oswald"; font-weight: 200 700; src: url(/static/fonts/Oswald.ttf) format("truetype"); }
+
+:root {
+  --bg: #0e1726;          /* night: every screen sits on it */
+  --surface: #172338;     /* deep water: panels, cards, unplayed squares */
+  --surface-2: #1e2d46;
+  --line: #2a3a55;
+  --cell: #172338;
+  --text: #f4ead5;        /* salt cream: text and painted signs */
+  --muted: #c9bfa9;
+  --gold: #ffc45c;        /* bulb gold: values, lights, the one thing to look at */
+  --bulb: #ffe3a3;        /* a lit bulb's hot center */
+  --red: #c8363d;         /* boardwalk red: signs, the Game Master name */
+  --red-edge: #e5847f;
+  --ink: #0e1726;         /* text on cream or gold */
+  --shadow: #0a111d;      /* the hard shadow under signs and squares */
+  --coral: #e0524f;
+  --mint: #3fb873;
+  --sky: #4c9be8;
+  --radius: 12px;
+  --font: "Nunito Sans", system-ui, sans-serif;
+  --mark: "Shrikhand", Georgia, serif;
+  --display: "Alfa Slab One", Georgia, var(--font);
+  --label: "League Gothic", "Arial Narrow", var(--font);
+  /* Board squares and tiles: deep water with a thin gold rim and a hard shadow under. */
+  --cell-bg: linear-gradient(180deg, #1e2d46 0%, var(--cell) 45%, #121c2e 100%);
+  --cell-bevel: inset 0 0 0 .22vh rgba(255, 196, 92, .32), 0 .55vh 0 var(--shadow);
+  /* A string of bulbs along the top of the TV screens (.jp::before, .nt::before). */
+  --string-lights:
+    radial-gradient(circle at 50% 55%, var(--bulb) 0 .38vh, rgba(255, 196, 92, .55) .55vh, rgba(255, 196, 92, 0) 1.3vh) 1.7vw 0 / 3.4vw 100% repeat-x,
+    linear-gradient(var(--line), var(--line)) 0 55% / 100% 1px no-repeat;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; height: 100%; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input { font: inherit; color: inherit; }
+
+/* Team colors, by team number. --team is the color, --team-ink is text on top of it. */
+.team-1 { --team: var(--sky); }
+.team-2 { --team: var(--coral); }
+.team-3 { --team: var(--mint); }
+.team-4 { --team: #a486f0; }
+.team-5 { --team: #f59a3c; }
+.team-6 { --team: #f27bb0; }
+[class*="team-"] { --team-ink: color-mix(in srgb, var(--team) 18%, #000); }
+
+/* The line along the top when the connection is lost. */
+.banner {
+  position: fixed; inset: 0 0 auto 0; z-index: 10;
+  padding: .6em 1em; text-align: center; font-weight: 600;
+  background: var(--coral); color: #1a0710;
+  transform: translateY(-100%); transition: transform .25s ease;
+}
+.banner.show { transform: none; }
+@media (prefers-reduced-motion: reduce) { .banner { transition: none; } }
+
+/* Forms and buttons, on the tablet and the phones. */
+form { display: flex; flex-direction: column; gap: 14px; }
+label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; color: var(--muted); font-size: 15px; }
+input {
+  padding: 14px 16px; font-size: 20px; border-radius: 14px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text);
+}
+input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+
+.btn {
+  padding: 16px 18px; border-radius: 14px; border: 0; cursor: pointer;
+  background: var(--gold); color: #1d1400; font-weight: 800; font-size: 19px;
+}
+.btn:disabled { opacity: .6; }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); font-weight: 700; }
+.btn.good { background: var(--mint); color: #04200f; }
+.btn.bad { background: var(--coral); color: #2a0710; }
+
+/* A line over the page, for a moment. */
+.toast {
+  position: fixed; left: 50%; bottom: 12vh; transform: translate(-50%, 2vh); opacity: 0; pointer-events: none;
+  padding: 1.4vh 2vw; border-radius: 14px; background: var(--text); color: var(--bg); font-weight: 700; font-size: 2.4vh;
+  transition: opacity .2s, transform .2s; max-width: 80vw; text-align: center;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* On-screen questions (ask.js), in place of the browser's confirm(). */
+.ask {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--bg) 80%, transparent);
+}
+.ask-box {
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 4vh 3vw; max-width: 60vw; text-align: center;
+}
+.ask-question { font-size: 3.4vh; margin: 0 0 3vh; }
+.ask-buttons { display: flex; flex-direction: column; gap: 1.6vh; align-items: stretch; }
+.ask .btn { font-size: 2.6vh; padding: 1.6vh 2vw; justify-content: center; }
+
+/* The video that keeps a phone's screen on (awake.js): there, but nobody sees it. */
+.awake { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: fill; z-index: -1; opacity: .01; pointer-events: none; }

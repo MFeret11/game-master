@@ -1,0 +1,344 @@
+/* Cabinet of Challenge: a dark arcade cabinet in deep space, with the reels or the winner card
+   in its screen. cabinet.js draws the cabinet itself; everything here sits on that drawing.
+   It has its own lettering: League Gothic for the sign and the games' names, Shrikhand for the
+   sign's small word, Oswald (tall and narrow, so long names fit) for the rest, Cinzel for the
+   "?" on a blank reel. */
+
+@font-face { font-family: "Cinzel"; font-weight: 400 900; src: url(/static/fonts/Cinzel.ttf) format("truetype"); }
+
+body.rl {
+  --display: "Oswald", var(--font);
+  --reel-font: "Oswald", var(--font);
+  --name-font: "League Gothic", var(--reel-font);
+  --blank-font: "Cinzel", Georgia, serif;
+  --brass: #c3a05a;              /* the frame round the reels */
+  --brass-light: #ecd9a6;
+  --brass-dark: #5e4620;
+  --antique: #d4a85a;            /* antique gold, as on the cabinet (cabinet.js GOLD), a shade lighter to read across the room */
+  --antique-rule: #b8893a;
+  --cream: #fbecd0;
+  --soft-text: #b9a585;
+  --hint-text: #8c7f70;
+  --plain-text: #d9c8b2;
+  --good: #8be28b;               /* enough controllers, easy to pick up */
+  --reel-paper: #e2d6ba;
+  --reel-ink: #3e3128;
+  --reel-pick: #155236;          /* the name on the payline */
+  overflow: hidden;
+  background: #07050f;           /* deep space; the stars and galaxies are drawn with the cabinet */
+}
+.rl-main { height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4vh 4vw 10vh; }
+.rl-sub { margin: 1.5vh 0 0; font-size: 3.2vh; color: var(--soft-text); text-align: center; }
+.rl-empty { text-align: center; }
+.rl-empty h1 { font-family: var(--blank-font); color: var(--cream); font-size: 7vh; margin: 0; }
+.rl-empty p { color: var(--soft-text); font-size: 3vh; }
+
+/* The cabinet ------------------------------------------------------------------------- */
+
+/* One 16:9 drawing the size of the TV; --u is one of its 1600 x 900 drawing units, so
+   everything placed on it scales with it. */
+.rl-cab { --u: calc(min(100vw, 177.78vh) / 1600);
+  position: fixed; left: 50%; top: 50%; z-index: 2; width: calc(var(--u) * 1600); height: calc(var(--u) * 900);
+  transform: translate(calc(-50% + var(--drift-x, 0px)), calc(-50% + var(--drift-y, 0px))); }
+.rl-cab-drawing, .rl-cab-art { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.rl-cab-screen, .rl-cab-help { position: absolute; }
+/* The joystick stands in front of the glass, so it goes over the reels and their shading. */
+.rl-cab-front { pointer-events: none; z-index: 10; }
+
+.rl-space { overflow: visible; }   /* drawn past the edges, so none show when the cabinet drifts */
+/* Some of the stars brighten and fade, in a few small steps rather than every frame,
+   to keep the drawing work low. */
+@keyframes rl-twinkle { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+.rl-space-star { animation: rl-twinkle 9s steps(6) infinite; animation-delay: calc(var(--i) * -1.3s); }
+@media (prefers-reduced-motion: reduce) { .rl-space-star { animation: none; } }
+
+/* The sign: the name glows antique gold straight on the dark glass, tall capitals with a small
+   script word between them, and a row of warm bulbs runs above and below it. */
+.rl-letters { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: calc(var(--u) * 2);
+  padding: calc(var(--u) * 14) calc(var(--u) * 6); }
+.rl-letters::before, .rl-letters::after { content: ""; position: absolute; left: 0; right: 0; height: calc(var(--u) * 12);
+  background: radial-gradient(circle at 50% 50%, #fff3cf 0 22%, #e8b85a 32%, rgba(232, 184, 90, .25) 46%, transparent 60%)
+    0 0 / calc(var(--u) * 18) 100% repeat-x; }
+.rl-letters::before { top: calc(var(--u) * -8); }
+.rl-letters::after { bottom: calc(var(--u) * -8); }
+.rl-letter { position: relative; padding: 0 calc(var(--u) * 2.5);
+  font-family: var(--name-font); font-size: calc(var(--u) * 80); line-height: 1; color: #f3d48e;
+  text-shadow: 0 0 .06em #fff1c4, 0 0 .18em #e8b85a, 0 0 .5em rgba(232, 184, 90, .45); }
+.rl-letter.small { font-family: "Shrikhand", serif; font-size: calc(var(--u) * 36); padding: 0 calc(var(--u) * .5); }
+.rl-tile-gap { width: calc(var(--u) * 10); }
+
+/* The button help, printed along the control panel's front edge (--help-x, --help-w: cabinet.js
+   HELP, set by screen.js), in the cabinet's units. */
+.rl-help { --u: calc(min(100vw, 177.78vh) / 1600); position: fixed; z-index: 6;
+  left: calc((100vw - var(--u) * 1600) / 2 + var(--u) * var(--help-x, 0)); width: calc(var(--u) * var(--help-w, 1600));
+  bottom: calc((100vh - min(100vh, 56.25vw)) / 2 + min(100vh, 56.25vw) * .022);
+  text-align: center; white-space: pre; font-family: var(--reel-font); font-size: min(2.5vh, 1.406vw); letter-spacing: .06em;
+  color: #f3e3b8; text-shadow: 0 0 .3em #17100f, 0 0 .6em #17100f; }
+/* Waiting for a pull: the pull large in the sign's gold, slowly brightening and dimming, with
+   the other buttons small on either side. */
+.rl-help:has(.rl-help-pull) { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  bottom: calc((100vh - min(100vh, 56.25vw)) / 2 + var(--u) * 12); }
+.rl-help-side { font-size: calc(var(--u) * 18); letter-spacing: .03em; opacity: .75; }
+.rl-help-pull { display: flex; align-items: center; gap: calc(var(--u) * 12); font: 400 calc(var(--u) * 40)/1 "League Gothic", sans-serif;
+  letter-spacing: .06em; text-transform: uppercase; color: #ffdf9a; animation: rl-help-pull 1.8s ease-in-out infinite alternate; }
+.rl-help-pull b { display: grid; place-items: center; box-sizing: border-box; width: 1.1em; height: 1.1em; border-radius: 50%;
+  border: calc(var(--u) * 2.5) solid currentColor; font-weight: 400; font-size: .85em; letter-spacing: 0; }
+.rl-help-pull small { font-size: .6em; }
+@keyframes rl-help-pull { from { opacity: .72; } to { opacity: 1; text-shadow: 0 0 calc(var(--u) * 12) rgba(255, 190, 90, .6); } }
+@media (prefers-reduced-motion: reduce) { .rl-help-pull { animation: none; } }
+
+/* The reels --------------------------------------------------------------------------- */
+
+/* The screen: the reel window (or the card) fills it. */
+.rl-cab-screen { display: flex; align-items: center; justify-content: center;
+  --window-pad: calc(var(--u) * 10); --reel-gap: calc(var(--u) * 6);
+  --window-width: calc(var(--u) * 908.8); --window-height: calc(var(--u) * 467.2);
+  --row: calc((var(--window-height) - 2 * var(--window-pad)) / 5);
+  --reels: calc(var(--window-width) - 2 * var(--window-pad) - 2 * var(--reel-gap));
+  --reel-0: calc(var(--reels) * 19 / 74); --reel-1: calc(var(--reels) * 24 / 74); --reel-2: calc(var(--reels) * 31 / 74); }
+/* The window: a brass bezel round black glass, with a faint glare across it. While a reel
+   slows, a soft brass glow rises round it (body.tense). */
+.rl-reels { position: relative; display: flex; gap: var(--reel-gap); padding: var(--window-pad);
+  border-radius: calc(var(--u) * 8); background: #050304; transition: filter 2.5s ease-in;
+  box-shadow: 0 0 0 .35vh var(--brass), 0 0 0 .55vh var(--brass-dark), inset 0 1vh 2vh rgba(0,0,0,.95); }
+.rl-reels::after { content: ""; position: absolute; inset: var(--window-pad); border-radius: .8vh; pointer-events: none; z-index: 5;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.07) 38%, rgba(255,255,255,.02) 46%, transparent 47%); }
+body.tense .rl-reels { filter: drop-shadow(0 0 4vh rgba(232,190,110,.45)); }
+
+/* A reel: an ivory strip with a brass rim down each side. */
+.rl-reel { position: relative; height: calc(var(--row) * 5); overflow: hidden; border-radius: .5vh;
+  container-type: inline-size; --fit-letter: .68; --fit-width: calc(100cqw - 4vw);   /* see .rl-row */
+  background:
+    linear-gradient(90deg, #2a1c0e, #a8823f 45%, #4a3418) left / .9vw 100% no-repeat,
+    linear-gradient(270deg, #2a1c0e, #a8823f 45%, #4a3418) right / .9vw 100% no-repeat, var(--reel-paper); }
+.rl-reel[data-reel="0"] { width: var(--reel-0); --fit-width: calc(100cqw - .8vw); --fit-letter: .55; }   /* less spacing there */
+.rl-reel[data-reel="1"] { width: var(--reel-1); }
+.rl-reel[data-reel="2"] { width: var(--reel-2); }
+.rl-reel-rows { position: absolute; inset: 0; }
+/* The rims' shadow on the strip, which bows out between them. */
+.rl-reel::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+  background: linear-gradient(90deg, transparent .9vw, rgba(40,20,8,.45) .9vw, rgba(40,20,8,0) 3vw,
+    rgba(40,20,8,0) calc(100% - 3vw), rgba(40,20,8,.45) calc(100% - .9vw), transparent calc(100% - .9vw)); }
+/* Tinted glass, with lamps behind the payline lighting the picked row: it darkens the rows next
+   to it only a little (so they still read while you look through a reel) and the outer ones
+   nearly to black. */
+.rl-reel::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  background: linear-gradient(180deg,
+    rgba(14, 6, 20, .97) 0%, rgba(14, 6, 20, .86) 14%, rgba(14, 6, 20, .4) 22%, rgba(14, 6, 20, .3) 38.5%,
+    rgba(14, 6, 20, .05) 40.5%, rgba(255, 240, 200, .08) 50%, rgba(14, 6, 20, .05) 59.5%,
+    rgba(14, 6, 20, .3) 61.5%, rgba(14, 6, 20, .4) 78%, rgba(14, 6, 20, .86) 86%, rgba(14, 6, 20, .97) 100%); }
+
+/* A name on a reel. The rims are notched once a name (on every row, so the notches roll and
+   squash with the reel). */
+.rl-row { --size: calc(var(--u) * 38);
+  position: absolute; left: 0; right: 0; height: var(--row); display: flex; align-items: center;
+  justify-content: center; padding: 0 2vw; box-sizing: border-box; text-align: center;
+  font-family: var(--reel-font); font-weight: 500; line-height: 1.05; letter-spacing: .09em;
+  text-transform: uppercase; color: var(--reel-ink);
+  background: linear-gradient(#1c1209, #1c1209) left .25vw center / .4vw .5vh no-repeat,
+    linear-gradient(#1c1209, #1c1209) right .25vw center / .4vw .5vh no-repeat; }
+.rl-row.long { --size: calc(var(--u) * 30); letter-spacing: .05em; }
+.rl-reel[data-reel="0"] .rl-row { --size: calc(var(--u) * 34); letter-spacing: .05em; padding: 0 .4vw; white-space: nowrap; }
+/* Then smaller still if it must be: until the longest word (--w characters, from
+   fitVars in reels.js) fits across the reel, and the whole name (--n) fits two
+   lines; a name too long to be read at two lines (Teenage Mutant Ninja Turtles:
+   Tournament Fighters) takes three, as large as three fit in the row. A reel letter
+   is at most about --fit-letter of the font size wide, spacing included; the 1.8 and
+   2.7 allow for lines that don't break evenly. --fit-width is the row less its padding. */
+.rl-reel:not(.empty) .rl-row {
+  --fit-two: calc(var(--fit-width) * 1.8 / (var(--n, 1) * var(--fit-letter)));
+  --fit-three: min(calc(var(--fit-width) * 2.7 / (var(--n, 1) * var(--fit-letter))), calc(var(--row) / 3.3));
+  font-size: min(var(--size), calc(var(--fit-width) / (var(--w, 1) * var(--fit-letter))),
+    max(var(--fit-two), var(--fit-three))); }
+.rl-row span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  text-wrap: balance; }   /* even lines, never one word left alone */
+/* Between rows, like a printed reel strip: a hairline with a small diamond on it. */
+.rl-row::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 0; height: .12vh;
+  background: linear-gradient(90deg, transparent, rgba(120,90,50,.45) 20%, rgba(120,90,50,.45) 80%, transparent); }
+.rl-row::before { content: ""; position: absolute; left: 50%; bottom: -.55vh; width: 1vh; height: 1vh; margin-left: -.5vh;
+  transform: rotate(45deg); background: var(--reel-paper); border: .12vh solid rgba(120,90,50,.6); z-index: 1; }
+
+/* On the payline the name turns deep green and a touch heavier. The stroke thickens it
+   without making it wider, so a name never breaks onto a second line there. */
+.rl-row.in-bar { color: var(--reel-pick); -webkit-text-stroke: .025em currentColor; }
+/* And a small brass diamond either side of the name, hung just outside it so it takes no room
+   and the name never breaks onto a second line. */
+.rl-row > b { position: relative; min-width: 0; font-weight: inherit; }
+.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) > b::before,
+.rl-reel:not(.empty) .rl-row.in-bar:not(.out):not(.skip) > b::after {
+  content: "\25C6"; position: absolute; top: 50%; transform: translateY(-50%);
+  font-size: .4em; color: #b08a45; -webkit-text-stroke: 0; }
+.rl-row.in-bar > b::before { right: 100%; margin-right: .9em; }
+.rl-row.in-bar > b::after { left: 100%; margin-left: .9em; }
+
+/* Where the reel won't stop: a played game, a category that sits this spin out. */
+.rl-row.out { color: #b0a594; text-decoration: line-through; text-decoration-thickness: .3vh; text-decoration-color: rgba(134,19,34,.7); }
+.rl-row.skip { color: #b0a594; }
+.rl-row.skip span::after { content: " \00b7  just played"; font-size: .55em; letter-spacing: .05em; text-transform: none; }
+.rl-row.skip.done span::after { content: " \00b7  all played"; }
+
+/* The payline: brass rules above and below the middle row, with arrows on the reel in use. */
+.rl-bar { position: absolute; left: 0; right: 0; top: calc(var(--row) * 2); height: var(--row); box-sizing: border-box;
+  border-top: .3vh solid #a8823f; border-bottom: .3vh solid #a8823f; pointer-events: none; z-index: 4;
+  background: radial-gradient(ellipse 70% 90% at 50% 50%, rgba(255, 226, 160, .22), rgba(255, 226, 160, 0) 75%);
+  transition: box-shadow .5s ease-out; }
+.rl-arrow { position: absolute; top: calc(var(--row) * 2.5 - 1.6vh); width: 0; height: 0; z-index: 4;
+  border-top: 1.6vh solid transparent; border-bottom: 1.6vh solid transparent; pointer-events: none; }
+.rl-arrow.l { left: 0; border-left: 1vw solid #c9a050; }
+.rl-arrow.r { right: 0; border-right: 1vw solid #c9a050; }
+
+.rl-reel:not(.active) { filter: brightness(.8) saturate(.85); }
+.rl-reel:not(.active) .rl-bar { border-color: rgba(195,160,90,.45); }
+.rl-reel:not(.active) .rl-arrow { display: none; }
+/* A decided reel: a soft shade over everything but its payline, so the choice
+   stands out. (The payline's shadow spreads over the rest of the reel.) */
+.rl-reel.decided .rl-bar { box-shadow: 0 0 0 100vh rgba(28,14,8,.3); }
+/* A reel nobody has filled yet is blank, with a ? on the payline. It rolls in when it fills. */
+.rl-reel.empty .rl-row { color: #cbbfa9; font-family: var(--blank-font); font-size: 8vh; }
+.rl-reel.fill .rl-reel-rows { animation: rl-fill .6s cubic-bezier(.2, .8, .3, 1); }
+@keyframes rl-fill { from { transform: translateY(-60%); opacity: 0; } }
+
+/* The winner's moment (body.celebrate, WIN_MS): the sign's bulbs chase round, the
+   letters flare in a wave, the stars glow and the game's row pulses gold.
+   No flash, no shake. */
+@keyframes rl-chase { 0%, 49% { fill: #fff6c8; filter: url(#rl-glow); } 50%, 100% { fill: #7a6440; filter: none; } }
+body.celebrate .rl-cab-bulb { animation: rl-chase .4s steps(1) infinite; animation-delay: calc(var(--i) * -.04s); }
+@keyframes rl-star-glow { to { fill: #fff2b8; filter: url(#rl-glow); } }
+body.celebrate .rl-cab-star { animation: rl-star-glow .2s ease-in-out infinite alternate; }
+@keyframes rl-tile-glow { 40% { color: #fff3cf;
+  text-shadow: 0 0 .08em #fff8e0, 0 0 .3em #ffc23d, 0 0 .8em rgba(255, 194, 61, .7); } }
+body.celebrate .rl-letter { animation: rl-tile-glow .28s ease-in-out 2; animation-delay: calc(var(--i) * .015s); }
+@keyframes rl-win-row { 0%, 100% { box-shadow: inset 0 0 0 rgba(255, 207, 85, 0); }
+  50% { box-shadow: inset 0 0 calc(var(--row) * .5) rgba(255, 207, 85, .75), 0 0 calc(var(--row) * .4) rgba(255, 207, 85, .6); } }
+body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 3; }
+
+/* The winner card (card.js) ------------------------------------------------------------- */
+
+/* The cabinet's purple-black, cream and antique gold. The console still shows: its colors
+   (CONSOLE_COLORS) run in a stripe along the top of the screen and glow up from the bottom left,
+   behind the words, where the screenshot can't hide them. They're registered so they fade when
+   a series moves to another console. */
+@property --screen-a { syntax: "<color>"; inherits: false; initial-value: #5e2a70; }
+@property --screen-b { syntax: "<color>"; inherits: false; initial-value: #2a1530; }
+.rl-screen { position: relative; width: var(--window-width); height: var(--window-height); box-sizing: border-box;
+  border-radius: 1.4vh; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(90deg, var(--screen-b), var(--screen-a) 50%, var(--screen-b)) top / 100% calc(var(--u) * 9) no-repeat,
+    radial-gradient(ellipse 60% 95% at 18% 92%, color-mix(in srgb, var(--screen-a) 50%, transparent),
+      color-mix(in srgb, var(--screen-b) 28%, transparent) 45%, transparent 75%),
+    radial-gradient(ellipse at 50% 40%, #24142f, #120a18 75%);
+  box-shadow: 0 0 0 .35vh var(--antique-rule), 0 0 0 .55vh #5a4220, inset 0 0 0 .3vh var(--antique);
+  transition: --screen-a .4s, --screen-b .4s; animation: rl-screen-on .45s ease-out; }
+@keyframes rl-screen-on { from { filter: brightness(2.2); transform: scaleY(.04); } 60% { filter: brightness(1.4); transform: none; } }
+.rl-winner-card { display: flex; flex-direction: column; gap: 1.8vh; padding: calc(2.6vh + var(--u) * 9) 2.6vw 2.2vh;
+  width: 100%; height: 100%; box-sizing: border-box; overflow: hidden; animation: rl-fade .5s ease-out .2s backwards; }
+@keyframes rl-fade { from { opacity: 0; } }
+
+/* Two columns: the words on the left, the art on the right at the card's full height. */
+.rl-card-main { flex: 1; display: flex; gap: 2vw; min-height: 0; }
+.rl-card-info { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }   /* never runs into the buttons line */
+.rl-card-info .rl-sub { text-align: left; margin: 0; font-family: var(--name-font); font-size: 3.4vh; line-height: 1;
+  text-transform: uppercase; letter-spacing: .08em; color: var(--antique); }
+.rl-card-info h2 { margin: .9vh 0 0; font-family: var(--name-font); font-weight: 400; font-size: 7.6vh; line-height: .95;
+  letter-spacing: .01em; text-transform: uppercase; color: var(--cream); text-wrap: balance; }
+.rl-card-info h2.long { font-size: 5.4vh; }
+.rl-card-info h2 .whole { white-space: nowrap; }   /* a hyphenated word stays on one line */
+
+/* The year, then the console's logo, on one line under the name. */
+.rl-card-meta { display: flex; align-items: center; gap: 1.6vw; margin-top: .8vh; }
+.rl-year { font-family: var(--reel-font); font-size: 2.9vh; font-weight: 500; letter-spacing: .12em; color: var(--antique); }
+.rl-console { margin: 0; height: 4.4vh; flex: none; display: flex; align-items: center; }
+.rl-console img { height: 100%; max-width: 16vw; object-fit: contain; object-position: left;
+  filter: drop-shadow(0 0 .3vh rgba(255,255,255,.95)) drop-shadow(0 0 .9vh rgba(255,255,255,.8)) drop-shadow(0 0 2vh rgba(255,255,255,.4)); }   /* dark logos (PS2) stay readable */
+.rl-console span { font-size: 3vh; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+/* The challenge, between gold rules. */
+.rl-challenge { margin: 1.2vh 0 0; padding: .8vh 0; align-self: flex-start; font-family: var(--reel-font); font-size: 2.8vh;
+  font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--cream);
+  border-top: .22vh solid var(--antique-rule); border-bottom: .22vh solid var(--antique-rule); }
+/* How long it takes, and a small badge for games a non-gamer can just pick up. */
+.rl-facts { margin: .8vh 0 0; display: flex; align-items: center; gap: 1.2vw; font-family: var(--reel-font); font-size: 2.6vh;
+  font-weight: 500; letter-spacing: .08em; color: var(--antique); }
+.rl-easy { padding: .2vh .8vw; border: .2vh solid currentColor; border-radius: .6vh; font-size: .85em;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--good); }
+/* What to play, when it isn't obvious: a plain line under the challenge. */
+.rl-rule { margin: .6vh 0 0; font-family: var(--reel-font); font-size: 2.8vh; font-weight: 500; letter-spacing: .06em; color: var(--cream); }
+/* The buttons, for people who don't play much: a row across the card above the footer. */
+.rl-controls { flex: none; font-family: var(--reel-font); font-size: 2.4vh; font-weight: 400; letter-spacing: .04em;
+  line-height: 1.3; color: var(--plain-text); }
+.rl-controls p { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The art: a fixed space, so the card doesn't move as a series' art changes. The screenshot is
+   sized by height, so a small one (old consoles' are 320 x 224) is drawn as big as a large one.
+   The frame takes its size, so the box sits on its corner. */
+.rl-art { flex: none; width: 25vw; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 1.6vh; }
+.rl-art-frame { position: relative; }
+.rl-shot { display: block; height: 31vh; width: auto; max-width: 25vw; object-fit: contain; border-radius: 1vh;
+  box-shadow: 0 0 0 .3vh var(--antique), 0 1.5vh 3vh rgba(0,0,0,.55); }
+.rl-box { position: absolute; left: -2.6vw; bottom: -1.2vh; height: 64%; max-width: 60%; object-fit: contain;
+  border-radius: .5vh; box-shadow: 0 0 0 .3vh var(--antique), 0 1.5vh 3vh rgba(0,0,0,.7); }
+
+/* The footer: controllers, how to quit, the countdown. */
+.rl-card-foot { flex: none; display: flex; align-items: baseline; justify-content: space-between; gap: 2vw;
+  padding-top: 1.5vh; border-top: .12vh solid var(--antique-rule); }
+.rl-pads, .rl-card-foot .rl-count { margin: 0; font-family: var(--reel-font); font-size: 2.5vh; font-weight: 500; letter-spacing: .05em; white-space: nowrap; }
+.rl-pads { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--plain-text); }
+.rl-pads.ready { color: var(--good); }
+.rl-count { margin: 1.5vh 0 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .05em; color: var(--brass-light); font-weight: 500; }
+.rl-card-foot .rl-count { flex: none; }
+.rl-quit { flex: none; white-space: nowrap; margin: 0; font-family: var(--reel-font); font-size: 2.4vh; letter-spacing: .03em; color: var(--cream); }
+
+/* A series: its games in a list on the left, and a smaller screenshot on the right, with the
+   year, console and challenge under it. */
+.rl-versions { position: relative; flex: 1; min-height: 0; overflow: hidden; list-style: none; margin: 1.8vh 0 0; padding: 0;
+  font-family: var(--reel-font); font-size: 2.9vh; line-height: 1.25; font-weight: 500; letter-spacing: .04em; color: var(--soft-text); }
+.rl-versions li { padding: .3vh 1vw; border-left: .6vh solid transparent; text-wrap: balance; }   /* a long name takes two lines */
+.rl-versions li.focus { color: var(--cream); border-left-color: var(--antique); background: rgba(212, 168, 90, .14); }
+.series .rl-art { width: 27vw; gap: 1vh; justify-content: flex-start; }
+.series .rl-shot { height: 19vh; max-width: 27vw; }   /* room for the time and a rule under it */
+.series:has(.rl-rule) .rl-shot { height: 16vh; }
+.series .rl-card-details { display: flex; flex-direction: column; align-items: flex-end; gap: .9vh; }
+.series .rl-card-meta { margin: 0; }
+.series .rl-challenge { margin: 0; align-self: auto; text-align: right; }
+.series .rl-facts { margin: 0; justify-content: flex-end; }
+.series .rl-rule { margin: 0; text-align: right; font-size: 2.5vh; letter-spacing: .02em; }   /* one line for the longest rules */
+
+/* A card with a buttons line across it has a row less for the words: a smaller name. */
+.rl-winner-card:has(> .rl-controls) .rl-card-info h2 { font-size: 6.2vh; }
+.rl-winner-card:has(> .rl-controls) .rl-card-info h2.long { font-size: 4.8vh; }
+/* With a rule too it's the fullest: tighter, so the rule isn't cut off. */
+.rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) h2 { font-size: 5.6vh; margin-top: .5vh; }
+.rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) h2.long { font-size: 4.4vh; }
+.rl-winner-card:has(> .rl-controls) .rl-card-info:has(.rl-rule) .rl-challenge { margin-top: .8vh; padding: .5vh 0; }
+/* On a series the buttons sit under the list instead, and may take two lines. */
+.rl-card-info:has(.rl-controls) h2 { font-size: 6.2vh; }
+.rl-card-info:has(.rl-controls) .rl-versions { font-size: 2.6vh; line-height: 1.15; margin-top: 1.2vh; }
+.rl-card-info:has(.rl-controls) .rl-versions li { padding-top: .2vh; padding-bottom: .2vh; }
+.rl-card-info .rl-controls { margin-top: 1vh; }
+.rl-card-info .rl-controls p { white-space: normal; }
+
+/* The popups (popups.js) -------------------------------------------------------------------- */
+
+/* Start fresh: a faint note in the corner; holding Select shows the countdown. */
+.rl-fresh-hint { position: fixed; top: 1.6vh; right: 1.6vw; margin: 0; font-size: 1.5vh; opacity: 0.3; color: var(--hint-text); }
+
+/* Too few controllers: one light per controller the challenge needs, lit as each comes on.
+   "Hold A" fills with gold while A is held (--held, 0 to 1). */
+.rl-pad-check .ask-box { background: #1a1024; border: .35vh solid var(--antique-rule); border-radius: 1.4vh; padding: 5vh 4vw; color: var(--cream);
+  box-shadow: 0 2vh 6vh rgba(0,0,0,.7); }
+.rl-pad-check .ask-question { font-family: var(--name-font); font-size: 8vh; line-height: 1; letter-spacing: .03em; }
+.rl-pad-check .rl-sub { margin: 0; font-family: var(--reel-font); font-size: 3vh; letter-spacing: .02em; text-transform: none; color: var(--plain-text); }
+.rl-pad-lights { display: flex; justify-content: center; gap: 2vw; margin: 0 0 3.5vh; }
+.rl-pad-lights span { width: 9vh; height: 9vh; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--reel-font); font-size: 4vh; border: .4vh dashed #7a6a80; color: #a898ae; }
+.rl-pad-lights span.on { border: .4vh solid var(--good); background: #2fae6e; color: #0e0716; }
+.rl-pad-keys { display: flex; justify-content: center; gap: 2vw; margin: 4vh 0 0; font-family: var(--reel-font); font-size: 2.6vh; color: var(--cream); }
+.rl-pad-keys span { padding: .8vh 1.4vw; }
+.rl-pad-anyway { border-radius: .8vh; box-shadow: inset 0 0 0 .2vh rgba(212,168,90,.5);
+  background: linear-gradient(rgba(212,168,90,.55), rgba(212,168,90,.55)) no-repeat 0 0 / calc(var(--held, 0) * 100%) 100%; }
+
+/* Left alone a while (rest.js): the room dims over everything but the spotlight on the
+   cabinet, and the cabinet drifts slowly, a few pixels at a time. */
+body.rl::after { content: ""; position: fixed; inset: 0; z-index: 7; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse 70% 90% at 50% 40%, rgba(0, 0, 0, .55), rgba(0, 0, 0, .8));
+  transition: opacity .4s ease-out; }
+body.rl.resting::after { opacity: 1; transition: opacity 6s ease-in; }
+body.rl.resting .rl-cab { transition: transform 20s ease-in-out; }

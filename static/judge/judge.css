@@ -1,0 +1,94 @@
+/* The judge's phone (judge.js) -------------------------------------------------
+   Fixed layout, no page scrolling: the next step is always at the bottom, under the
+   thumb. Only the middle scrolls, on a small phone. */
+.judge-page { overflow: hidden; overscroll-behavior: none; background: transparent; touch-action: manipulation; }
+html:has(.judge-page) { background: var(--bg); }
+.host {
+  height: 100dvh; max-width: 560px; margin: 0 auto; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px calc(env(safe-area-inset-bottom) + 8px); gap: 10px;
+  font-size: 17px; user-select: none; -webkit-user-select: none;
+}
+.host button { cursor: pointer; }
+.host-scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.host-score { background: var(--text); color: var(--ink); border-radius: 8px; border-left: 6px solid var(--team); padding: 4px 6px; min-width: 0; }
+.host-score span { display: block; font-size: 12px; font-weight: 800; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-score b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.host-score.lit { box-shadow: 0 0 0 3px var(--team); }
+/* What to do now. In the color of the team it's about. */
+.host-cue {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 12px; background: var(--team, var(--gold)); color: var(--team-ink, var(--ink)); font-size: 21px; font-weight: 900; line-height: 1.15;
+}
+.host-top { display: flex; flex-direction: column; gap: 6px; }
+/* A line to say to the room, if the judge wants it. */
+.host-say { margin: 0; padding: 0 4px; font-size: 17px; font-style: italic; line-height: 1.25; color: var(--text); }
+.host-rules { margin: 0; padding-left: 1.3em; display: flex; flex-direction: column; gap: 14px; font-size: 20px; font-weight: 700; line-height: 1.3; }
+.host-clock { flex: none; font-size: 26px; font-variant-numeric: tabular-nums; }
+.host-body { overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.host-body h2 { margin: 8px 0 0; font-size: 14px; color: var(--muted); font-weight: 700; }
+.host-note { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
+.host-read { font-size: 25px; font-weight: 800; line-height: 1.25; }
+.host-read small, .host-answer small { display: block; font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 4px; }
+.quarrel .host-read { font-size: 21px; }
+.host-answer { padding: 10px 14px; border-radius: 12px; border: 2px solid var(--gold); color: var(--gold); font-size: 25px; font-weight: 800; line-height: 1.2; }
+/* Peril's board: each category over its five values, so any square is one tap. */
+.host-board { display: flex; flex-direction: column; justify-content: space-between; flex: 1; gap: 6px; }
+.host-column > span { font-size: 14px; font-weight: 800; display: block; margin-bottom: 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-column > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.host-column button { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--gold); font-size: 18px; font-weight: 800; padding: 0; }
+.host-column button:disabled { background: transparent; border-style: dashed; }
+.host-column .on, .host-answers .on { background: var(--gold); color: var(--ink); }
+.host-answers .on b, .host-answers .on i { color: var(--ink); }
+/* Household Quarrel's answers: tap the one they said. */
+.host-answers { display: flex; flex-direction: column; gap: 5px; flex: 1 0 auto; }
+.host-answers button {
+  display: flex; align-items: center; gap: 10px; flex: 1 0 36px; max-height: 52px; padding: 4px 12px; text-align: left; line-height: 1.1; border-radius: 10px;
+  background: var(--surface-2); border: 1px solid var(--line); font-size: 18px; font-weight: 700;
+}
+.host-answers b { color: var(--gold); width: 1.2em; }
+.host-answers span { flex: 1; }
+.host-answers i { font-style: normal; color: var(--gold); }
+.host-answers button:disabled { background: transparent; }
+.host-answers .up { opacity: .4; text-decoration: line-through; }
+.host-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 8px; }
+.host-teams:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }   /* four teams: two and two */
+.host-team { min-height: 48px; border-radius: 10px; border: 2px solid var(--team); background: transparent; color: var(--team); font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
+.host-team.on { background: var(--team); color: var(--team-ink); }
+.host-team:disabled { opacity: .3; text-decoration: line-through; }
+.host-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--surface); }
+.host-row span { flex: 1; font-weight: 700; min-width: 0; }
+.host-row span + span { flex: none; color: var(--muted); padding-right: 8px; }
+.host-row button, .host-add, .host-choice button {
+  min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 15px;
+}
+.host-dot { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--team); color: var(--team-ink); font-size: 14px; }
+.host-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
+.host-choice button { min-height: 48px; font-size: 16px; }
+.host-choice .on { border: 2px solid var(--gold); color: var(--gold); }
+.host-amount { display: grid; grid-template-columns: 72px 1fr 72px; gap: 8px; }
+.host-amount button { font-size: 34px; font-weight: 800; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+.host-amount input { width: 100%; text-align: center; font-size: 34px; font-weight: 800; padding: 8px; appearance: textfield; -moz-appearance: textfield; }
+.host-amount input::-webkit-inner-spin-button { display: none; }
+.host-foot { display: flex; flex-direction: column; gap: 8px; }
+.host-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.host-btn {
+  min-height: 78px; padding: 8px; border-radius: 16px; border: 0; background: var(--gold); color: #1d1400; font-size: 23px; font-weight: 900; line-height: 1.1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+}
+.host-btn small { font-size: 13px; font-weight: 700; }
+.host-btn.good { background: var(--mint); color: #04200f; }
+.host-btn.bad { background: var(--coral); color: #2a0710; }
+.host-btn.wait { background: transparent; color: var(--muted); border: 2px dashed var(--line); font-size: 17px; font-weight: 700; }
+.host-btn.ghost { background: var(--surface); color: var(--text); border: 2px solid var(--line); font-size: 19px; }
+.host-btn:active, .host-team:active, .host-column button:active, .host-answers button:active { filter: brightness(1.25); }
+.host-extra { display: flex; justify-content: space-between; gap: 10px; min-height: 46px; }
+.host-extra button { border: 0; background: transparent; color: var(--muted); font-size: 16px; font-weight: 700; padding: 4px 10px; }
+.host-extra .host-undo { display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 6px 12px; }
+.host-undo small { font-size: 14px; font-weight: 600; }
+.host.stepping .host-actions { animation: host-step var(--hold, .35s) ease-in both; }
+@keyframes host-step { from { opacity: .25; } }
+.host-flash { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: 150px; padding: 14px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 800; text-align: center; }
+.judge-page .ask-box { width: min(92vw, 460px); max-width: none; padding: 20px 16px; }
+.judge-page .ask-question { font-size: 21px; font-weight: 800; margin: 0 0 16px; }
+.judge-page .ask-buttons { gap: 12px; }
+.judge-page .ask .btn { font-size: 18px; padding: 16px; }

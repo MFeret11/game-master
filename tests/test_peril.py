@@ -8,10 +8,11 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from gamemaster import clues, peril
+from gamemaster import clock, peril, team_names
 from gamemaster.app import create_app
 from gamemaster.db import connect
 from gamemaster.party import ActionError, current_party
+from gamemaster.peril import clues
 
 HEADER = "round\tclue_value\tdouble_trouble_value\tcategory\tcomments\tanswer\tquestion\tair_date\tnotes\n"
 
@@ -143,7 +144,7 @@ def test_new_board_starts_with_two_teams_and_keeps_names(game):
 def test_team_names_must_be_real_and_different(game):
     conn, db, party_id = game
     peril.new_game(conn, db, party_id)
-    for bad in ("", "   ", "x" * (peril.NAME_MAX + 1), "red"):
+    for bad in ("", "   ", "x" * (team_names.NAME_MAX + 1), "red"):
         with pytest.raises(ActionError):
             peril.rename_team(conn, party_id, 1, bad)
     peril.rename_team(conn, party_id, 2, "TEAM 2")   # its own name, new case: fine
@@ -156,7 +157,7 @@ def test_add_and_remove_teams_within_limits(game):
     peril.new_game(conn, db, party_id)
     with pytest.raises(ActionError):
         peril.remove_team(conn, party_id, 1)          # two is the minimum
-    for _ in range(peril.MAX_TEAMS - 2):
+    for _ in range(peril.game.MAX_TEAMS - 2):
         peril.add_team(conn, party_id)
     with pytest.raises(ActionError):
         peril.add_team(conn, party_id)                # six is the maximum
@@ -281,7 +282,7 @@ def started(game, names=("Sharks", "Jets"), double_troubles=False):
     if not double_troubles:
         conn.execute("UPDATE peril_clue SET double_trouble = 0")
     for number, name in enumerate(names, start=1):
-        if number > peril.MIN_TEAMS:
+        if number > peril.game.MIN_TEAMS:
             peril.add_team(conn, party_id)
         peril.rename_team(conn, party_id, number, name)
     peril.start(conn, party_id)
@@ -333,11 +334,11 @@ def test_nobody_can_buzz_until_the_judge_opens_the_buzzers(game):
 
 
 def test_the_judge_can_give_more_time(game, monkeypatch):
-    clock = FakeClock()
-    monkeypatch.setattr(peril, "now", clock)
+    fake = FakeClock()
+    monkeypatch.setattr(clock, "now", fake)
     conn, _, party_id = started(game)
     ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    clock.t += 60
+    fake.t += 60
     assert peril.buzz(conn, party_id, 1) is False
     peril.open_buzzers(conn, party_id)
     assert peril.buzz(conn, party_id, 1) is True
@@ -495,7 +496,7 @@ def test_final_peril_wagers_and_winner(game):
     assert view["status"] == "final" and view["final"]["text"] is None
     assert [t["max_wager"] for t in view["teams"]] == [800, 0]
     peril.show_final_clue(conn, party_id)
-    assert peril.view(conn, party_id)["final"]["seconds_left"] == peril.FINAL_SECONDS
+    assert peril.view(conn, party_id)["final"]["seconds_left"] == peril.game.FINAL_SECONDS
     assert peril.view(conn, party_id)["final"]["response"] is None
     peril.reveal_final(conn, party_id)
 
@@ -595,41 +596,41 @@ class FakeClock:
 
 
 def test_the_buzz_window_starts_when_the_judge_opens_it(game, monkeypatch):
-    clock = FakeClock()
-    monkeypatch.setattr(peril, "now", clock)
+    fake = FakeClock()
+    monkeypatch.setattr(clock, "now", fake)
     conn, _, party_id = started(game)
     peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    clock.t += 60                                          # a slow reader
+    fake.t += 60                                          # a slow reader
     peril.open_buzzers(conn, party_id)
-    assert peril.view(conn, party_id)["clue"]["buzz_left"] == peril.BUZZ_SECONDS
+    assert peril.view(conn, party_id)["clue"]["buzz_left"] == peril.game.BUZZ_SECONDS
 
-    clock.t += peril.BUZZ_SECONDS + peril.BUZZ_GRACE_SECONDS + 0.1
+    fake.t += peril.game.BUZZ_SECONDS + peril.play.BUZZ_GRACE_SECONDS + 0.1
     assert peril.view(conn, party_id)["clue"]["buzz_left"] == 0
     assert peril.buzz(conn, party_id, 1) is False          # too late
     assert peril.buzz(conn, party_id, 1, by_judge=True)    # unless the judge says so
 
 
 def test_a_buzz_just_after_the_window_still_counts(game, monkeypatch):
-    clock = FakeClock()
-    monkeypatch.setattr(peril, "now", clock)
+    fake = FakeClock()
+    monkeypatch.setattr(clock, "now", fake)
     conn, _, party_id = started(game)
     ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    clock.t += peril.view(conn, party_id)["clue"]["buzz_seconds"] + peril.BUZZ_GRACE_SECONDS / 2
+    fake.t += peril.view(conn, party_id)["clue"]["buzz_seconds"] + peril.play.BUZZ_GRACE_SECONDS / 2
     assert peril.buzz(conn, party_id, 2) is True
 
 
 def test_answer_clock_and_a_cancelled_buzz_gets_a_fresh_window(game, monkeypatch):
-    clock = FakeClock()
-    monkeypatch.setattr(peril, "now", clock)
+    fake = FakeClock()
+    monkeypatch.setattr(clock, "now", fake)
     conn, _, party_id = started(game)
     ready_clue(conn, party_id, first_clue(conn, party_id)["id"])
-    clock.t += 1
+    fake.t += 1
     peril.buzz(conn, party_id, 1)
-    clock.t += 2
+    fake.t += 2
     clue = peril.view(conn, party_id)["clue"]
-    assert clue["answer_left"] == peril.ANSWER_SECONDS - 2 and clue["buzz_left"] is None
+    assert clue["answer_left"] == peril.game.ANSWER_SECONDS - 2 and clue["buzz_left"] is None
     peril.undo(conn, party_id)
-    assert peril.view(conn, party_id)["clue"]["buzz_left"] == pytest.approx(peril.BUZZ_SECONDS)
+    assert peril.view(conn, party_id)["clue"]["buzz_left"] == pytest.approx(peril.game.BUZZ_SECONDS)
 
 
 # Double Trouble ------------------------------------------------------------------
@@ -648,7 +649,7 @@ def test_two_double_troubles_in_different_columns_never_in_the_top_row(game):
     conn, db, party_id = game
     peril.new_game(conn, db, party_id)
     dds = double_troubles(conn, party_id)
-    assert len(dds) == peril.DOUBLE_TROUBLES
+    assert len(dds) == peril.board.DOUBLE_TROUBLES
     assert len({d["col"] for d in dds}) == len(dds)
     assert all(d["row"] >= 2 for d in dds)
     assert "double_trouble" not in str(peril.view(conn, party_id)["categories"])   # no spoilers
@@ -664,7 +665,7 @@ def test_swapping_a_category_keeps_its_double_trouble_square(game):
 
 
 def test_double_trouble_wager_then_clue_then_score_the_wager(game, monkeypatch):
-    monkeypatch.setattr(peril, "now", FakeClock())
+    monkeypatch.setattr(clock, "now", FakeClock())
     conn, _, party_id = started(game, ("Sharks", "Jets", "Owls"), double_troubles=True)
     # Team 3 gets a normal clue right first, so it's the suggested team.
     normal = next(c for c in peril.view(conn, party_id)["categories"][0]["clues"]
@@ -691,7 +692,7 @@ def test_double_trouble_wager_then_clue_then_score_the_wager(game, monkeypatch):
     peril.double_trouble_wager(conn, party_id, 1, 1000)
     clue = peril.view(conn, party_id)["clue"]
     assert clue["phase"] == "buzzed" and clue["buzzed"] == 1 and clue["text"] and clue["wager"] == 1000
-    assert clue["answer_seconds"] > peril.ANSWER_SECONDS            # time to read it too
+    assert clue["answer_seconds"] > peril.game.ANSWER_SECONDS            # time to read it too
     peril.undo(conn, party_id)                              # oops, wrong team
     assert peril.view(conn, party_id)["clue"]["phase"] == "wager"
     peril.double_trouble_wager(conn, party_id, 2, 700)
@@ -732,7 +733,7 @@ def test_a_wrong_answer_opens_a_steal_for_the_other_team(game):
     peril.judge(conn, party_id, False)
     clue = peril.view(conn, party_id)["clue"]
     assert clue["phase"] == "open" and clue["missed"] == [1] and clue["response"] is None
-    assert clue["buzz_left"] == pytest.approx(peril.BUZZ_SECONDS, abs=0.5)
+    assert clue["buzz_left"] == pytest.approx(peril.game.BUZZ_SECONDS, abs=0.5)
     assert peril.buzz(conn, party_id, 1) is False              # one answer each
     assert peril.buzz(conn, party_id, 1, by_judge=True) is False
     assert peril.buzz(conn, party_id, 2) is True
@@ -856,9 +857,9 @@ def test_a_skipped_double_trouble_can_come_back_with_undo(game):
 
 
 def test_a_judges_phone_that_went_quiet_stops_counting(data_dir, monkeypatch):
-    from gamemaster import app as appmod
-    monkeypatch.setattr(appmod, "SWEEP_SECONDS", 0.05)
-    monkeypatch.setattr(appmod, "QUIET_SECONDS", 0.3)
+    from gamemaster import live
+    monkeypatch.setattr(live, "SWEEP_SECONDS", 0.05)
+    monkeypatch.setattr(live, "QUIET_SECONDS", 0.3)
     with TestClient(create_app(data_dir=data_dir, port=8765)) as client:
         with client.websocket_connect("/ws") as tv, client.websocket_connect("/ws") as phone:
             phone.send_json({"type": "judge"})

@@ -1,0 +1,33 @@
+/* Game controllers (gamepad.js) ------------------------------------------------- */
+
+.pad-lobby {
+  position: fixed; inset: 0; z-index: 50;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
+  background: color-mix(in srgb, var(--bg) 94%, transparent);
+  text-align: center; padding: 4vh 4vw;
+}
+.pad-lobby h1 { font-family: var(--display); font-size: 9vh; margin: 0; color: var(--gold); }
+.pad-lobby-lede { font-size: 2.6vh; color: var(--muted); margin: 0; max-width: 60vw; }
+.pad-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 2vh 2vw; max-width: 92vw; }
+.pad-card {
+  width: 20vw; padding: 2.4vh 1.4vw; border-radius: var(--radius);
+  background: var(--surface); border: .5vh solid var(--line);
+}
+.pad-card.locked { border-color: var(--team); background: color-mix(in srgb, var(--surface) 80%, var(--team)); }
+.pad-card-num { font-size: 2vh; color: var(--muted); }
+.pad-card-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 1vw;
+  font-family: var(--display); font-size: 4.6vh; font-weight: 700; color: var(--team); margin: 1vh 0;
+}
+.pad-card-pick span:only-child { margin: 0 auto; }
+.pad-arrow { font-size: 2.6vh; color: var(--muted); }
+.pad-card-hint { font-size: 2vh; color: var(--muted); }
+.pad-join { font-family: var(--display); font-size: 7vh; padding: 6vh 0; }
+.pad-lobby-go { font-size: 3vh; color: var(--muted); margin: 0; }
+.pad-cards.many .pad-card { width: 13.6vw; padding: 2vh .8vw; }      /* five or six: still one row */
+.pad-cards.many .pad-card-pick { font-size: 3.2vh; }
+.pad-codes { display: flex; align-items: center; justify-content: center; gap: 4vw; margin-top: 1vh; text-align: left; }
+.pad-codes > * { max-width: 42vw; }
+.pad-codes .judge-join .qr, .pad-codes .judge-join.players .qr { width: 17vh; }
+.pad-lobby-go.ready { color: var(--gold); font-weight: 700; }
+.pad-codes .or-controller { display: none; }   /* they just did */

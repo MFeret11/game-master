@@ -1,0 +1,74 @@
+/* Peril on the TV (peril.js): the board, a clue, Double Trouble, Final Peril. The scores and
+   the setup screen are in gameshow.css. */
+
+.jp-turn-board { display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 1.6vh; min-height: 0; }
+.jp-turn { text-align: center; font-size: 3.4vh; font-weight: 800; color: var(--team, var(--muted)); }
+.jp-rules { margin: 1vh 0 0; padding-left: 1.2em; font-size: 2.7vh; font-weight: 600; display: flex; flex-direction: column; gap: .8vh; }
+.jp-board { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-template-rows: 1.25fr repeat(var(--rows), 1fr); gap: .9vh; }
+.jp-cell {
+  display: grid; place-items: center; text-align: center; border-radius: .8vh;
+  background: var(--cell-bg); box-shadow: var(--cell-bevel); border: 0; padding: .6vh .6vw; min-height: 0;
+}
+/* Categories: red painted signs in tall narrow capitals, so long names fit on two lines. */
+.jp-cell.head {
+  background: var(--red); box-shadow: inset 0 0 0 .3vh var(--red-edge), 0 .55vh 0 var(--shadow); color: var(--text);
+  font-family: var(--label); font-weight: 400; text-transform: uppercase; line-height: 1.02;
+  font-size: 4.4vh; letter-spacing: .04em; text-wrap: balance;
+}
+/* Dollar amounts: bulb gold with a soft glow and a hard dark shadow, readable from across the room. */
+.jp-cell.value {
+  font-family: var(--display); font-size: min(7.4vh, 3.8vw); color: var(--gold);
+  text-shadow: .045em .06em 0 var(--shadow), 0 0 1.8vh rgba(255, 196, 92, .35);
+  transition: background .1s;
+}
+/* A played clue: an empty dashed space, with a dot in the color of the team that won it. */
+.jp-cell.done { background: transparent; box-shadow: none; outline: .25vh dashed var(--line); outline-offset: -.25vh; }
+.jp-won { width: 2.2vh; aspect-ratio: 1; border-radius: 50%; background: var(--team); box-shadow: 0 0 1.4vh color-mix(in srgb, var(--team) 60%, transparent); }
+
+.jp-clue { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; padding: 0 4vw; }
+.jp-clue-head { display: flex; gap: 2vw; align-items: baseline; font-family: var(--label); font-size: 3.8vh; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.jp-clue-value { color: var(--gold); font-family: var(--display); }
+.jp-clue-text { font-size: 6.4vh; font-weight: 800; line-height: 1.2; max-width: 80vw; text-wrap: balance; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
+.jp-clue-text.short { font-size: 9.4vh; line-height: 1.12; max-width: 88vw; }
+.jp-clue-text.medium { font-size: 7.8vh; line-height: 1.15; max-width: 86vw; }
+.jp-clue-text.long { font-size: 5vh; }
+.jp-cat-note { color: var(--muted); font-size: 2.4vh; font-style: italic; }
+/* Double Trouble wager screen. */
+.jp-dd { gap: 2.4vh; }
+.jp-dd-title { font-family: var(--display); font-weight: 900; font-size: 11vh; line-height: 1; text-transform: uppercase; color: var(--gold); }
+/* Clue clock: a bar that drains. */
+.jp-clock { --left: 100%; width: min(60vw, 80vh); height: 1.4vh; border-radius: 1vh; background: var(--surface); overflow: hidden; }
+.jp-clock-fill { height: 100%; width: var(--left); background: var(--mint); border-radius: inherit; transition: width .1s linear; }
+.jp-clock.low .jp-clock-fill { background: var(--gold); }
+.jp-clock.up .jp-clock-fill { background: var(--coral); }
+/* The answer clock after a buzz, in the team's color. */
+.jp-clock[class*="team-"] .jp-clock-fill { background: var(--team); }
+.jp-clock[class*="team-"].up .jp-clock-fill { background: var(--coral); }
+/* The answer, and who got it: the biggest thing on the screen when it goes up. */
+.jp-response { display: flex; flex-direction: column; align-items: center; gap: 2vh; margin-top: 2vh; }
+.jp-response-text { font-size: 13vh; font-weight: 900; line-height: 1.05; max-width: 88vw; text-wrap: balance; color: var(--gold); text-shadow: .035em .05em 0 rgba(0, 0, 0, .45); }
+.jp-response-text.long { font-size: 9vh; }
+.jp-response-text.longer { font-size: 6.6vh; }
+.jp-result { font-size: 5vh; font-weight: 800; color: var(--team, var(--muted)); }
+.jp-cat-list { display: flex; flex-direction: column; gap: 1vh; }
+.jp-cat-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 2vw;
+  padding: .8vh 1.6vw; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+}
+/* The note shares the name's line, cut short if it must be, so six rows always fit. It's shown in full with each clue. */
+.jp-cat-text { display: flex; align-items: baseline; gap: 1.2vw; min-width: 0; }
+.jp-cat-text .jp-cat-note { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.jp-cat-name { font-family: var(--label); font-weight: 600; font-size: 5vh; line-height: 1.1; letter-spacing: .05em; text-transform: uppercase; }
+
+.jp-final-cat { font-family: var(--label); font-weight: 600; font-size: 8vh; letter-spacing: .04em; text-transform: uppercase; color: var(--gold); }
+.jp-clue .jp-label { font-size: 3.4vh; }
+.jp-clue .jp-cat-note { font-size: 3.2vh; }
+.jp-final-tip { font-size: 4vh; margin: 0; }
+.jp-final-limits { display: flex; flex-wrap: wrap; justify-content: center; gap: 1vh 4vw; font-size: 4vh; font-weight: 700; }
+.jp-final-limits > div { color: var(--team); }
+.jp-timer {
+  --done: 0%; width: 16vh; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  font-family: var(--display); font-size: 6vh; font-weight: 800;
+  background: radial-gradient(closest-side, var(--bg) 78%, transparent 80%), conic-gradient(var(--surface-2) var(--done), var(--gold) 0);
+}
+.jp-timer.up { color: var(--coral); font-size: 4vh; }

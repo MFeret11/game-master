@@ -25,8 +25,8 @@ All the names in these pictures are made up.
 - **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **No waiting around a game.** Cabinet of Challenge hands the TV to an emulator and is back 0.3 seconds after the game's window closes, down from 9 to 13. Its page stays open behind the game, already set for the next one, while the console's own menu works through its steps out of sight ([`batocera/gm-chain`](batocera/gm-chain)).
-- **No build step.** The pages are plain HTML, CSS and JavaScript. TypeScript still checks them, from comments and a description of what the server sends ([`static/types.d.ts`](static/types.d.ts)), which the tests hold against the real server. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 250 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
+- **No build step.** The pages are plain HTML, CSS and JavaScript. TypeScript still checks them, from comments and a description of what the server sends ([`static/shared/types.d.ts`](static/shared/types.d.ts)), which the tests hold against the real server. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
+- **Tested like a party.** 253 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
 
 ## Running a night
 
@@ -65,7 +65,7 @@ If the judge's phone drops off, the TV shows the code again and any phone can ca
 The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue_dataset](https://github.com/jwolle1/jeopardy_clue_dataset)): regular episodes since 2015, full categories only, nothing that needs a picture or video (the few the dataset missed are dropped by their wording, so an odd one can still turn up). They're downloaded the first time (about 80 MB, kept as `data/clues.db`) and never committed. To get them ahead of time:
 
 ```sh
-uv run python -m gamemaster.clues
+uv run python -m gamemaster.peril
 ```
 
 Categories never repeat from one board to the next. Even the show's first round is hard for a party, so **Easier** draws from a hand-picked easy list, `data/peril-easy.yaml` (the format is in `gamemaster/clues.py`); without that file it uses first-round categories. Categories full of dates before 1980 are only used once the others run out. To play only categories someone has read through, list their keys in `data/peril-approved.txt` (see `gamemaster/clues.py`): boards draw from those first.
@@ -129,14 +129,14 @@ The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app
 - **Anyone on a team's phone** can rename it.
 - **Quitting:** Start on a controller, or Hotkey + Start as an emergency exit. Everything is saved, so relaunching picks up where you left off.
 
-The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Cabinet of Challenge's menu art is the cabinet itself, drawn at the TV's size by [`tools/casino_art.py`](tools/casino_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the cabinet's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the cabinet cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/sounds.js`](static/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
+The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Cabinet of Challenge's menu art is the cabinet itself, drawn at the TV's size by [`tools/cabinet_art.py`](tools/cabinet_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the cabinet's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/shared/sounds.js`](static/shared/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
 
 ## Your own games
 
 The repo ships a generic starter list in [`games/starter.yaml`](games/starter.yaml), which also explains the format. Put your group's own list in `data/games.yaml`: it's used instead, from the next new night on, and is never committed. Check a file with:
 
 ```sh
-uv run python -m gamemaster.library check data/games.yaml
+uv run python -m gamemaster.night check data/games.yaml
 ```
 
 ## Development
@@ -150,11 +150,30 @@ uv run python tools/smoke_night.py        # a short party: TV, tablet and phone 
 uv run python tools/check_tv_fits.py     # nothing cut off on the TV, with the longest names and rules
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
+uv run python tools/smoke_cabinet.py      # Cabinet of Challenge: reels, cards, starting a game (also takes --server-pads)
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow --with numpy python tools/make_art.py   # the title screens and the other menu art
-uv run --with pillow python tools/casino_art.py   # Cabinet of Challenge's menu art
+uv run --with pillow python tools/cabinet_art.py   # Cabinet of Challenge's menu art
 uv run --with pillow python tools/night_art.py    # Game Night's menu art
 ```
+
+### Where things are
+
+The server (`gamemaster/`) and the pages (`static/`) have the same folders: one per game, plus what they share. Each folder's main file starts with a list of what the others do.
+
+| | Server | Pages | Called in the code |
+|---|---|---|---|
+| Game Night | `gamemaster/night/` | `static/night/` (`tv.js`, and `remote.js` for the tablet) | `night` |
+| Peril | `gamemaster/peril/` | `static/peril/` | `peril` |
+| Household Quarrel | `gamemaster/survey/` | `static/survey/` | `survey`, its first name |
+| Cabinet of Challenge | `gamemaster/roulette/` | `static/roulette/` | `roulette`, its first name |
+
+- **`gamemaster/`** itself: `app.py` puts the web server together, `server.py` holds what every part shares, `live.py` is the WebSocket. Each game's web addresses are in its `routes.py`.
+- **`static/gameshow/`** is what Peril and Household Quarrel have in common on the TV: the title screen, scores, takeovers, controllers, codes to scan. **`static/judge/`** and **`static/buzz/`** are the phones that go with them.
+- **`static/shared/`** is for every page: the connection, sounds, controllers, colors and fonts (`base.css`).
+- **`batocera/`** is the console's side, and **`tools/`** has the browser tests and the scripts that draw the art.
+
+How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks it up, a function changes the game in one transaction, and the server sends every screen the new state, which the game's `view.py` put together. The screens draw it.
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.
 - **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The fonts are in `static/fonts`, and nothing is loaded from the internet.

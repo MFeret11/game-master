@@ -11,11 +11,13 @@ from __future__ import annotations
 import sqlite3
 
 from .db import transaction
-from .party import _event
+from .party import log_event
 
-# A new team is named after its color (team-1 ... team-6 in styles.css), so
+# A new team is named after its color (team-1 ... team-6 in static/shared/base.css), so
 # nobody has to type at the start. Anyone can rename a team from a phone.
 TEAM_COLORS = ("Blue", "Red", "Green", "Purple", "Orange", "Pink")
+
+NAME_MAX = 16     # letters: what fits a score sign on the TV
 
 OTHER = {"peril": "survey", "survey": "peril"}
 LABEL = {"peril": "Peril", "survey": "Household Quarrel"}
@@ -64,4 +66,4 @@ def carry_over(conn, party_id: int, game: str) -> None:
     with transaction(conn):
         for team, name in zip(my_teams, names):
             conn.execute(f"UPDATE {game}_team SET name = ? WHERE game_id = ? AND team = ?", (name, mine["id"], team["team"]))
-        _event(conn, party_id, None, f"{game}_names", f"{LABEL[game]}: " + " vs ".join(names))
+        log_event(conn, party_id, f"{game}_names", f"{LABEL[game]}: " + " vs ".join(names))

@@ -11,9 +11,7 @@ Not part of `pytest` (it needs Chromium).
 
 from __future__ import annotations
 
-import base64
 import json
-import shutil
 import sys
 import tempfile
 import time
@@ -23,20 +21,13 @@ from pathlib import Path
 from websockets.sync.client import connect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Server, free_port, wait_for  # noqa: E402
-from smoke_survey import Page  # noqa: E402
+from smoke import Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
 
 NAMES = ["Sam", "Jordan", "Alex", "Casey", "Morgan", "Taylor", "Riley", "Drew", "Quinn", "Avery", "Jamie", "Robin", "Kerry", "Alexandra"]
-SHOTS: Path | None = None
-
-
-def ok(text):
-    print(f"ok  {text}")
-
 
 class Party:
-    def __init__(self, browser: Browser, base: str):
-        self.b, self.base = browser, base
+    def __init__(self, browser: Browser, base: str, shots: Path | None = None):
+        self.b, self.base, self.shots = browser, base, shots
         self.tv = Page(browser, f"{base}/tv", 1600, 900, mobile=False)
         self.tv.wait_text("Who's here")
         self.tablet = Page(browser, f"{base}/", 810, 1080, mobile=True)
@@ -57,12 +48,11 @@ class Party:
         (page or self.tablet).tap(label, **kw)
 
     def shoot(self, name: str) -> None:
-        if not SHOTS:
+        if not self.shots:
             return
         time.sleep(0.4)
         for page, who in ((self.tv, "tv"), (self.tablet, "tablet"), (self.phone, "phone")):
-            data = self.b.call("Page.captureScreenshot", page.session, format="png")["data"]
-            (SHOTS / f"{name}-{who}.png").write_bytes(base64.b64decode(data))
+            (self.shots / f"{name}-{who}.png").write_bytes(page.picture())
 
     def fits(self) -> None:
         """Nothing on the TV is cut off."""
@@ -81,13 +71,13 @@ class Party:
                 row = f"document.querySelectorAll('.rm-match')[{i}]"
                 if waiting:
                     who, seen = people[waiting[0]]["name"], len(m["voted"])
-                    self.tablet.js(f"[...{row}.querySelectorAll('.rm-pick button')].find((b) => b.innerText === '{who}').click()")
+                    self.tablet.click(f"[...{row}.querySelectorAll('.rm-pick button')].find((b) => b.innerText === '{who}')")
                     self.tablet.wait_text(f"{who}, who won?")
-                    self.tablet.js("document.querySelector('.rm-pick button').click()")
+                    self.tablet.click("document.querySelector('.rm-pick button')")
                     wait_for(lambda: len(self.night()["matches"][i]["voted"]) > seen or self.night()["matches"][i]["winner"] is not None, "the vote")
                     votes += 1
                 else:
-                    self.tablet.js(f"{row}.querySelector('.rm-pick button').click()")
+                    self.tablet.click(f"{row}.querySelector('.rm-pick button')")
                     wait_for(lambda: self.night()["matches"][i]["winner"] is not None, "a winner")
                 time.sleep(0.15)
         return votes
@@ -113,7 +103,7 @@ def play(p: Party) -> None:
     p.tablet.wait_text("Eyes on the TV")
     p.phase("draft")
     p.tv.wait_text("The draft", "Jordan captain")
-    p.tablet.js("document.querySelector('.rm-pick button').click()")
+    p.tablet.click("document.querySelector('.rm-pick button')")
     time.sleep(0.5)
     p.shoot("2-draft")
     p.tap("Deal the rest")
@@ -152,7 +142,7 @@ def play(p: Party) -> None:
 
     p.tap("Roll", exact=True)
     time.sleep(2)
-    p.b.call("Page.reload", p.tv.session)                 # someone trips over the cable mid-draw
+    p.tv.reload()                 # someone trips over the cable mid-draw
     p.phase("veto")
     p.tv.wait_text("Anything we hate?")
     ok("the TV was reloaded in the middle of a draw, and finished it")
@@ -174,10 +164,7 @@ def play(p: Party) -> None:
     p.tap("Someone's missing")
     p.tablet.wait_text("Who's missing?")
     p.tap(p.night()["players"][gone]["name"], exact=True)
-    try:
-        wait_for(lambda: gone not in [x for m in p.night()["matches"] for s in m["sides"] for x in s], "the stand-in")
-    except AssertionError as err:
-        raise AssertionError(f"{err}; the tablet says: {p.tablet.text()[:300]!r}") from None
+    wait_for(lambda: gone not in [x for m in p.night()["matches"] for s in m["sides"] for x in s], "the stand-in")
     time.sleep(2.4)
     ok("a veto, the names dealt, and a stand-in for someone missing")
 
@@ -228,7 +215,7 @@ def play(p: Party) -> None:
     p.tv.wait_text("Judge: scan this", "This side", timeout=25)
     p.tablet.wait_text("Household Quarrel is on the TV")
     p.tap("Host it here") if p.tablet.js("[...document.querySelectorAll('button')].some((b) => b.innerText === 'Host it here')") \
-        else p.tablet.js("document.querySelector('a.rm-go').click()")
+        else p.tablet.click("document.querySelector('a.rm-go')")
     p.tablet.wait_text("Set up the game")
     p.shoot("14-quarrel")
     for body in ({"action": "start"}, {"action": "fix_score", "team": 2, "amount": 40}):
@@ -273,23 +260,13 @@ def call(base: str, what: str, body: dict) -> None:
 
 
 def main() -> int:
-    global SHOTS
-    args = sys.argv[1:]
-    if "--shots" in args:
-        i = args.index("--shots")
-        SHOTS = Path(args[i + 1])
-        SHOTS.mkdir(parents=True, exist_ok=True)
-        del args[i:i + 2]
-    chromium = args[0] if args else shutil.which("chromium") or shutil.which("google-chrome")
-    if not chromium:
-        print("Chromium not found.")
-        return 1
+    shots, chromium = options(sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="gm-night-", ignore_cleanup_errors=True) as tmp:
         server = Server(free_port(), Path(tmp) / "data")
         server.start()
         browser = Browser(chromium, free_port(), Path(tmp))
         try:
-            play(Party(browser, f"http://127.0.0.1:{server.port}"))
+            play(Party(browser, server.base, shots))
         finally:
             browser.close()
             server.stop()

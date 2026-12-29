@@ -1,0 +1,179 @@
+/* The party night: the TV (.nt, tv.js) and the tablet or a phone (.rm, remote.js).
+   Colors, fonts and the string of lights come from shared/base.css. */
+
+/* The teams' colors, by number, and the text that reads on them. */
+.t0 { --t: var(--sky); --k: var(--ink); }
+.t1 { --t: var(--red); --k: var(--text); }
+.t2 { --t: var(--mint); --k: var(--ink); }
+.t3 { --t: #a886e8; --k: var(--ink); }
+
+/* The TV ------------------------------------------------------------------------
+   Read from across the room, so sizes are shares of the screen (vh, vw) and big. */
+
+.nt-body { overflow: hidden; }
+.nt {
+  position: relative; height: 100vh; overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 2vh;
+  padding: 5.2vh 2.6vw 2.6vh; font-size: 2.8vh; line-height: 1.25;
+  background: radial-gradient(130% 95% at 50% 0, #1b2a44 0, var(--bg) 55%, #0a111d 100%);
+}
+.nt::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
+
+.nt-top { display: flex; align-items: center; gap: 2vw; min-height: 6.4vh; }
+.nt-mark {
+  font: 3.4vh/1.3 var(--mark); background: var(--red); padding: .2vh 1.2vw .7vh; border-radius: .8vh;
+  box-shadow: 0 0 0 .35vh var(--text); white-space: nowrap;
+}
+.nt-round { font: 4.4vh/1 var(--display); color: var(--gold); white-space: nowrap; }
+.nt-what { flex: 1; font-size: 3.2vh; font-weight: 700; color: var(--muted); }
+.nt-clock { font: 6.4vh/1 var(--display); font-variant-numeric: tabular-nums; }
+.nt-foot { min-height: 3.8vh; font-size: 2.9vh; font-weight: 700; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-foot b { color: var(--text); }
+
+/* A big message in the middle: who rolls, the group game, the final, the winner. */
+.nt-big { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.6vh; min-height: 0; }
+.nt-big h1 { margin: 0; font: 400 13vh/1 var(--display); text-shadow: .05em .05em 0 var(--red); max-width: 90vw; overflow-wrap: anywhere; }
+.nt-big h1.long { font-size: 9.4vh; }
+.nt-big p { margin: 0; font-size: 4vh; font-weight: 700; color: var(--muted); }
+.nt-count { font: 26vh/1 var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
+.nt-timer { font: 15vh/1 var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
+.nt-trophy { height: 40vh; }
+
+.nt-vs { display: flex; align-items: center; justify-content: center; gap: 1.6vh 2vw; flex-wrap: wrap; font: 4vh/1 var(--display); }
+.nt-plate { font: 7vh/1 var(--label); text-transform: uppercase; padding: 1.8vh 2.4vw; border-radius: 1.2vh; background: var(--surface-2); box-shadow: inset 0 0 0 .3vh var(--gold); }
+.nt-plate.team { background: var(--t); color: var(--k); box-shadow: none; }
+.nt-plate.blank { color: var(--muted); box-shadow: inset 0 0 0 .2vh var(--line); }
+.nt-vs.many .nt-plate { font-size: 5.4vh; }
+
+.nt-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; width: 100%; }
+.nt-halves div { background: var(--surface); border-radius: 1.2vh; padding: 1.6vh 1.2vw; font: 4.4vh/1.2 var(--label); text-transform: uppercase; }
+.nt-halves b { display: block; font: 400 4vh/1.2 var(--display); text-transform: none; color: var(--gold); }
+
+/* Who's here, and the draft. */
+.nt-lobby { display: grid; grid-template-columns: minmax(0, 1fr) 24vw; gap: 2vw; min-height: 0; }
+.nt-join { align-self: center; background: var(--surface); border-radius: 1.6vh; padding: 2.4vh 1.4vw; text-align: center; font-weight: 700; }
+.nt-join img { display: block; width: 100%; background: #fff; border-radius: 1vh; margin-bottom: 1.4vh; }
+.nt-join small { display: block; color: var(--muted); font-size: 2.2vh; overflow-wrap: anywhere; }
+.nt-names { display: flex; flex-wrap: wrap; gap: 1.4vh 1.2vw; align-content: center; justify-content: center; }
+.nt-names span { font: 7.2vh/1 var(--label); text-transform: uppercase; letter-spacing: .02em; padding: 1.5vh 1.4vw; border-radius: .9vh; background: var(--surface-2); }
+.nt-names.many span { font-size: 5.2vh; padding: 1.1vh 1.1vw; }
+.nt-names span.captain { background: var(--gold); color: var(--ink); }
+.nt-pool { gap: 1vh 1.1vw; }
+.nt-pool span { font-size: 5vh; padding: 1vh 1vw; }
+
+.nt-teams { display: grid; grid-template-columns: repeat(var(--teams), minmax(0, 1fr)); gap: 1.6vw; min-height: 0; }
+.nt-team { background: var(--surface); border-radius: 1.4vh; padding: 2vh 1.6vw; border-top: 1.2vh solid var(--t); overflow: hidden; }
+.nt-team.on { box-shadow: 0 0 0 .5vh var(--gold); }
+.nt-team h2 { margin: 0 0 1.2vh; font: 400 5.4vh/1.1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-team div { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: .4vh 1.6vw; font: 6.4vh/1.15 var(--label); text-transform: uppercase; letter-spacing: .02em; }
+.nt-team.many div { font-size: 5vh; }
+.nt-team small { font: 700 2.4vh var(--font); text-transform: none; color: var(--gold); letter-spacing: 0; }
+
+/* A wave of challenges: one row a match. --h is a row's height: fewer matches, bigger rows. */
+.nt-body-grid { display: grid; grid-template-columns: minmax(0, 1fr) 19vw; gap: 1.8vw; min-height: 0; }
+.nt-rows { display: grid; grid-auto-rows: var(--h); gap: 1.5vh; align-content: center; }
+.nt-row { display: grid; grid-template-columns: 26vw minmax(0, 1fr); background: var(--surface); border-radius: 1.2vh; box-shadow: var(--cell-bevel); overflow: hidden; }
+.nt-row.empty { background: none; box-shadow: inset 0 0 0 .2vh var(--line); }
+.nt-game { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 1vh 1.2vw; background: var(--text); color: var(--ink); }
+.nt-game b { font: 400 calc(var(--h) * .28)/.98 var(--label); text-transform: uppercase; letter-spacing: .01em; }
+.nt-game span { font-size: calc(var(--h) * .128); line-height: 1.15; font-weight: 600; margin-top: .5vh; }
+.nt-game.long-name b { font-size: calc(var(--h) * .22); }
+.nt-game.long-rule span { font-size: calc(var(--h) * .11); }
+.nt-game i { position: absolute; right: .6vw; top: .7vh; font: normal 800 2.1vh/1 var(--font); background: var(--red); color: var(--text); padding: .5vh .6vw; border-radius: .6vh; }
+.nt-game.blank { background: var(--surface-2); color: var(--muted); }
+.nt-who { display: flex; flex-direction: column; justify-content: center; gap: .8vh; padding: .6vh 1.2vw; min-width: 0; }
+.nt-sides { display: flex; align-items: center; gap: .7vw; }
+.nt-sides em { font: normal 2.8vh/1 var(--display); color: var(--gold); }
+.nt-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5vh; }
+.nt-slot {
+  height: var(--sh); display: grid; place-items: center; border-radius: .9vh; background: #0a111d; box-shadow: inset 0 0 0 .2vh var(--line);
+  font: var(--s)/1 var(--label); text-transform: uppercase; letter-spacing: .02em; color: var(--muted); white-space: nowrap; overflow: hidden;
+}
+.nt-slot.in { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 .22vh var(--gold); }
+.won .nt-slot { background: var(--gold); color: var(--ink); }
+.lost { opacity: .38; }
+.nt-judges { font-size: calc(var(--h) * .115); line-height: 1.1; color: var(--muted); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-judges b { color: var(--text); }
+
+.nt-scores { background: rgba(10, 17, 29, .6); border-radius: 1.2vh; padding: 1.4vh 1vw; display: flex; flex-direction: column; overflow: hidden; }
+.nt-scores h3 { margin: 0 0 .8vh; font: 400 3.2vh/1 var(--label); text-transform: uppercase; letter-spacing: .05em; color: var(--gold); }
+.nt-scores p { margin: 0; display: flex; justify-content: space-between; font-size: min(2.8vh, calc(54vh / var(--n, 18))); line-height: 1.32; font-weight: 700; }
+.nt-scores p.off { opacity: .45; }
+.nt-scores p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nt-scores p span::before { content: ""; display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .45em; background: var(--t, var(--line)); }
+
+/* Words tumbling through a place (tumble in tv.js), and the bump when one lands. */
+.tumbling { color: var(--gold); }
+.landed { animation: nt-land .45s cubic-bezier(.2, 1.5, .4, 1); }
+@keyframes nt-land { from { transform: scale(1.14); } to { transform: none; } }
+
+/* Who just won, across the bottom of whatever is on. */
+.nt-flash {
+  position: fixed; inset: auto 0 0; z-index: 5; padding: 2.6vh 2.6vw; background: var(--gold); color: var(--ink);
+  font: 6.4vh/1.05 var(--display); text-align: center; transform: translateY(110%); visibility: hidden;
+}
+.nt-flash.show { animation: nt-band 3.6s ease; }
+@keyframes nt-band { 0%, 100% { transform: translateY(110%); visibility: visible; } 10%, 88% { transform: none; visibility: visible; } }
+@media (prefers-reduced-motion: reduce) {
+  .landed { animation: none; }
+  @keyframes nt-band { 0%, 100% { visibility: visible; } }
+}
+
+/* The tablet and the phones --------------------------------------------------------- */
+
+.rm-body { overflow-y: scroll; }
+.rm { max-width: 620px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 28px); font-size: 17px; line-height: 1.45; }
+.rm h1 { margin: 18px 0 4px; font: 400 27px/1.15 var(--display); }
+.rm p { margin: 0 0 14px; color: var(--muted); }
+.rm .rm-line { margin-top: 20px; }
+.rm button { cursor: pointer; touch-action: manipulation; }
+.rm button:disabled { opacity: .4; cursor: default; }
+.rm :focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }
+
+.rm-tabs { display: flex; gap: 6px; }
+.rm-tabs button { flex: 1; min-height: 46px; border: 0; border-radius: 10px; background: var(--surface); font-weight: 700; }
+.rm-tabs button[aria-pressed="true"] { background: var(--text); color: var(--ink); }
+
+.rm-go { display: block; width: 100%; min-height: 78px; margin-top: 14px; padding: 12px; border: 0; border-radius: 14px; background: var(--gold); color: var(--ink); font: 26px/1.1 var(--display); text-align: center; text-decoration: none; }
+.rm-go.roll { min-height: 180px; font-size: 58px; background: var(--red); color: var(--text); }
+.rm-alt { display: grid; place-items: center; width: 100%; min-height: 48px; margin-top: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: none; font-weight: 700; color: inherit; text-decoration: none; }
+.rm-undo { margin-top: 26px; color: var(--muted); }
+
+.rm-pick { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.rm-pick button { flex: 1 1 40%; min-height: 56px; padding: 6px 8px; border: 0; border-radius: 10px; background: var(--surface-2); font-weight: 800; }
+.rm-pick button.on { background: var(--gold); color: var(--ink); }
+.rm-pick button.team { background: var(--t); color: var(--k); }
+
+.rm-match { padding: 14px 0; border-top: 1px solid var(--line); }
+.rm-match strong { font: 400 25px/1.1 var(--label); text-transform: uppercase; letter-spacing: .02em; }
+.rm-match small { display: block; margin-top: 2px; font-size: 15px; color: var(--muted); }
+.rm-small { display: flex; gap: 8px; margin-top: 8px; }
+.rm-small button { flex: 1; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: none; font-size: 15px; font-weight: 700; }
+
+.rm-steps { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; }
+.rm-steps span { flex: 1; font-weight: 700; }
+.rm-steps button { min-width: 52px; min-height: 48px; border: 0; border-radius: 10px; background: var(--surface-2); font-weight: 800; }
+.rm-steps button[aria-pressed="true"] { background: var(--text); color: var(--ink); }
+
+.rm-secret { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface); }
+.rm-secret b { display: block; font: 400 32px/1.15 var(--display); color: var(--gold); }
+
+.rm-form { display: grid; gap: 8px; }
+.rm-form .line { display: flex; gap: 8px; }
+.rm input[type="text"] { flex: 1; min-width: 0; width: 100%; min-height: 50px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: #0a111d; font-size: 17px; }
+.rm-form .line button { min-height: 50px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--gold); color: var(--ink); font-weight: 800; }
+.rm-form .line .wide { flex: 1; }
+.rm-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rm-chips button { min-height: 42px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: none; font-size: 15px; font-weight: 700; }
+.rm-chips button[aria-pressed="true"] { background: var(--text); color: var(--ink); border-color: var(--text); }
+
+.rm-list { margin-top: 14px; }
+.rm-list > div { display: flex; align-items: center; gap: 8px; min-height: 54px; border-top: 1px solid var(--line); }
+.rm-list .who { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; text-align: left; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.rm-list .who::before, .rm-name::before { content: ""; display: inline-block; flex: none; width: 13px; height: 13px; margin-right: 9px; border-radius: 50%; background: var(--t, var(--line)); }
+.rm-list .game { flex: 1; font-weight: 700; }
+.rm-list .off { opacity: .5; }
+.rm-list .act { flex: none; min-height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; background: none; font-size: 14px; font-weight: 700; }
+.rm-list .act[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.rm-list small { color: var(--muted); font-size: 14px; }
+.rm-name { display: flex; align-items: center; margin-bottom: 8px; }

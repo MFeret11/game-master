@@ -32,5 +32,5 @@ def test_every_logged_action_bumps_the_version(conn):
     pid = party.current_party(conn)["id"]
     before = party.snapshot(conn, pid)["version"]
     with transaction(conn):
-        party._event(conn, pid, None, "test", "Something happened")
+        party.log_event(conn, pid, "test", "Something happened")
     assert party.snapshot(conn, pid)["version"] == before + 1

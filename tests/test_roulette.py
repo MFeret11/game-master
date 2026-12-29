@@ -7,8 +7,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from gamemaster import roulette
 from gamemaster.app import create_app
+from gamemaster.roulette import games, played
 
 
 def make_folder(root: Path) -> Path:
@@ -47,7 +47,7 @@ Brawl.iso: not a mapping, ignored
 
 
 def test_categories_follow_the_gamelist_order(tmp_path):
-    cats = roulette.load(make_folder(tmp_path))
+    cats = games.load(make_folder(tmp_path))
     assert [c.name for c in cats] == ["Racing", "Fighting"]
     assert [g.name for g in cats[0].games] == ["Super Kart"]
     assert [g.name for g in cats[1].games] == ["Brawl"]   # no gamelist entry: the file name
@@ -64,15 +64,15 @@ def test_odd_minutes_and_easy_values_mean_none(tmp_path):
     folder = make_folder(tmp_path)
     (folder / "howto.yaml").write_text("Kart.z64:\n  minutes: about five\n  easy: yes please\n"
                                        "Brawl.iso:\n  minutes: true\n")
-    kart, brawl = (c.games[0] for c in roulette.load(folder))
+    kart, brawl = (c.games[0] for c in games.load(folder))
     assert (kart.minutes, kart.easy, brawl.minutes) == (0, False, 0)
 
 
 def test_the_card_gets_the_year_from_the_release_date(tmp_path):
-    cats = roulette.load(make_folder(tmp_path))
-    games = {g["name"]: g for c in roulette.as_json(cats) for g in c["games"]}
-    assert games["Super Kart"]["year"] == "1996"
-    assert games["Brawl"]["year"] == ""   # no gamelist entry: no year
+    cats = games.load(make_folder(tmp_path))
+    sent = {g["name"]: g for c in games.as_json(cats) for g in c["games"]}
+    assert sent["Super Kart"]["year"] == "1996"
+    assert sent["Brawl"]["year"] == ""   # no gamelist entry: no year
 
 
 def test_a_game_with_a_screenshot_and_a_box_sends_both(tmp_path, monkeypatch):
@@ -92,12 +92,12 @@ def test_a_game_with_a_screenshot_and_a_box_sends_both(tmp_path, monkeypatch):
 def test_a_broken_howto_file_is_ignored(tmp_path):
     folder = make_folder(tmp_path)
     (folder / "howto.yaml").write_text("Kart.z64: [unclosed")
-    assert roulette.load(folder)[0].games[0].steps == []
+    assert games.load(folder)[0].games[0].steps == []
 
 
 def test_no_folder_means_no_games(tmp_path):
-    assert roulette.load(None) == []
-    assert roulette.load(tmp_path / "nowhere") == []
+    assert games.load(None) == []
+    assert games.load(tmp_path / "nowhere") == []
 
 
 @pytest.fixture
@@ -134,7 +134,7 @@ def test_play_hands_off_and_closes_the_screen(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(quit_file))
     monkeypatch.setenv("GM_RETURN_ROM", "/roms/roulette.sh")
-    monkeypatch.setattr(roulette, "start_game",
+    monkeypatch.setattr(played, "start_game",
                         lambda chain, game, back, flag: started.append((chain, game.path, back, flag)))
     # The test client's address isn't the console's own: pretend it is, like the TV.
     with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
@@ -164,7 +164,7 @@ def add_series(folder: Path) -> None:
 def test_a_series_is_one_game_with_versions(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
-    fighting = roulette.load(folder)[1]
+    fighting = games.load(folder)[1]
     assert [g.name for g in fighting.games] == ["Brawl", "Lonely", "Street Kombat"]   # a series of one keeps its name
     assert [v.name for v in fighting.games[1].versions] == ["Solo"]
     series = fighting.games[2]
@@ -178,34 +178,34 @@ def test_a_series_is_one_game_with_versions(tmp_path):
 def test_formats_say_which_challenges_a_game_suits(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
-    brawl, lonely, series = roulette.load(folder)[1].games
+    brawl, lonely, series = games.load(folder)[1].games
     assert brawl.formats == ["1v1", "2v2", "ffa"]                 # none given: suits every challenge
     assert [v.formats for v in series.versions] == [["1v1"], ["1v1", "2v2"]]   # unknown ones dropped
     assert series.formats == ["1v1", "2v2"]                         # what any of its games suits
-    games = roulette.as_json(roulette.load(folder))[1]["games"]
-    assert games[2]["formats"] == ["1v1", "2v2"] and games[2]["versions"][0]["formats"] == ["1v1"]
+    sent = games.as_json(games.load(folder))[1]["games"]
+    assert sent[2]["formats"] == ["1v1", "2v2"] and sent[2]["versions"][0]["formats"] == ["1v1"]
 
 
 def test_played_games_sit_out_until_start_fresh(tmp_path):
     folder = make_folder(tmp_path)
     add_series(folder)
     data = tmp_path / "data"
-    fighting = roulette.load(folder)[1]
+    fighting = games.load(folder)[1]
     brawl, lonely, sk = fighting.games
-    roulette.mark_played(data, fighting, sk)
-    roulette.mark_played(data, fighting, brawl)
-    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl"]}
-    assert roulette.last_category(data) == "Fighting"
-    flags = [g["played"] for g in roulette.as_json(roulette.load(folder), roulette.load_played(data))[1]["games"]]
+    played.mark_played(data, fighting, sk)
+    played.mark_played(data, fighting, brawl)
+    assert played.load_played(data) == {"Fighting": ["Street Kombat", "Brawl"]}
+    assert played.last_category(data) == "Fighting"
+    flags = [g["played"] for g in games.as_json(games.load(folder), played.load_played(data))[1]["games"]]
     assert flags == [True, False, True]
     # Nothing comes back by itself, even once the whole category has been played.
-    roulette.mark_played(data, fighting, lonely)
-    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Brawl", "Lonely"]}
-    roulette.mark_played(data, fighting, brawl)   # picked by hand again: noted once
-    assert roulette.load_played(data) == {"Fighting": ["Street Kombat", "Lonely", "Brawl"]}
+    played.mark_played(data, fighting, lonely)
+    assert played.load_played(data) == {"Fighting": ["Street Kombat", "Brawl", "Lonely"]}
+    played.mark_played(data, fighting, brawl)   # picked by hand again: noted once
+    assert played.load_played(data) == {"Fighting": ["Street Kombat", "Lonely", "Brawl"]}
     (data / "played.json").write_text("not json")
-    assert roulette.load_played(data) == {}
-    assert roulette.last_category(data) is None
+    assert played.load_played(data) == {}
+    assert played.last_category(data) is None
 
 
 def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
@@ -215,7 +215,7 @@ def test_playing_a_series_needs_a_version(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_CHALLENGES", str(folder))
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: started.append(game.path))
+    monkeypatch.setattr(played, "start_game", lambda chain, game, back, flag: started.append(game.path))
     with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
         series = c.get("/api/roulette").json()["categories"][1]["games"][2]
         assert [v["name"] for v in series["versions"]] == ["SK2", "SK3"]
@@ -237,20 +237,20 @@ def test_a_game_that_never_started_is_not_crossed_off(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_CHALLENGES", str(folder))
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+    monkeypatch.setattr(played, "start_game", lambda chain, game, back, flag: None)
     with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as c:
         (data / "started").touch()   # left over from an earlier game: must not count
         assert c.post("/api/roulette/play", json={"category": 0, "game": 0, "format": "bogus"}).status_code == 200
         assert json.loads((data / "playing.json").read_text())["format"] is None   # unknown format: none
-        # The casino comes back without gm-chain having seen the game start.
+        # The cabinet comes back without gm-chain having seen the game start.
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
-        assert roulette.last_category(data) is None
+        assert played.last_category(data) is None
         # Next time it starts, it counts.
         c.post("/api/roulette/back?here=true")
         assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 200
         (data / "started").touch()
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is True
-        assert roulette.last_category(data) == "Racing"
+        assert played.last_category(data) == "Racing"
 
 
 def test_opening_the_cabinet_during_a_hand_off_does_not_lose_the_game(tmp_path, monkeypatch):
@@ -261,7 +261,7 @@ def test_opening_the_cabinet_during_a_hand_off_does_not_lose_the_game(tmp_path, 
     monkeypatch.setenv("GM_CHALLENGES", str(folder))
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+    monkeypatch.setattr(played, "start_game", lambda chain, game, back, flag: None)
     with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as c:
         c.post("/api/roulette/play", json={"category": 0, "game": 0, "format": "1v1"})
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
@@ -290,7 +290,7 @@ def test_a_hand_off_keeps_the_page_and_leaves_the_buttons_to_the_game(tmp_path, 
     monkeypatch.setenv("GM_CHAIN", "/bin/true")
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
     monkeypatch.setenv("GM_GAMEPADS", "1")
-    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+    monkeypatch.setattr(played, "start_game", lambda chain, game, back, flag: None)
 
     def greeting(c):
         with c.websocket_connect("/ws") as tv:
@@ -326,14 +326,14 @@ def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatc
     folder = make_folder(tmp_path)
     data = tmp_path / "data"
     monkeypatch.setenv("GM_CHALLENGES", str(folder))
-    racing = roulette.load(folder)[0]
+    racing = games.load(folder)[0]
     with TestClient(create_app(data_dir=data, port=8765)) as phone:
-        roulette.mark_played(data, racing, racing.games[0])
+        played.mark_played(data, racing, racing.games[0])
         assert phone.post("/api/roulette/reset").status_code == 403
-        assert roulette.last_category(data) == "Racing"
+        assert played.last_category(data) == "Racing"
     with TestClient(create_app(data_dir=data, port=8765), client=("127.0.0.1", 5000)) as tv:
         assert tv.post("/api/roulette/reset").status_code == 200
-        assert roulette.load_played(data) == {} and roulette.last_category(data) is None
+        assert played.load_played(data) == {} and played.last_category(data) is None
         assert tv.post("/api/roulette/reset").status_code == 200   # nothing to forget is fine
 
 
@@ -365,5 +365,5 @@ def test_art_the_menu_rewrote_from_its_home_folder_still_shows(tmp_path, monkeyp
     gamelist = folder / "gamelist.xml"
     gamelist.write_text(gamelist.read_text().replace("<image>./art.png</image>", "<image>~/../roms/n64/box.png</image>"))
     monkeypatch.setenv("GM_ES_HOME", str(home))
-    kart = roulette.load(folder)[0].games[0]
+    kart = games.load(folder)[0].games[0]
     assert kart.image is not None and kart.image.name == "box.png"

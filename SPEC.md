@@ -203,7 +203,7 @@ Assume a loud room where nobody reads much, remembers rules or comes when called
 
 - **One song means "come back".** It plays at the end of every break, always the same one, and the round is rolled when it ends. A group can use its own (a file in `data/`); otherwise it's a built-in jingle.
 - **The party's playlist runs through the same box.** The official Spotify app runs on the console, behind the game's screen, and is controlled from the phone of whoever's account it's on. (Open-source Spotify Connect players don't work anymore: Spotify refuses them the songs.) The app fades it down for the song and the reveals, then back up. Ideally it plays on the TV's soundbar and a Bluetooth speaker at once. To be tested: Bluetooth lags, so the soundbar has to be delayed to match.
-- **The night never waits for everyone.** The roll happens on time and missing players are drawn anyway: their friends go and find them. If someone still doesn't show, one tap has the TV draw a stand-in from whoever's free, who gets the point if they win.
+- **The night never waits for everyone.** The roll happens on time and missing players are drawn anyway: their friends go and find them. If someone still doesn't show, one tap has the TV draw a stand-in from whoever's free, who gets the point if they win. Someone who was just missing isn't drawn again in that wave, to play or to judge.
 - **Captains round up their teams.** The TV asks them to when the song starts.
 - **Every challenge is one sentence and about five minutes.** The TV shows a big clock. When it runs out, the TV asks who won, and the night moves on either way.
 - **Few words, big type.** One thing at a time on the TV, and big buttons on the tablet with nothing to type once the names are in.
@@ -278,7 +278,7 @@ SQLite, one file (`data/gamemaster.db`, gitignored). Schema changes go in number
 
 - Unit tests for the draw (everyone placed exactly once, odd numbers, no game twice, formats and limits respected, waves balanced, rematches avoided), pools running out, late arrivals, skipped rounds, stand-ins, early and late games, vetoes (one per wave), re-rolls (once per match, same players), the second wave staying hidden until its turn, judges (never in their own match, one vote each, votes never in a snapshot), scoring, undo and who makes the final.
 - A **simulated party:** a script runs the TV, a tablet and a few phones through ten rounds with 18 players, adds latecomers and games, sends people to bed, refreshes screens, restarts the server mid-round, and checks the final scores.
-- The browser tests already in `tools/` for the three games.
+- Browser tests in `tools/` for the night and each of the three games.
 - A real run at home with the tablet and the TV before the next party.
 
 ## 9. Milestones
@@ -314,6 +314,6 @@ Still standing from 2026-10-31:
 - No single host; actions show on the TV and can be undone.
 - Teams by captains' draft in snake order. Flags are ceremony only.
 - Games leave the hat once played.
-- Going to bed keeps your points.
+- Going to bed keeps your points, and your place in the final if they're enough.
 - A final decides the winner.
 - No hall of fame. Past champions are already on the trophy.

@@ -6,14 +6,14 @@ from random import Random
 
 import pytest
 
-from gamemaster import draw, library
+from gamemaster.night import draw, games_list
 
 STARTER = Path(__file__).resolve().parent.parent / "games" / "starter.yaml"
 
 
 @pytest.fixture
 def games():
-    return [g for g in library.read_file(STARTER) if not g["group"]]
+    return [g for g in games_list.read_file(STARTER) if not g["group"]]
 
 
 def game(name, *play, judged=False, when="", opens=""):

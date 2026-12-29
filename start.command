@@ -22,7 +22,7 @@ PORT="${GM_PORT:-8000}"
 
 # First run: get the quiz-show clues now, while there's internet (about 80 MB).
 if [ ! -f data/clues.db ]; then
-  uv run --no-dev --frozen python -m gamemaster.clues || echo "Skipped the clue download. Peril will try again when you make a board."
+  uv run --no-dev --frozen python -m gamemaster.peril || echo "Skipped the clue download. Peril will try again when you make a board."
 fi
 
 # Open the night once the server is up.

@@ -2,7 +2,7 @@
 
     .venv/bin/python tools/render_sounds.py [out-folder]
 
-Runs static/sounds.js in headless Chromium with an offline audio context (it
+Runs static/shared/sounds.js in headless Chromium with an offline audio context (it
 renders as fast as it can instead of playing), and saves one file per jingle or
 sound, with its peak and its loudness (RMS, the average level) printed beside it.
 """
@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Server, free_port  # noqa: E402
+from smoke import Browser, Page, Server, free_port  # noqa: E402
 
 SONGS = ["start", "right", "rightToo", "champion"]
 # The everyday sounds (the sounds object in sounds.js) worth hearing on their own.
@@ -29,7 +29,7 @@ RENDER = """
 (async (name, kind) => {
   let offline;
   window.AudioContext = function () { offline = new OfflineAudioContext(1, %d * %d, %d); return offline; };
-  const m = await import('/static/sounds.js?' + kind + '-' + name);
+  const m = await import('/static/shared/sounds.js?' + kind + '-' + name);
   if (kind === 'jingle') m.jingle(name); else m.sounds[name]();
   const data = (await offline.startRendering()).getChannelData(0);
   const peak = data.reduce((p, v) => Math.max(p, Math.abs(v)), 0);
@@ -62,7 +62,7 @@ def main() -> int:
     server.start()
     browser = Browser("chromium", free_port(), tmp)
     try:
-        page = browser.new_phone(f"http://127.0.0.1:{server.port}/static/buzz.html")
+        page = Page(browser, f"{server.base}/static/buzz/buzz.html")
         time.sleep(1)
         for kind, names in (("jingle", SONGS), ("sound", SOUNDS)):
             for name in names:

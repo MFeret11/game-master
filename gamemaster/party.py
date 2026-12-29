@@ -7,7 +7,6 @@ whatever the server sends, so a refresh or a reconnect can't lose anything.
 
 from __future__ import annotations
 
-import json
 import re
 import secrets
 import sqlite3
@@ -51,7 +50,7 @@ def current_party(conn: sqlite3.Connection) -> sqlite3.Row:
     code = "".join(secrets.choice(ROOM_CODE_LETTERS) for _ in range(4))
     with transaction(conn):
         party_id = conn.execute("INSERT INTO party (room_code) VALUES (?)", (code,)).lastrowid
-        _event(conn, party_id, None, "party_started", "The party is open")
+        log_event(conn, party_id, "party_started", "The party is open")
     return conn.execute("SELECT * FROM party WHERE id = ?", (party_id,)).fetchone()
 
 
@@ -60,13 +59,10 @@ def snapshot(conn: sqlite3.Connection, party_id: int) -> dict:
     return {"version": conn.execute("SELECT version FROM party WHERE id = ?", (party_id,)).fetchone()["version"]}
 
 
-# Internals ------------------------------------------------------------------
+# The log --------------------------------------------------------------------
 
 
-def _event(conn, party_id, player_id, kind, text, data=None) -> None:
+def log_event(conn: sqlite3.Connection, party_id: int, kind: str, text: str) -> None:
     """Log an action and bump the party version. Call inside a transaction."""
-    conn.execute(
-        "INSERT INTO event (party_id, player_id, kind, text, data) VALUES (?, ?, ?, ?, ?)",
-        (party_id, player_id, kind, text, json.dumps(data or {})),
-    )
+    conn.execute("INSERT INTO event (party_id, kind, text) VALUES (?, ?, ?)", (party_id, kind, text))
     conn.execute("UPDATE party SET version = version + 1 WHERE id = ?", (party_id,))

@@ -1,0 +1,72 @@
+/* Household Quarrel (survey.js) ------------------------------------------------------
+   Reuses the Peril frame (scores, controls, takeovers). The board is two
+   columns of four answer tiles; hidden ones show only their number. */
+
+.sv-rules { min-height: 0; }
+.sv-rules ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 3vh; font-size: 4.2vh; font-weight: 600; line-height: 1.25; }
+
+.sv-round { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 1.6vh; min-height: 0; }
+.sv-head { display: flex; gap: 1.4vw; justify-content: center; font-size: 2.4vh; font-weight: 800; text-transform: uppercase; color: var(--muted); }
+.sv-mult { color: var(--gold); }
+.sv-question { text-align: center; font-size: 6.2vh; font-weight: 800; line-height: 1.15; text-wrap: balance; padding: 0 4vw; text-shadow: .03em .05em 0 rgba(0, 0, 0, .45); }
+.sv-question.long { font-size: 5vh; }
+.sv-question.unread { color: var(--muted); }
+.sv-middle { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2vw; min-height: 0; }
+.sv-board { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 1vh 1vw; min-height: 0; }
+
+.sv-tile {
+  display: flex; align-items: center; gap: 1vw; padding: 0 1.4vw; min-height: 0;
+  border-radius: 1.2vh; border: 0; font-size: 3.6vh; font-weight: 800;
+  background: var(--cell-bg); box-shadow: var(--cell-bevel); color: var(--text);
+}
+.sv-tile.hidden { justify-content: center; cursor: pointer; }
+.sv-tile.hidden:hover, .sv-tile.hidden:focus-visible { background: color-mix(in srgb, var(--cell) 70%, var(--gold)); }
+/* A hidden answer's number: a lit bulb. */
+.sv-tile-rank {
+  display: grid; place-items: center; width: 6.4vh; height: 6.4vh; border-radius: 50%;
+  background: var(--bulb); color: var(--ink); font-family: var(--display); font-size: 3.2vh; line-height: 1;
+  box-shadow: 0 0 2vh .4vh rgba(255, 196, 92, .6);
+}
+.sv-tile.empty { background: transparent; box-shadow: none; outline: .25vh dashed var(--line); outline-offset: -.25vh; }
+/* An answer that's up: a cream painted sign. */
+.sv-tile.up { background: var(--text); color: var(--ink); box-shadow: 0 .55vh 0 var(--shadow); }
+.sv-tile-text {
+  flex: 1; min-width: 0; overflow: hidden; text-transform: uppercase; line-height: 1.1;
+  font-family: var(--label); font-weight: 400; letter-spacing: .04em;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.sv-tile.up { font-size: 4.8vh; }
+.sv-tile-points {
+  font-family: var(--display); font-size: 3.6vh; padding: .3vh 1vw; border-radius: .8vh;
+  background: var(--red); color: var(--text); font-variant-numeric: tabular-nums;
+}
+/* Put up after the round, for no points: still readable, clearly not scored. */
+.sv-tile.up.unscored { background: var(--surface-2); color: var(--muted); }
+.sv-tile.up.unscored .sv-tile-points { background: transparent; color: var(--muted); box-shadow: none; }
+/* An answer turning over, with a gold flash as it lands. */
+.sv-tile.flip { animation: sv-flip .45s cubic-bezier(.2, 1.3, .4, 1) both, sv-glow 1.1s .35s ease-out; }
+
+.sv-side { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 3vh; width: 22vw; }
+/* The bank: a red marquee sign with a row of bulbs, ringed in cream and gold. */
+.sv-bank {
+  text-align: center; padding: 1.4vh 2vw 2vh; border-radius: 1.6vh; width: 100%;
+  background: var(--string-lights), var(--red); background-size: 3.4vw 2.6vh, 0 0; background-position: 0 .6vh, 0 0; background-repeat: space no-repeat, no-repeat;
+  box-shadow: 0 0 0 .5vh var(--text), 0 0 0 .9vh var(--bg), 0 0 0 1.2vh var(--gold), 0 0 4vh rgba(255, 196, 92, .18);
+}
+.sv-bank .jp-label { margin-top: 2.4vh; color: var(--text); font-family: var(--label); font-weight: 400; font-size: 3vh; letter-spacing: .2em; text-transform: uppercase; }
+.sv-bank-value { font-family: var(--display); font-size: 10vh; line-height: 1; color: var(--text); font-variant-numeric: tabular-nums;
+  text-shadow: .05em .05em 0 var(--ink); }
+/* Strikes: three round lights, red when lit. */
+.sv-strikes { display: flex; gap: 1vw; }
+.sv-strikes span {
+  display: grid; place-items: center; width: 7.4vh; height: 7.4vh; border-radius: 50%;
+  font-size: 4.4vh; font-weight: 900; color: var(--line); background: var(--surface); box-shadow: inset 0 0 0 .4vh var(--line);
+}
+.sv-strikes span.on { color: var(--text); background: var(--coral); box-shadow: 0 0 3vh .6vh rgba(224, 82, 79, .55); }
+.sv .jp-status { font-size: 4.4vh; }
+.sv .jp-status small { font-size: 3.3vh; max-width: 75vw; text-align: center; line-height: 1.3; margin-top: .4vh; }
+
+@keyframes sv-flip { from { transform: perspective(60vh) rotateX(-90deg); } }
+@keyframes sv-glow { from { box-shadow: 0 0 0 .4vh var(--gold), 0 0 4vh var(--gold); } }
+
+@media (prefers-reduced-motion: reduce) { .sv-tile.flip { animation: none; } }

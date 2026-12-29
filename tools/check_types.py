@@ -1,9 +1,9 @@
-"""Checks the types in static/*.js with TypeScript, without a build step or npm.
+"""Checks the types in static/ with TypeScript, without a build step or npm.
 
 The pages stay plain JavaScript. TypeScript only reads them (jsconfig.json), with the
 types it can work out and the ones in /** @type */ comments, and reports what doesn't
 fit: a mistyped name, a missing argument, a word where a number belongs. What the server
-sends is in static/types.d.ts. (It doesn't insist on checking for null.)
+sends is in static/shared/types.d.ts. (It doesn't insist on checking for null.)
 
 Usage:  uv run python tools/check_types.py
 Needs Node. The first run downloads one fixed version of TypeScript to .cache/ and

@@ -4,7 +4,7 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
-from gamemaster import app as app_module
+from gamemaster import live
 from gamemaster.app import create_app
 from gamemaster.netinfo import lan_ip
 
@@ -33,7 +33,7 @@ def test_pages_and_qr_are_served(client):
     assert qr.headers["content-type"].startswith("image/svg+xml")
     # Browsers only draw an SVG <img> that declares the SVG namespace.
     assert 'xmlns="http://www.w3.org/2000/svg"' in qr.text
-    assert client.get("/static/live.js").status_code == 200
+    assert client.get("/static/shared/live.js").status_code == 200
 
 
 def test_ping_gets_pong_and_sync_gets_state(client):
@@ -83,15 +83,15 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
 
 
 def test_static_files_are_rechecked_after_updates(client):
-    res = client.get("/static/styles.css")
+    res = client.get("/static/shared/base.css")
     assert res.headers["cache-control"] == "no-cache"
-    again = client.get("/static/styles.css", headers={"If-None-Match": res.headers["etag"]})
+    again = client.get("/static/shared/base.css", headers={"If-None-Match": res.headers["etag"]})
     assert again.status_code == 304
 
 
 def test_pages_ask_for_this_versions_styles_and_scripts(client):
     html = client.get("/judge").text
-    assert '/static/styles.css?v=' in html and '/static/judge.js?v=' in html
+    assert '/static/shared/base.css?v=' in html and '/static/judge/judge.js?v=' in html
 
 
 def test_phone_buzzers_show_up_on_their_team(client):
@@ -125,7 +125,7 @@ def test_change_judge_lets_the_old_phone_go_until_a_new_one_scans(client):
 
 def test_a_phone_that_vanished_does_not_hold_up_the_others(monkeypatch):
     """A phone that left the Wi-Fi stops taking messages: the TV still gets them, and it is let go."""
-    monkeypatch.setattr(app_module, "SEND_SECONDS", 0.05)
+    monkeypatch.setattr(live, "SEND_SECONDS", 0.05)
 
     class Socket:
         def __init__(self, gone=False):
@@ -140,8 +140,8 @@ def test_a_phone_that_vanished_does_not_hold_up_the_others(monkeypatch):
             self.closed = True
 
     async def run():
-        hub, tv, phone = app_module.Hub(), Socket(), Socket(gone=True)
-        hub.screens = {app_module.Screen(tv), app_module.Screen(phone)}
+        hub, tv, phone = live.Hub(), Socket(), Socket(gone=True)
+        hub.screens = {live.Screen(tv), live.Screen(phone)}
         await asyncio.wait_for(hub.broadcast({"type": "state"}), 5)
         await asyncio.sleep(0.05)
         assert len(tv.got) == 1 and phone.closed
@@ -227,7 +227,7 @@ def test_household_quarrel_opens_with_the_nights_teams_and_reports_the_winner(cl
     client.get("/survey")
     client.post("/api/survey", json={"action": "start"})
     client.post("/api/survey", json={"action": "fix_score", "team": 2, "amount": 50})
-    client.app.state.conn.execute("UPDATE survey_game SET status = 'done'")
+    client.app.state.server.conn.execute("UPDATE survey_game SET status = 'done'")
     opened = state(client)["night"]["opened"]
     assert opened["over"] and opened["winners"] == [1]
     tap(client, "side_won", side=1)

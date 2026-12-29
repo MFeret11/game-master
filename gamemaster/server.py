@@ -1,0 +1,126 @@
+"""The running server: what every page and route shares (the database, the open screens, the
+controllers) and the state that every screen is sent.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import os
+from pathlib import Path
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+
+from . import night, party, peril, survey, team_names
+from .db import connect
+from .gamepads import Gamepads
+from .live import Hub
+from .music import Music
+from .netinfo import lan_ip, on_console
+from .night import games_list, our_games
+from .paths import DATA, GAMES
+from .peril import clues
+
+STARTER = GAMES / "starter.yaml"
+HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
+
+
+class Server:
+    def __init__(self, data_dir: str | Path | None = None, port: int | None = None):
+        self.data_dir = Path(data_dir or os.environ.get("GM_DATA", DATA))
+        self.port = port or int(os.environ.get("GM_PORT", "8000"))
+        self.conn = connect(self.data_dir / "gamemaster.db")
+        self.hub = Hub()
+        self.on_tv: str | None = None   # "night", "peril", "survey" or "roulette": the page the TV opened last
+        self.away = False               # a game picked in the Cabinet has the TV, and the page waits behind it
+        # On a games console (batocera/launch.sh) this file closes the browser and the server once it
+        # appears, or makes them step aside for a game.
+        self.quit_file = os.environ.get("GM_QUIT_FILE")
+        # There too, the server reads the game controllers itself and sends them to the TV page
+        # (gamepads.py), and turns the party's playlist up and down (music.py).
+        self.pads = Gamepads(self._send_pads) if os.environ.get("GM_GAMEPADS") == "1" else None
+        self.music = Music() if os.environ.get("GM_MUSIC") == "1" else None
+
+        # The Household Quarrel questions, read once (a bad file stops the server with the reason).
+        self.questions = survey.load_questions(self.data_dir)
+        self.own_song = self.data_dir / "song.mp3"   # the group's "come sit down" song, if it has one
+        self.games()                                 # checked now, for the same reason
+        self._clue_db = None
+        self._clue_lock = asyncio.Lock()
+
+    @contextlib.asynccontextmanager
+    async def running(self, _app):
+        """What goes on for as long as the server is up."""
+        if self.pads:
+            self.pads.start()
+        sweeping = asyncio.create_task(self.hub.sweep())
+        # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
+        warming = asyncio.create_task(self.clue_db()) if clues.is_ready(self.data_dir) else None
+        yield
+        sweeping.cancel()
+        if warming:
+            with contextlib.suppress(Exception):
+                await warming
+        if self.pads:
+            await self.pads.stop()
+        if self.music:
+            await self.music.stop()
+
+    async def _send_pads(self, message: dict) -> None:
+        # Not while the Cabinet's game is being played: the page waits behind it, and
+        # would take the players' buttons for its own.
+        if not self.away:
+            await self.hub.broadcast(message)
+
+    # What's going on -----------------------------------------------------------------
+
+    def party_id(self) -> int:
+        return party.current_party(self.conn)["id"]
+
+    def games(self) -> list[dict]:
+        """The night's games list, read again for each new night."""
+        return games_list.read_file(games_list.own_or_starter(self.data_dir, STARTER))
+
+    async def clue_db(self):
+        """The quiz-show clues, opened on first use; that may download them first."""
+        async with self._clue_lock:
+            if self._clue_db is None:
+                self._clue_db = await asyncio.to_thread(clues.open_clues, self.data_dir)
+            return self._clue_db
+
+    def state(self) -> dict:
+        """What every screen is sent (static/types.d.ts, State)."""
+        party_id = self.party_id()
+        tonight = night.view(self.conn, party_id, self.own_song.exists())
+        if tonight:
+            tonight["opened"] = our_games.result(self.conn, party_id, tonight["opened"])
+        return {**party.snapshot(self.conn, party_id), "on_tv": self.on_tv, "night": tonight,
+                "peril": peril.view(self.conn, party_id), "survey": survey.view(self.conn, party_id)}
+
+    async def changed(self) -> None:
+        """Something changed: every screen redraws."""
+        await self.hub.broadcast({"type": "state", "state": self.state()})
+
+    async def put_on_tv(self, name: str) -> None:
+        self.on_tv = name
+        if name in team_names.OTHER:
+            team_names.carry_over(self.conn, self.party_id(), name)
+        await self.changed()
+
+    # Addresses, and who's asking -------------------------------------------------------
+
+    def base_url(self) -> str:
+        return (os.environ.get("GM_PUBLIC_URL") or f"http://{lan_ip()}:{self.port}").rstrip("/")
+
+    def can_quit(self, request: Request) -> bool:
+        """Only the screen on the console itself may close the app or start a game, never a phone on the Wi-Fi."""
+        return bool(self.quit_file) and on_console(request)
+
+
+def refused(err: party.ActionError, status: int = 409) -> JSONResponse:
+    return JSONResponse({"error": err.code, "message": err.message, **err.extra}, status)
+
+
+def error(code: str, message: str, status: int) -> JSONResponse:
+    return JSONResponse({"error": code, "message": message}, status)

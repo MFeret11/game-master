@@ -59,7 +59,7 @@ hide_page() { wlrctl toplevel minimize app_id:org.chromium.Chromium 2>/dev/null;
 in_front() { wlrctl toplevel list state:activated 2>/dev/null | head -1 | cut -d: -f1; }
 cover_menu() { [[ "$(in_front)" == emulationstation ]] && show_page; }
 
-# Whether the page hears the controllers: not while the game has the TV (app.py).
+# Whether the page hears the controllers: not while the game has the TV (gamemaster/roulette/routes.py).
 page_plays() { tell "back?here=$1"; }
 
 wait_for() {   # wait_for SECONDS CHECK: until CHECK succeeds, with the menu covered meanwhile
@@ -71,7 +71,7 @@ wait_for() {   # wait_for SECONDS CHECK: until CHECK succeeds, with the menu cov
     done
 }
 
-# The game couldn't start: delete the server's note of it (PLAYING_FILE in roulette.py).
+# The game couldn't start: delete the server's note of it (PLAYING_FILE in gamemaster/roulette/played.py).
 forget() { [[ -z "$STARTED" ]] || rm -f "$(dirname "$STARTED")/playing.json"; }
 
 # While the game runs: watch for its window to close. A game that only swaps one window for

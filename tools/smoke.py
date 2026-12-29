@@ -1,14 +1,16 @@
-"""What the browser smoke tests share: a server on a spare port with a throwaway data
-folder, and just enough of the Chrome DevTools Protocol to drive pages in headless Chromium.
+"""What the browser tests and the art tools share: a server on a spare port with a throwaway
+data folder, and just enough of the Chrome DevTools Protocol to drive pages in headless Chromium.
 
-The tests: smoke_night.py, smoke_survey.py and smoke_gamepad.py. They need Chromium (or
-Chrome) installed, so they aren't part of `pytest`.
+The tests: smoke_night.py, smoke_survey.py, smoke_gamepad.py and smoke_cabinet.py. They need
+Chromium (or Chrome) installed, so they aren't part of `pytest`.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -21,6 +23,61 @@ from pathlib import Path
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parent.parent
+STEP_PAUSE = 0.45   # the judge's and the tablet's buttons ignore taps just after a step (STEP_PAUSE_MS in their pages)
+
+# Collects JavaScript errors on every page: see Page.errors().
+CATCH_ERRORS = ("window.__errors = [];"
+                "addEventListener('error', (e) => __errors.push(String(e.message)));"
+                "addEventListener('unhandledrejection', (e) => __errors.push(String(e.reason)));")
+
+# Replaces navigator.getGamepads with controllers the test can press (Page.fake_pads()).
+FAKE_PADS = """
+window.__pads = [];
+window.__addPad = (i) => {
+  const pad = { index: i, id: 'Fake pad ' + i, connected: true, axes: [0, 0, 0, 0],
+                buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+  window.__pads[i] = pad;
+  const e = new Event('gamepadconnected'); e.gamepad = pad; window.dispatchEvent(e);
+};
+// Hold the button until the page has drawn two frames (it reads the pads once a frame),
+// so a slow machine can't miss a quick press.
+const frames = (n) => new Promise((go) => { const f = () => (--n ? requestAnimationFrame(f) : go()); requestAnimationFrame(f); });
+window.__removePad = (i) => {
+  const e = new Event('gamepaddisconnected'); e.gamepad = window.__pads[i];
+  window.__pads[i] = null; window.dispatchEvent(e);
+};
+window.__press = async (i, b) => {
+  window.__pads[i].buttons[b].pressed = true;
+  await Promise.all([frames(2), new Promise((go) => setTimeout(go, 80))]);
+  window.__pads[i].buttons[b].pressed = false;
+  await Promise.all([frames(2), new Promise((go) => setTimeout(go, 80))]);
+};
+navigator.getGamepads = () => window.__pads.slice();
+"""
+
+
+def ok(text: str) -> None:
+    print(f"ok  {text}")
+
+
+def find_chromium(path: str | None = None) -> str:
+    """The browser to use: the one asked for, or the first one installed."""
+    names = ("chromium", "chromium-browser", "google-chrome")
+    found = path or next((name for name in names if shutil.which(name)), None)
+    if not found:
+        raise SystemExit("Chromium not found. Give its path as the last argument.")
+    return found
+
+
+def options(args: list[str]) -> tuple[Path | None, str]:
+    """What every browser test takes: [--shots folder] [path/to/chromium]."""
+    args, shots = list(args), None
+    if "--shots" in args:
+        at = args.index("--shots")
+        shots = Path(args[at + 1])
+        shots.mkdir(parents=True, exist_ok=True)
+        del args[at:at + 2]
+    return shots, find_chromium(args[0] if args else None)
 
 
 def free_port() -> int:
@@ -43,14 +100,18 @@ def wait_for(fn, what: str, timeout: float = 20):
 
 
 class Server:
-    def __init__(self, port: int, data: Path):
+    """The app. settings: more GM_... environment variables; command: how to start it, if not the usual way."""
+
+    def __init__(self, port: int, data: Path, settings: dict[str, str] | None = None, command: list[str] | None = None):
         self.port, self.data, self.proc = port, data, None
+        self.base = f"http://127.0.0.1:{port}"
+        self.settings, self.command = settings or {}, command or ["-m", "gamemaster"]
 
     def start(self):
-        env = {**os.environ, "GM_PORT": str(self.port), "GM_DATA": str(self.data)}
-        self.proc = subprocess.Popen([sys.executable, "-m", "gamemaster"], cwd=ROOT, env=env,
+        env = {**os.environ, "GM_PORT": str(self.port), "GM_DATA": str(self.data), **self.settings}
+        self.proc = subprocess.Popen([sys.executable, *self.command], cwd=ROOT, env=env,
                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        wait_for(lambda: urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/info"), "server up")
+        wait_for(lambda: urllib.request.urlopen(f"{self.base}/api/info"), "server up")
 
     def stop(self):
         if self.proc:
@@ -88,17 +149,6 @@ class Browser:
                     raise RuntimeError(f"{method}: {reply['error']}")
                 return reply.get("result", {})
 
-    def new_phone(self, url: str) -> "Phone":
-        # Each phone gets its own browser context: separate storage, like separate devices.
-        context = self.call("Target.createBrowserContext")["browserContextId"]
-        target = self.call("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
-        session = self.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-        self.call("Emulation.setDeviceMetricsOverride", session, width=390, height=844,
-                  deviceScaleFactor=1, mobile=True)
-        phone = Phone(self, session)
-        phone.goto(url)
-        return phone
-
     def close(self):
         try:
             self.stack.close()
@@ -107,33 +157,71 @@ class Browser:
             self.proc.wait(10)
 
 
-class Phone:
-    def __init__(self, browser: Browser, session: str):
-        self.b, self.session = browser, session
+class Page:
+    """One screen: a TV, a tablet or a phone, with its own storage, like a separate device."""
+
+    def __init__(self, browser: Browser, url: str, width: int = 390, height: int = 844, mobile: bool = True,
+                 fake_pads: bool = False):
+        self.b = browser
+        context = browser.call("Target.createBrowserContext")["browserContextId"]
+        target = browser.call("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
+        self.session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        self.resize(width, height, mobile)
+        browser.call("Page.enable", self.session)
+        for script in (CATCH_ERRORS, *([FAKE_PADS] if fake_pads else [])):
+            browser.call("Page.addScriptToEvaluateOnNewDocument", self.session, source=script)
+        self.goto(url)
+
+    def resize(self, width: int, height: int, mobile: bool = False) -> None:
+        self.b.call("Emulation.setDeviceMetricsOverride", self.session, width=width, height=height,
+                    deviceScaleFactor=1, mobile=mobile)
+
+    def goto(self, url: str) -> None:
+        self.b.call("Page.navigate", self.session, url=url)
+
+    def reload(self) -> None:
+        self.b.call("Page.reload", self.session)
 
     def js(self, expression: str):
         result = self.b.call("Runtime.evaluate", self.session, expression=expression,
                              awaitPromise=True, returnByValue=True)
         return result.get("result", {}).get("value")
 
-    def goto(self, url: str):
-        self.b.call("Page.navigate", self.session, url=url)
-
-    def reload(self):
-        self.b.call("Page.reload", self.session)
-
     def text(self) -> str:
         return self.js("document.body ? document.body.innerText : ''") or ""
 
-    def wait_text(self, *needles: str, timeout: float = 20) -> str:
-        # Case doesn't count: innerText comes back as displayed, and team names on the score signs are capitals.
-        return wait_for(lambda: all(n.casefold() in self.text().casefold() for n in needles) and self.text(),
-                        f"page to show {needles!r}", timeout)
+    def wait_text(self, *needles: str, timeout: float = 15) -> None:
+        # Case doesn't count: innerText comes back as displayed, and some headings are uppercase.
+        wait_for(lambda: all(n.casefold() in self.text().casefold() for n in needles), f"{needles} on screen", timeout)
 
-    def tap(self, label: str):
-        found = self.js(f"""(() => {{
-            const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === {json.dumps(label)});
-            if (b) b.click();
-            return !!b;
-        }})()""")
-        assert found, f"no button labelled {label!r}"
+    def click(self, element: str) -> None:
+        """Click what this JavaScript expression finds, the way a finger does: a page that counts
+        touches (the tablet goes back to its main screen when nobody has touched it) sees one."""
+        self.js(f"((el) => {{ el.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true }})); el.click(); }})({element})")
+
+    def tap(self, label: str, exact: bool = False) -> None:
+        """Click the first enabled button whose text starts with (or is) label, once it's there."""
+        test = "t === l" if exact else "t.startsWith(l)"
+        find = (f"(() => {{ const l = {json.dumps(label)}; return [...document.querySelectorAll('button')]"
+                f".find((b) => {{ const t = b.innerText.trim(); return !b.disabled && {test}; }}); }})()")
+        wait_for(lambda: self.js(f"Boolean({find})"), f"button {label!r}")
+        wait_for(lambda: self.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
+        time.sleep(STEP_PAUSE)
+        self.click(find)
+
+    def key(self, key: str, hold: float = 0) -> None:
+        """Press a key, and let go after hold seconds."""
+        for kind in ("keydown", "keyup"):
+            self.js(f"void document.dispatchEvent(new KeyboardEvent('{kind}', {{ key: {json.dumps(key)}, bubbles: true }}))")
+            if kind == "keydown" and hold:
+                time.sleep(hold)
+
+    def press(self, pad: int, button: int) -> None:
+        """Press and let go of a button on a fake controller (a page opened with fake_pads)."""
+        self.js(f"window.__press({pad}, {button})")
+
+    def picture(self) -> bytes:
+        return base64.b64decode(self.b.call("Page.captureScreenshot", self.session, format="png")["data"])
+
+    def errors(self) -> list:
+        return self.js("window.__errors || []") or []

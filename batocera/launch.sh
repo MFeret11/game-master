@@ -102,7 +102,7 @@ while browser_open && [ ! -f "$QUIT_FILE" ]; do
   sleep 0.1
 done
 
-# A hand-off: a game picked in the Cabinet is next (app.py wrote this). Leave everything
+# A hand-off: a game picked in the Cabinet is next (gamemaster/roulette/routes.py wrote this). Leave everything
 # running behind it, so there's nothing to start again when the game ends.
 if [ "$(cat "$QUIT_FILE" 2>/dev/null)" = "hand-off" ]; then
   echo "$LAUNCHER" > "$WAITING"

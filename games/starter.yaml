@@ -3,7 +3,7 @@
 # Your group's own list goes in data/games.yaml (same format, never committed). If that
 # file exists, it's used instead of this one.
 #
-# Check a file:  uv run python -m gamemaster.library check games/starter.yaml
+# Check a file:  uv run python -m gamemaster.night check games/starter.yaml
 #
 #   name     on the TV, 28 letters at most
 #   rule     one sentence, 60 letters at most

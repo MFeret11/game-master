@@ -20,13 +20,9 @@ Needs Chromium and the downloaded clues (data/clues.db). Not part of `pytest`.
 
 from __future__ import annotations
 
-import base64
 import json
-import os
 import random
 import shutil
-import struct
-import subprocess
 import sys
 import tempfile
 import time
@@ -35,129 +31,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import urllib.request  # noqa: E402
 
-from smoke import ROOT, Browser, Server, free_port, wait_for  # noqa: E402
-from smoke_survey import STEP_PAUSE, Page  # noqa: E402
-
-A, B, X, START, UP, DOWN, LEFT, RIGHT = 0, 1, 2, 9, 12, 13, 14, 15
-
-# Replaces navigator.getGamepads with controllers the test can press.
-FAKE_PADS = """
-window.__pads = [];
-window.__addPad = (i) => {
-  const pad = { index: i, id: 'Fake pad ' + i, connected: true, axes: [0, 0, 0, 0],
-                buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
-  window.__pads[i] = pad;
-  const e = new Event('gamepadconnected'); e.gamepad = pad; window.dispatchEvent(e);
-};
-// Hold the button until the page has drawn two frames (gamepad.js reads the
-// pads once a frame), so a slow machine can't miss a quick press.
-const frames = (n) => new Promise((go) => { const f = () => (--n ? requestAnimationFrame(f) : go()); requestAnimationFrame(f); });
-window.__removePad = (i) => {
-  const e = new Event('gamepaddisconnected'); e.gamepad = window.__pads[i];
-  window.__pads[i] = null; window.dispatchEvent(e);
-};
-window.__press = async (i, b) => {
-  window.__pads[i].buttons[b].pressed = true;
-  await Promise.all([frames(2), new Promise((go) => setTimeout(go, 80))]);
-  window.__pads[i].buttons[b].pressed = false;
-  await Promise.all([frames(2), new Promise((go) => setTimeout(go, 80))]);
-};
-navigator.getGamepads = () => window.__pads.slice();
-"""
+from smoke_pads import A, B, DOWN, LEFT, RIGHT, START, UP, X, FakeInput, pad_server  # noqa: E402
+from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
 
 
-# Linux input events, as the kernel sends them (see gamemaster/gamepads.py).
-EVENT = struct.Struct("llHHi")
-EV_KEY, EV_ABS = 0x01, 0x03
-ABS_HAT0X, ABS_HAT0Y = 0x10, 0x11
-KEY_CODE = {A: 0x130, B: 0x131, X: 0x133, START: 0x13B}
-HAT = {UP: (ABS_HAT0Y, -1), DOWN: (ABS_HAT0Y, 1), LEFT: (ABS_HAT0X, -1), RIGHT: (ABS_HAT0X, 1)}
-HOLD_SECONDS = 0.12
 LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
 
 
-class FakeInput:
-    """Pretend /dev/input and /sys/class/input folders, with controllers made of pipes."""
-
-    def __init__(self, folder: Path):
-        self.dev, self.sys = folder / "input", folder / "sys"
-        self.dev.mkdir()
-        self.sys.mkdir()
-        self.writers: dict[int, int] = {}
-        self.number: dict[int, int] = {}      # controller -> its event number now
-
-    def add(self, i: int):
-        # Like Linux, a new event number each time; "phys" says where it's plugged in.
-        number = self.number[i] = self.number.get(i, i - 20) + 20
-        device = self.sys / f"event{number}" / "device"
-        (device / "capabilities").mkdir(parents=True)
-        (device / "name").write_text("Fake pad\n")
-        (device / "uniq").write_text("\n")
-        (device / "phys").write_text(f"usb-{i}/input0\n")
-        # The key bitmap: hex words of 64 codes each, highest first. Set BTN_SOUTH (A).
-        words = [0] * (KEY_CODE[A] // 64 + 1)
-        words[KEY_CODE[A] // 64] = 1 << (KEY_CODE[A] % 64)
-        (device / "capabilities" / "key").write_text(" ".join(f"{w:x}" for w in reversed(words)) + "\n")
-        pipe = self.dev / f"event{number}"
-        os.mkfifo(pipe)
-        # Held open for writing (read+write so it doesn't wait), so the server never reads end-of-file.
-        self.writers[i] = os.open(pipe, os.O_RDWR | os.O_NONBLOCK)
-
-    def remove(self, i: int):
-        os.close(self.writers.pop(i))
-        (self.dev / f"event{self.number[i]}").unlink()
-        shutil.rmtree(self.sys / f"event{self.number[i]}")
-
-    def send(self, i: int, kind: int, code: int, value: int):
-        os.write(self.writers[i], EVENT.pack(0, 0, kind, code, value) + EVENT.pack(0, 0, 0, 0, 0))
-
-    def press(self, i: int, button: int):
-        if button in HAT:
-            axis, value = HAT[button]
-            self.send(i, EV_ABS, axis, value)
-            time.sleep(HOLD_SECONDS)
-            self.send(i, EV_ABS, axis, 0)
-        else:
-            self.send(i, EV_KEY, KEY_CODE[button], 1)
-            time.sleep(HOLD_SECONDS)
-            self.send(i, EV_KEY, KEY_CODE[button], 0)
-        time.sleep(HOLD_SECONDS)
-
-
-class PadServer(Server):
-    """The game server with GM_GAMEPADS=1, reading the fake input folders."""
-
-    def __init__(self, port: int, data: Path, fake: FakeInput):
-        super().__init__(port, data)
-        self.fake = fake
-
-    def start(self):
-        code = ("import pathlib, runpy, sys; import gamemaster.gamepads as g; "
-                "g.INPUT_DIR = pathlib.Path(sys.argv[1]); g.SYS_INPUT = pathlib.Path(sys.argv[2]); "
-                "runpy.run_module('gamemaster', run_name='__main__')")
-        env = {**os.environ, "GM_PORT": str(self.port), "GM_DATA": str(self.data), "GM_GAMEPADS": "1"}
-        self.proc = subprocess.Popen([sys.executable, "-c", code, str(self.fake.dev), str(self.fake.sys)],
-                                     cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        wait_for(lambda: urllib.request.urlopen(f"http://127.0.0.1:{self.port}/api/info"), "server up")
-
-
 def main() -> int:
-    args = [a for a in sys.argv[1:] if a != "--server-pads"]
-    shots = None
-    if "--shots" in args:
-        at = args.index("--shots")
-        shots = Path(args[at + 1])
-        shots.mkdir(parents=True, exist_ok=True)
-        del args[at:at + 2]
     server_pads = "--server-pads" in sys.argv[1:]
-    chromium = (args[0] if args else None) or next(
-        (c for c in ("chromium", "chromium-browser", "google-chrome") if shutil.which(c)), None)
-    if not chromium:
-        print("Chromium not found. Pass its path: tools/smoke_gamepad.py /path/to/chromium")
-        return 2
+    shots, chromium = options([a for a in sys.argv[1:] if a != "--server-pads"])
     clues = ROOT / "data" / "clues.db"
     if not clues.exists():
-        print("Needs data/clues.db (run: uv run python -m gamemaster.clues)")
+        print("Needs data/clues.db (run: uv run python -m gamemaster.peril)")
         return 1
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
@@ -167,21 +53,17 @@ def main() -> int:
             if (ROOT / "data" / extra).exists():
                 shutil.copy(ROOT / "data" / extra, tmp / "data" / extra)
         fake = FakeInput(tmp) if server_pads else None
-        server = PadServer(free_port(), tmp / "data", fake) if fake else Server(free_port(), tmp / "data")
+        server = pad_server(free_port(), tmp / "data", fake) if fake else Server(free_port(), tmp / "data")
         server.start()
         browser = Browser(chromium, free_port(), tmp)
         try:
             print("Controllers: " + ("through the server's input reader (like the console)" if fake else "in the browser"))
-            run(browser, f"http://127.0.0.1:{server.port}", fake, shots)
+            run(browser, server.base, fake, shots)
         finally:
             browser.close()
             server.stop()
     print("\nAll good.")
     return 0
-
-
-def ok(text):
-    print(f"ok  {text}")
 
 
 def phones_only(browser: Browser, base: str, fake: FakeInput | None, tv: Page, press) -> None:
@@ -190,7 +72,7 @@ def phones_only(browser: Browser, base: str, fake: FakeInput | None, tv: Page, p
         return json.load(urllib.request.urlopen(f"{base}/api/survey/card"))["card"]
 
     # Controllers that played earlier tonight, on a TV that has just been opened again.
-    browser.call("Page.navigate", tv.session, url=f"{base}/survey")
+    tv.goto(f"{base}/survey")
     tv.wait_text("Press any button")
     if not fake:
         for i in range(3):
@@ -249,10 +131,7 @@ def phones_only(browser: Browser, base: str, fake: FakeInput | None, tv: Page, p
 
 def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None):
     rng = random.Random(7)
-    tv = Page(browser, "about:blank", 1920, 1080, mobile=False)
-    if not fake:
-        browser.call("Page.addScriptToEvaluateOnNewDocument", tv.session, source=FAKE_PADS)
-    browser.call("Page.navigate", tv.session, url=f"{base}/peril")
+    tv = Page(browser, f"{base}/peril", 1920, 1080, mobile=False, fake_pads=not fake)
     tv.wait_text("Press any button")
     judge = Page(browser, "about:blank", 390, 780, mobile=True)   # the teams join before the judge does
     seen = set()
@@ -263,15 +142,11 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
         seen.add(name)
         time.sleep(0.5)
         for page, where in ((judge, "phone"), (tv, "tv")):
-            data = browser.call("Page.captureScreenshot", page.session, format="png")["data"]
-            (shots / f"{len(seen):02d}-{name}-{where}.png").write_bytes(base64.b64decode(data))
+            (shots / f"{len(seen):02d}-{name}-{where}.png").write_bytes(page.picture())
 
     def press(pad, *buttons):
         for b in buttons:
-            if fake:
-                fake.press(pad, b)
-            else:
-                tv.js(f"window.__press({pad}, {b})")
+            (fake or tv).press(pad, b)
         time.sleep(0.15)
 
     def peril():
@@ -300,17 +175,15 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     press(0, A)                       # not joined: only Start counts
     assert "Grab a controller" not in tv.text(), "a controller got in without pressing Start"
     if shots:
-        data = browser.call("Page.captureScreenshot", tv.session, format="png")["data"]
-        (shots / "00-codes-tv.png").write_bytes(base64.b64decode(data))
+        (shots / "00-codes-tv.png").write_bytes(tv.picture())
     for i in range(3):
         press(i, START)
     tv.wait_text("Controller 3")
     wait_for(lambda: tv.js("document.querySelectorAll('.pad-codes .qr').length") == 2, "both codes on the picker")
     assert tv.js("document.getElementById('pad-lobby').scrollHeight <= innerHeight"), "the picker doesn't fit the TV"
     if shots:
-        data = browser.call("Page.captureScreenshot", tv.session, format="png")["data"]
-        (shots / "00-before-the-judge-tv.png").write_bytes(base64.b64decode(data))
-    browser.call("Page.navigate", judge.session, url=f"{base}/judge")
+        (shots / "00-before-the-judge-tv.png").write_bytes(tv.picture())
+    judge.goto(f"{base}/judge")
     cue("Set up the game")
     tv.wait_text("Judge is ready", "Grab a controller")
     shoot("start")
@@ -482,7 +355,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
 
     # An old, finished game on the TV and no judge: the code is there to start a new one.
     assert not tv.js("!!document.querySelector('.judge-lost')"), "the judge is on: no code"
-    browser.call("Page.navigate", judge.session, url="about:blank")
+    judge.goto("about:blank")
     tv.wait_text("Judge: scan this", timeout=20)
     shoot("winner-no-judge")
 
@@ -491,7 +364,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     before = peril()["id"]
     if not fake:
         tv.js("localStorage.clear()")
-        browser.call("Page.navigate", tv.session, url=f"{base}/peril")
+        tv.goto(f"{base}/peril")
         tv.wait_text("Press any button")
         tv.wait_text("champion")      # the old game has loaded
         for i in range(3):
@@ -526,7 +399,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     tv.wait_text("Judge: scan this", "Tonight's categories")
     assert tv.js("Math.max(...[...document.querySelectorAll('.jp-name-box')].map((b) => b.getBoundingClientRect().bottom)) <= innerHeight"), "four teams don't fit under both codes"
     shoot("tv-new-setup")
-    browser.call("Page.navigate", judge.session, url=f"{base}/judge")
+    judge.goto(f"{base}/judge")
     cue("Set up the game")
     time.sleep(LONG_HOLD)
     tap("More…")
@@ -564,9 +437,9 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     tap("+ Give")
     wait_for(lambda: [t["score"] for t in peril()["teams"]] == [0, 100, 0, 0], "Red's score to be fixed")
     cue("Which team goes first?")
-    browser.call("Page.navigate", judge.session, url="about:blank")
+    judge.goto("about:blank")
     tv.wait_text("The judge's phone dropped off", timeout=20)
-    browser.call("Page.navigate", judge.session, url=f"{base}/judge")
+    judge.goto(f"{base}/judge")
     cue("Which team goes first?")
     wait_for(lambda: "dropped off" not in tv.text(), "the corner code to go")
     tap("More…")                      # enough for tonight: no Final Peril
@@ -624,7 +497,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     ok("a controller whose team left picked again mid-game, and the others could still buzz")
 
     # Household Quarrel: the same controllers and names, without picking again.
-    browser.call("Page.navigate", tv.session, url=f"{base}/survey")
+    tv.goto(f"{base}/survey")
     tv.wait_text("Press any button")
     if not fake:
         for i in range(3):
@@ -674,7 +547,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     judge.wait_text("Sharks")
     assert not judge.errors() and not tv.errors(), (judge.errors(), tv.errors())
     ok("Household Quarrel next: same names, Start brings a controller back to its team, a charging one stays out until it joins")
-    browser.call("Page.navigate", judge.session, url="about:blank")
+    judge.goto("about:blank")
     phones_only(browser, base, fake, tv, press)
 
 

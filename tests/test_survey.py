@@ -8,6 +8,7 @@ from gamemaster import survey
 from gamemaster.app import create_app
 from gamemaster.db import connect
 from gamemaster.party import ActionError, current_party
+from gamemaster.survey.game import add_round
 
 
 def question(n, points=(40, 30, 20, 10)):
@@ -52,7 +53,7 @@ def plays(conn, party_id, team):
 
 
 def test_the_repo_question_file_is_valid():
-    assert len(survey.load_bank(survey.BANK_FILE)) >= 30
+    assert len(survey.load_bank(survey.questions.BANK_FILE)) >= 30
 
 
 @pytest.mark.parametrize("answers, problem", [
@@ -78,7 +79,7 @@ def test_repeated_questions_are_refused(tmp_path):
 
 
 def test_a_groups_own_questions_join_the_repos(tmp_path):
-    repo = survey.load_bank(survey.BANK_FILE)
+    repo = survey.load_bank(survey.questions.BANK_FILE)
     assert len(survey.load_questions(tmp_path)) == len(repo)
     own = [{"question": f"Name thing {n}.", "answers": {"x": 40, "y": 30, "z": 20, "w": 10}} for n in range(3)]
     own.append({"question": repo[0].question, "answers": {"x": 40, "y": 30, "z": 20, "w": 10}})
@@ -95,7 +96,7 @@ def test_new_game_has_two_color_teams_and_no_answers_on_screen(conn, party_id):
     survey.new_game(conn, party_id)
     view = survey.view(conn, party_id)
     assert [t["name"] for t in view["teams"]] == ["Blue", "Red"]
-    assert view["status"] == "setup" and view["rounds"] == survey.DEFAULT_ROUNDS
+    assert view["status"] == "setup" and view["rounds"] == survey.game.DEFAULT_ROUNDS
     assert view["undo"] is None
 
     v = started(conn, party_id)
@@ -117,9 +118,9 @@ def test_names_and_rounds_carry_over_to_the_next_game(conn, party_id):
 
 
 def test_multipliers_count_up_at_the_end():
-    assert [survey.multiplier(n, 4) for n in range(1, 5)] == [1, 1, 2, 3]
-    assert [survey.multiplier(n, 3) for n in range(1, 4)] == [1, 2, 3]
-    assert [survey.multiplier(n, 6) for n in range(1, 7)] == [1, 1, 1, 1, 2, 4]   # a longer game, a bigger finish
+    assert [survey.round.multiplier(n, 4) for n in range(1, 5)] == [1, 1, 2, 3]
+    assert [survey.round.multiplier(n, 3) for n in range(1, 4)] == [1, 2, 3]
+    assert [survey.round.multiplier(n, 6) for n in range(1, 7)] == [1, 1, 1, 1, 2, 4]   # a longer game, a bigger finish
 
 
 def test_the_big_rounds_get_big_questions(conn, party_id):
@@ -130,12 +131,12 @@ def test_the_big_rounds_get_big_questions(conn, party_id):
     survey.new_game(conn, party_id, rounds=3)
     game = survey.current_game(conn, party_id)
     for number in (2, 3):
-        survey._add_round(conn, bank, game, number)
+        add_round(conn, bank, game, number)
     totals = [r[0] for r in conn.execute("SELECT SUM(points) FROM survey_answer GROUP BY round_id ORDER BY round_id")]
     assert sorted(totals) == [90, 100]
     assert survey.view(conn, party_id)["finale"] == 3
     survey.new_game(conn, party_id, rounds=3)
-    survey._add_round(conn, small, survey.current_game(conn, party_id), 3)   # none that big: any question will do
+    add_round(conn, small, survey.current_game(conn, party_id), 3)   # none that big: any question will do
 
 
 # A round --------------------------------------------------------------------------------------
@@ -407,7 +408,7 @@ def test_a_tie_goes_to_sudden_death(conn, party_id):
     view = survey.view(conn, party_id)
     r = view["round"]
     assert view["status"] == "rounds" and [t["score"] for t in view["teams"]] == [300, 300]
-    assert r["sudden_death"] and r["number"] == 4 and r["multiplier"] == survey.SUDDEN_DEATH_MULTIPLIER
+    assert r["sudden_death"] and r["number"] == 4 and r["multiplier"] == survey.game.SUDDEN_DEATH_MULTIPLIER
     assert [a["rank"] for a in r["answers"]] == [1]     # only the top answer is on the board
     survey.buzz(conn, party_id, 2)
     with pytest.raises(ActionError, match="only the #1"):
@@ -504,15 +505,15 @@ def test_play_again_after_an_older_game_stored_too_few_rounds(conn, party_id):
     finished(conn, party_id)
     conn.execute("UPDATE survey_game SET rounds = 2")   # what ending early used to save
     survey.new_game(conn, party_id)
-    assert survey.view(conn, party_id)["rounds"] == survey.DEFAULT_ROUNDS
+    assert survey.view(conn, party_id)["rounds"] == survey.game.DEFAULT_ROUNDS
 
 
 def test_a_faceoff_tie_on_points_goes_to_the_first_answer():
     points = {1: 40, 2: 20, 3: 20, 4: 10}
     moves = [{"kind": "buzz", "team": 1}, {"kind": "reveal", "rank": 3}, {"kind": "reveal", "rank": 2}]
-    assert survey.replay(points, moves).faceoff_winner == 1      # 20 doesn't beat 20
+    assert survey.round.replay(points, moves).faceoff_winner == 1      # 20 doesn't beat 20
     moves[2] = {"kind": "reveal", "rank": 1}
-    assert survey.replay(points, moves).faceoff_winner == 2      # but 40 does
+    assert survey.round.replay(points, moves).faceoff_winner == 2      # but 40 does
 
 
 # The question waits for the judge ---------------------------------------------------------

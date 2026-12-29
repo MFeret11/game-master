@@ -5,7 +5,7 @@ Run after changing a title or color:
 Writes into batocera/art/ (menu art) and static/title/ (the title screen).
 
 Everything is drawn from code with free fonts (SIL Open Font License), so there
-is no outside artwork to license. The look is the TV screens' own (static/styles.css):
+is no outside artwork to license. The look is the TV screens' own (static/shared/base.css):
 a boardwalk at the shore on a December night, with a string of warm bulbs, and
 painted signs in cream and red. The fonts are the same files the TV uses:
   Shrikhand      the GAMEMASTER name, on a red sign ringed in bulbs
@@ -13,7 +13,7 @@ painted signs in cream and red. The fonts are the same files the TV uses:
                  nod to the show it parodies: PERIL! leans forward over a blue clue
                  board, and HOUSEHOLD QUARREL! arches out of an oval sign.
   League Gothic  the taglines, in tall narrow capitals
-Cabinet of Challenge's art is drawn by tools/casino_art.py, from the casino's own page,
+Cabinet of Challenge's art is drawn by tools/cabinet_art.py, from the cabinet's own page,
 and the trophy by tools/trophy_art.py, from the cabinet's drawing of it.
 """
 
@@ -32,7 +32,7 @@ MARK = str(FONTS / "Shrikhand.ttf")
 SLAB = str(FONTS / "AlfaSlabOne.ttf")
 GOTHIC = str(FONTS / "LeagueGothic.ttf")
 
-# The palette, as in static/styles.css (:root).
+# The palette, as in static/shared/base.css (:root).
 NIGHT_TOP = (27, 42, 68)
 NIGHT = (14, 23, 38)
 NIGHT_LOW = (10, 17, 29)
@@ -51,7 +51,7 @@ QUIZ_BLUE_DARK = (14, 26, 110)
 GM_WORD = "GAMEMASTER"   # one word, as decided for the party
 PERIL_TAGLINE = "THE FAMOUS QUIZ GAME"
 QUARREL_TAGLINE = "THE FAMOUS SURVEY GAME"
-PERIL_LEAN = -0.16       # PERIL! leans forward this much (its slant over its height; 9° as on the TV, styles.css)
+PERIL_LEAN = -0.16       # PERIL! leans forward this much (its slant over its height; 9° as on the TV, gameshow.css)
 OVAL_TALL = 0.42         # Household Quarrel's oval: its height over the width of QUARREL!
 OVAL_BULBS = 34          # bulbs around the oval's rim
 WORDS_AT = 0.56          # where the middle of the two words sits, down the oval
@@ -474,7 +474,7 @@ def main() -> None:
     marquee(quarrel_logo()).save(games / "quarrel-marquee.png", optimize=True)
 
     # The title screens the TV shows before "Grab a controller", in layers that
-    # static/title.js animates: each game's backdrop, the GAMEMASTER sign, then the game's logo.
+    # static/gameshow/title.js animates: each game's backdrop, the GAMEMASTER sign, then the game's logo.
     title = ROOT / "static" / "title"
     title.mkdir(exist_ok=True)
     gm_sign(110).save(title / "game-master.png", optimize=True)

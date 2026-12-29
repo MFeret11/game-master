@@ -1,0 +1,155 @@
+"""Draws Cabinet of Challenge's art for the Batocera menu: its picture, thumbnail and logo.
+
+    uv run --with pillow python tools/cabinet_art.py
+
+The menu shows the picture full screen while the cabinet loads, so it's drawn at
+the TV's own size (1920 x 1080). It's the cabinet itself, from
+static/roulette/cabinet.js with the page's own styles and fonts, rendered in headless
+Chromium, so the art always matches the machine on the TV. The logo is the
+cabinet's lit sign. Writes into batocera/art/games/ (roulette-*.png,
+the names the menu's gamelist uses).
+"""
+
+from __future__ import annotations
+
+import io
+import math
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from smoke import ROOT, Browser, Page, Server, free_port  # noqa: E402
+
+GAMES = ROOT / "batocera" / "art" / "games"
+WIDTH, HEIGHT = 1920, 1080
+THUMB = (640, 360)
+LOGO_BOX = (800, 300)   # the menu's logo (marquee) space
+
+# What the reels show, around the payline, the way the cabinet lays out a drum
+# (paintReel in static/roulette/reels.js): each list runs from 3 rows above the bar to
+# 3 below, and the middle name is on the payline. The last reel is the active one.
+REELS = [
+    ["1 v 1", "2 v 2", "Free-for-all", "1 v 1", "2 v 2", "Free-for-all", "1 v 1"],
+    ["Brawlers", "Racing", "Shooters", "Sports", "Puzzle", "Minigames", "Brawlers"],
+    ["Soccer", "Tennis", "Basketball", "Football", "Hockey", "Flying Disc", "Skateboarding"],
+]
+REEL_CURVE = 0.4   # as in static/roulette/reels.js
+LONG_NAME = 15     # characters; longer names get the smaller letters (static/roulette/reels.js)
+
+STYLES = '<link rel="stylesheet" href="/static/shared/base.css"><link rel="stylesheet" href="/static/roulette/roulette.css">'
+
+# A still picture: everything holds still, and the help line under the screen is empty.
+ART_CSS = """
+*, *::before, *::after { animation-play-state: paused !important; transition: none !important; }
+/* No button help in a still picture, so the front strip keeps its fans all the way across. */
+.rl-cab-art g[mask] { mask: none; }
+"""
+
+# The menu's logo: the cabinet's own lit letters.
+# On two lines, so it's as big in the menu as the other games' logos.
+# Each word is (text, True when it's the small one), as SIGN_NAME in static/roulette/cabinet.js.
+SIGN_LINES = [[("CABINET", False), ("of", True)], [("CHALLENGE", False)]]
+# --u is the cabinet's drawing unit (static/roulette/roulette.css, .rl-cab).
+LOGO_CSS = """
+html, body { background: transparent !important; margin: 0; }
+.logo { display: inline-flex; padding: 40px; --u: 2.1px; }
+.logo .rl-letters { position: relative; left: auto; top: auto; transform: none; flex-direction: column; gap: 0; }
+.logo .line { display: flex; align-items: center; gap: calc(var(--u) * 2); line-height: 1.05; }
+"""
+
+
+def reel(k: int, names: list[str]) -> str:
+    """One reel, drawn like paintReel: rows squashed and dimmed as the drum turns away."""
+    mid = len(names) // 2
+    rows = []
+    for i, name in enumerate(names):
+        off = i - mid
+        angle = off * REEL_CURVE
+        y, squash = math.sin(angle) / REEL_CURVE, math.cos(angle)
+        cls = "rl-row" + (" in-bar" if off == 0 else "") + (" long" if len(name) > LONG_NAME else "")
+        rows.append(f'<div class="{cls}" style="top: calc(var(--row) * {y + 2:.3f}); transform: scaleY({squash:.3f}); '
+                    f'opacity: {0.3 + 0.7 * squash:.3f}; --w: {max(map(len, name.split()))}; --n: {len(name)}">'
+                    f'<b><span>{name}</span></b></div>')   # --w, --n: as fitVars in reels.js
+    last = len(REELS) - 1
+    state = " active" if k == last else " decided"   # the earlier reels are chosen, the last one is up
+    return (f'<div class="rl-reel{state}" data-reel="{k}"><div class="rl-reel-rows">{"".join(rows)}</div>'
+            '<div class="rl-bar"></div><div class="rl-arrow l"></div><div class="rl-arrow r"></div></div>')
+
+
+def picture_html() -> str:
+    """The cabinet as it opens on the TV: drawn by static/roulette/cabinet.js, reels in its screen."""
+    reels = "".join(reel(k, names) for k, names in enumerate(REELS))
+    return f"""<!doctype html><html><head>{STYLES}
+<style>{ART_CSS}</style></head><body class="rl"><main class="rl-main" id="main"></main><footer class="rl-help" id="help"></footer>
+<script type="module">
+import {{ h }} from "/static/shared/live.js";
+import {{ cabinet }} from "/static/roulette/cabinet.js";
+const cab = cabinet(h);
+cab.querySelector(".rl-cab-screen").innerHTML = `<div class="rl-reels">{reels}</div>`;
+document.getElementById("main").append(cab);
+document.body.dataset.drawn = "1";
+</script></body></html>"""
+
+
+def logo_html() -> str:
+    def word(text: str, small: bool) -> str:
+        return "".join(f'<span class="rl-letter{" small" if small else ""}">{ch}</span>' for ch in text)
+
+    tiles = "".join('<div class="line">' + '<span class="rl-tile-gap"></span>'.join(word(*w) for w in line) + "</div>"
+                    for line in SIGN_LINES)
+    return f"""<!doctype html><html><head>{STYLES}
+<style>{LOGO_CSS}</style></head><body class="rl" style="background: transparent">
+<div class="logo"><div class="rl-letters">{tiles}</div></div></body></html>"""
+
+
+def render(browser: Browser, url: str, html: str, size: tuple[int, int], clear: bool) -> Image.Image:
+    page = Page(browser, url, *size, mobile=False)
+    b, s = browser, page.session
+    if clear:
+        b.call("Emulation.setDefaultBackgroundColorOverride", s, color={"r": 0, "g": 0, "b": 0, "a": 0})
+    time.sleep(2)
+    frame = b.call("Page.getFrameTree", s)["frameTree"]["frame"]["id"]
+    b.call("Page.setDocumentContent", s, frameId=frame, html=html)
+    page.js("new Promise((go) => { const t0 = Date.now(); (function wait() { "
+            "if (!document.querySelector('script[type=module]') || document.body.dataset.drawn || Date.now() - t0 > 5000) go(); "
+            "else setTimeout(wait, 50); })(); })")
+    page.js("Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => 0))])"
+            ".then(() => new Promise((go) => setTimeout(go, 500)))")
+    return Image.open(io.BytesIO(page.picture())).convert("RGBA")
+
+
+def fit(img: Image.Image, w: int, h: int) -> Image.Image:
+    """Shrink to fit w x h, centered on clear."""
+    k = min(w / img.width, h / img.height)
+    small = img.resize((round(img.width * k), round(img.height * k)), Image.LANCZOS)
+    out = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    out.alpha_composite(small, ((w - small.width) // 2, (h - small.height) // 2))
+    return out
+
+
+def main() -> int:
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "data").mkdir()
+    server = Server(free_port(), tmp / "data")
+    server.start()
+    browser = Browser("chromium", free_port(), tmp)
+    try:
+        url = f"{server.base}/static/shared/base.css"   # any page there, for its /static links
+        picture = render(browser, url, picture_html(), (WIDTH, HEIGHT), clear=False).convert("RGB")
+        picture.save(GAMES / "roulette-image.png", optimize=True)
+        picture.resize(THUMB, Image.LANCZOS).save(GAMES / "roulette-thumb.png", optimize=True)
+        logo = render(browser, url, logo_html(), (1600, 800), clear=True)
+        fit(logo.crop(logo.getbbox()), *LOGO_BOX).save(GAMES / "roulette-marquee.png", optimize=True)
+    finally:
+        browser.close()
+        server.stop()
+    print("cabinet art written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

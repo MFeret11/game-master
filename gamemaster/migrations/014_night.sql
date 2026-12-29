@@ -21,7 +21,7 @@ CREATE TABLE night_undo (
 CREATE INDEX night_undo_night ON night_undo (night_id, id);
 
 -- Tables from the October 2026 plan that nothing ever wrote to, and the games list,
--- which now lives in its YAML file (library.py). person, player and team stay: the
+-- which now lives in its YAML file (night/games_list.py). person, player and team stay: the
 -- log points at them.
 DROP TABLE vote;
 DROP TABLE report;

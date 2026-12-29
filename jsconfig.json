@@ -10,5 +10,5 @@
     "strict": false,
     "paths": { "/static/*": ["./static/*"] }
   },
-  "include": ["static/*.js"]
+  "include": ["static/**/*.js"]
 }

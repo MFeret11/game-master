@@ -20,10 +20,13 @@ THEMES=/userdata/themes
 
 echo "Copying the app..."
 mkdir -p "$GM_HOME/app"
+# The last version's files first, so ones that have been renamed don't stay behind.
+if [ "$REPO" != "$GM_HOME/app" ]; then
+  for folder in batocera docs games gamemaster static tests tools; do rm -rf "${GM_HOME:?}/app/$folder"; done
+fi
 # Keep data/ (the clues and the party's saved scores) when updating.
 tar -C "$REPO" --exclude=.git --exclude=data --exclude=.venv -cf - . | tar -C "$GM_HOME/app" -xf -
 mkdir -p "$GM_HOME/app/data"
-rm -f "$GM_HOME"/app/static/phone.{js,html} "$GM_HOME/app/batocera/quiet-controllers"   # gone from the app
 chmod +x "$GM_HOME/app/batocera/gm-chain"
 
 echo "Installing the Python libraries..."
@@ -32,7 +35,7 @@ echo "Installing the Python libraries..."
 
 if [ ! -f "$GM_HOME/app/data/clues.db" ]; then
   echo "Downloading the quiz-show clues (about 80 MB)..."
-  (cd "$GM_HOME/app" && GM_DATA="$GM_HOME/app/data" "$GM_HOME/venv/bin/python" -m gamemaster.clues) \
+  (cd "$GM_HOME/app" && GM_DATA="$GM_HOME/app/data" "$GM_HOME/venv/bin/python" -m gamemaster.peril) \
     || echo "Skipped: the first board will download them."
 fi
 

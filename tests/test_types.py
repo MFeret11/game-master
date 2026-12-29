@@ -1,4 +1,4 @@
-"""static/types.d.ts says what the server sends. Here real snapshots are held against it,
+"""static/shared/types.d.ts says what the server sends. Here real snapshots are held against it,
 so the pages' type check (tools/check_types.py) can be believed."""
 
 import re
@@ -7,12 +7,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from gamemaster import peril
 from gamemaster.app import create_app
 from test_night import Night
 from test_peril import data_dir  # noqa: F401  (a folder with a few made-up clues)
 
-SOURCE = re.sub(r"//.*", "", (Path(__file__).resolve().parent.parent / "static" / "types.d.ts").read_text())
+SOURCE = re.sub(r"//.*", "", (Path(__file__).resolve().parent.parent / "static" / "shared" / "types.d.ts").read_text())
 TYPES = {name: dict(re.findall(r"(\w+): ([^;]+);", body)) for name, body in re.findall(r"interface (\w+) \{(.*?)\}", SOURCE, re.S)}
 ALIASES = {name: " ".join(what.split()) for name, what in re.findall(r"type (Side|Kind) = ([^;]+);", SOURCE)}
 PLAIN = {"string": str, "boolean": bool, "number": (int, float)}
@@ -111,7 +110,7 @@ def test_quarrel_and_peril_are_what_the_pages_are_told(data_dir):  # noqa: F811
         now = act("peril", "new")
         act("peril", "start")
         act("peril", "picker", team=1)
-        doubles = {r[0] for r in client.app.state.conn.execute("SELECT id FROM peril_clue WHERE double_trouble = 1")}
+        doubles = {r[0] for r in client.app.state.server.conn.execute("SELECT id FROM peril_clue WHERE double_trouble = 1")}
         ids = [c["id"] for cat in now["categories"] for c in cat["clues"]]
         plain, double = next(i for i in ids if i not in doubles), next(iter(doubles))
         for action, args in (("open", {"clue_id": plain}), ("open_buzzers", {}), ("buzz", {"team": 2}), ("judge", {"right": False}),

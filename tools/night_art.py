@@ -7,10 +7,8 @@ Writes batocera/art/games/night-{image,thumb,marquee}.png.
 
 from __future__ import annotations
 
-import base64
 import io
 import json
-import shutil
 import sys
 import tempfile
 import time
@@ -20,9 +18,8 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Server, free_port  # noqa: E402
+from smoke import Browser, Page, Server, free_port, options  # noqa: E402
 from smoke_night import NAMES  # noqa: E402
-from smoke_survey import Page  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "batocera" / "art" / "games"
 MATCHES = 3        # as many as fill the screen nicely
@@ -31,20 +28,19 @@ SIGN = """<body style="margin:0;display:grid;place-items:center;height:300px;bac
 
 
 def main() -> None:
-    chromium = sys.argv[1] if len(sys.argv) > 1 else shutil.which("chromium")
+    _, chromium = options(sys.argv[1:])
     with tempfile.TemporaryDirectory(prefix="gm-art-", ignore_cleanup_errors=True) as tmp:
         server = Server(free_port(), Path(tmp) / "data")
         server.start()
         browser = Browser(chromium, free_port(), Path(tmp))
-        base = f"http://127.0.0.1:{server.port}"
+        base = server.base
 
         def night(action, **args):
             urllib.request.urlopen(urllib.request.Request(f"{base}/api/night", json.dumps({"action": action, **args}).encode(),
                                                           {"Content-Type": "application/json"}))
 
-        def picture(page, clip=None) -> Image.Image:
-            extra = {"clip": {**clip, "scale": 1}} if clip else {}
-            return Image.open(io.BytesIO(base64.b64decode(browser.call("Page.captureScreenshot", page.session, format="png", **extra)["data"])))
+        def picture(page) -> Image.Image:
+            return Image.open(io.BytesIO(page.picture()))
 
         try:
             tv = Page(browser, f"{base}/tv", 1920, 1080, mobile=False)
