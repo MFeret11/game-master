@@ -22,6 +22,7 @@ const TITLE = TITLES.quarrel;
 const BOARD_SLOTS = 8;            // two columns of four, like survey.MAX_ANSWERS
 const MULTIPLIER_NAMES = { 2: "Double points", 3: "Triple points", 4: "Quadruple points" };
 
+/** @type {import("/static/types").Survey} */
 let game = null;        // the latest Household Quarrel view from the server
 let drawnKey = "";
 let flipping = new Set();   // ranks that just went up, so their tiles flip over
@@ -60,7 +61,7 @@ function drawScores() {
   const r = game.status === "rounds" ? game.round : null;
   // Lit: the team playing the board, or the one that buzzed on the face-off.
   const lit = r && r.phase !== "over" ? (r.phase === "steal" ? other(r.control) : r.control ?? r.faceoff_winner ?? r.answering) : null;
-  $("scores").style.setProperty("--teams", 2);
+  $("scores").style.setProperty("--teams", "2");
   $("scores").replaceChildren(
     gameLogo("Household", "Quarrel!"),
     ...game.teams.map((t) =>
@@ -137,6 +138,7 @@ function emptyTiles(count) {
 
 // The status line under the board: what just happened (big) and, for anyone who
 // hasn't seen the show, what happens next (small).
+/** @param {import("/static/types").Round} r */
 function roundStatus(r) {
   const status = (team, big, hint) =>
     h("div", { class: team ? `jp-status buzzed ${teamClass(team)}` : "jp-status open" }, big, h("small", {}, hint));
@@ -212,6 +214,7 @@ function drawWinner() {
 
 // Sounds and takeovers on changes -------------------------------------------------
 
+/** @param {import("/static/types").Survey} before  @param {import("/static/types").Survey} after */
 function playChanges(before, after) {
   if (!before || !after || before.id !== after.id) return;
   if (before.status === "setup" && after.status === "rounds") return sounds.gameStart();

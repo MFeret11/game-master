@@ -78,9 +78,11 @@
 .nt-game { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 1vh 1.2vw; background: var(--text); color: var(--ink); }
 .nt-game b { font: 400 calc(var(--h) * .28)/.98 var(--label); text-transform: uppercase; letter-spacing: .01em; }
 .nt-game span { font-size: calc(var(--h) * .128); line-height: 1.15; font-weight: 600; margin-top: .5vh; }
+.nt-game.long-name b { font-size: calc(var(--h) * .22); }
+.nt-game.long-rule span { font-size: calc(var(--h) * .11); }
 .nt-game i { position: absolute; right: .6vw; top: .7vh; font: normal 800 2.1vh/1 var(--font); background: var(--red); color: var(--text); padding: .5vh .6vw; border-radius: .6vh; }
 .nt-game.blank { background: var(--surface-2); color: var(--muted); }
-.nt-who { display: flex; flex-direction: column; justify-content: center; gap: .8vh; padding: 1vh 1.2vw; min-width: 0; }
+.nt-who { display: flex; flex-direction: column; justify-content: center; gap: .8vh; padding: .6vh 1.2vw; min-width: 0; }
 .nt-sides { display: flex; align-items: center; gap: .7vw; }
 .nt-sides em { font: normal 2.8vh/1 var(--display); color: var(--gold); }
 .nt-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .5vh; }
@@ -96,8 +98,9 @@
 
 .nt-scores { background: rgba(10, 17, 29, .6); border-radius: 1.2vh; padding: 1.4vh 1vw; display: flex; flex-direction: column; overflow: hidden; }
 .nt-scores h3 { margin: 0 0 .8vh; font: 400 3.2vh/1 var(--label); text-transform: uppercase; letter-spacing: .05em; color: var(--gold); }
-.nt-scores p { margin: 0; display: flex; justify-content: space-between; font-size: min(2.8vh, calc(60vh / var(--n, 18))); line-height: 1.32; font-weight: 700; }
+.nt-scores p { margin: 0; display: flex; justify-content: space-between; font-size: min(2.8vh, calc(54vh / var(--n, 18))); line-height: 1.32; font-weight: 700; }
 .nt-scores p.off { opacity: .45; }
+.nt-scores p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-scores p span::before { content: ""; display: inline-block; width: .8em; height: .8em; border-radius: 50%; margin-right: .45em; background: var(--t, var(--line)); }
 
 /* Words tumbling through a place (tumble in tv.js), and the bump when one lands. */

@@ -174,7 +174,10 @@ def play(p: Party) -> None:
     p.tap("Someone's missing")
     p.tablet.wait_text("Who's missing?")
     p.tap(p.night()["players"][gone]["name"], exact=True)
-    wait_for(lambda: gone not in [x for m in p.night()["matches"] for s in m["sides"] for x in s], "the stand-in")
+    try:
+        wait_for(lambda: gone not in [x for m in p.night()["matches"] for s in m["sides"] for x in s], "the stand-in")
+    except AssertionError as err:
+        raise AssertionError(f"{err}; the tablet says: {p.tablet.text()[:300]!r}") from None
     time.sleep(2.4)
     ok("a veto, the names dealt, and a stand-in for someone missing")
 
@@ -240,8 +243,12 @@ def play(p: Party) -> None:
     assert all(x["points"] is None for x in p.night()["players"])
     p.tv.wait_text("Hidden until the final")
     p.tap("Call everyone back")
+    p.phase("awards", 20)
+    p.tv.wait_text("Awards", "Best stand-in", "stood in", timeout=45)     # the last one: someone stood in earlier
+    p.shoot("15-awards")
+    p.fits()
     p.phase("final_pick", 60)
-    p.shoot("15-final")
+    p.shoot("16-final")
     p.fits()
     now = p.night()
     print(f"    {len(now['finalists'])} finalists")
@@ -252,10 +259,10 @@ def play(p: Party) -> None:
     p.tap(p.night()["players"][champion]["name"], exact=True)
     p.phase("end")
     p.tv.wait_text("Game Master", p.night()["players"][champion]["name"])
-    p.shoot("16-end")
+    p.shoot("17-end")
     p.fits()
     assert sum(x["points"] for x in p.night()["players"]) > len(side)
-    ok("scores hid for the end, the best of each team met in the final, and the TV crowned the winner")
+    ok("scores hid for the end, the awards were handed out, the best of each team met in the final, and the TV crowned the winner")
 
     for page, who in ((p.tv, "TV"), (p.tablet, "tablet"), (p.phone, "phone")):
         assert not page.errors(), f"JavaScript errors on the {who}: {page.errors()}"

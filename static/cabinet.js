@@ -34,6 +34,7 @@ const SIGN_GLASS = "#2a1838", RAIL = "#3a2a1c", BULB = "#e6d4a8";
 // linework, a nod to the old movie palaces.
 const LACQUER = "#17100f";
 // The name on the sign, word by word: [word, true when it's the small one].
+/** @type {[string, boolean?][]} */
 const SIGN_NAME = [["CABINET"], ["of", true], ["CHALLENGE"]];
 
 const pt = (x, y, z) => [OX + S * (x - 0.55 * z), OY + S * (y - 0.18 * z)];
@@ -70,6 +71,7 @@ const SLOPE_DIR = [S * 0.55 * SZ / SLOPE_LEN, S * (50 + 0.18 * SZ) / SLOPE_LEN];
 const onPanel = (c) => `matrix(${S} 0 ${SLOPE_DIR[0].toFixed(3)} ${SLOPE_DIR[1].toFixed(3)} ${c[0].toFixed(1)} ${c[1].toFixed(1)})`;
 
 // Where the page's own parts go, in drawing units of the 1600 x 900 box: [left, top, width, height].
+/** @type {(from: number[], to: number[]) => [number, number, number, number]} */
 const corner = (a, b) => [a[0], a[1], b[0] - a[0], b[1] - a[1]];
 export const SCREEN = corner(pt(T + 12, MH + 5 + 9, SZ), pt(W - T - 12, PY - 9, SZ));
 export const MARQUEE = pt(W / 2, MH / 2, MZ);                       // the centre of the name
@@ -125,12 +127,14 @@ const SPACE = { left: -500, right: 2100, top: -60, bottom: 960 };
 const STARS = 900, STAR_COLOURS = ["#e9e4ff", "#e9e4ff", "#bcd4ff", "#ffe3bd"];
 const BEHIND_CABINET = [150, 1430];   // nothing drawn between these shows
 // Clouds: [x, y, half width, half height, turn in degrees, colour, opacity].
+/** @type {[number, number, number, number, number, string, number][]} */
 const CLOUDS = [
   [1560, 250, 190, 300, 20, "#5b2a9a", 0.34], [1500, 640, 130, 230, -18, "#1d6f6a", 0.26],
   [1590, 800, 150, 170, 0, "#8a2f7a", 0.2], [40, 180, 170, 250, -20, "#1f4f8a", 0.24],
   [70, 640, 150, 260, 15, "#6a2a94", 0.32],
 ];
 // Spiral galaxies: [x, y, radius, flatness (1 is face on), turn in degrees, arm colour].
+/** @type {[number, number, number, number, number, string][]} */
 const GALAXIES = [
   [1516, 215, 78, 0.48, -32, "#a58cff"],
   [70, 610, 56, 0.4, 35, "#7fb4ff"],
@@ -406,11 +410,11 @@ export function pullStick(ms) {
     const p = Math.min(1, (now - t0) / ms);
     const swing = p < 0.4 ? ease(p / 0.4) : p < 0.52 ? 1 : 1 - ease((p - 0.52) / 0.48);
     const [x, y] = stickTop(PULL_DEG * swing);
-    rods.forEach((r) => { r.setAttribute("x2", x); r.setAttribute("y2", y); });
-    ball.setAttribute("cx", x);
-    ball.setAttribute("cy", y);
-    shine?.setAttribute("cx", x - 7);
-    shine?.setAttribute("cy", y - 8);
+    rods.forEach((r) => { r.setAttribute("x2", String(x)); r.setAttribute("y2", String(y)); });
+    ball.setAttribute("cx", String(x));
+    ball.setAttribute("cy", String(y));
+    shine?.setAttribute("cx", String(x - 7));
+    shine?.setAttribute("cy", String(y - 8));
     if (p < 1) requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

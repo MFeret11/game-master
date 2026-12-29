@@ -19,3 +19,5 @@ jobs:
         run: pip install uv
       - name: Run tests
         run: uv run --locked python -m pytest -q
+      - name: Check the types in the pages' JavaScript
+        run: uv run --locked python tools/check_types.py

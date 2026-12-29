@@ -40,7 +40,7 @@ let info = null;
 async function fillUrls() {
   try {
     info ||= await (await fetch("/api/info", { cache: "no-store" })).json();
-    for (const el of document.querySelectorAll("[data-url]")) el.textContent = info[el.dataset.url];
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-url]"))) el.textContent = info[el.dataset.url];
   } catch { /* the code still works */ }
 }
 
@@ -132,7 +132,7 @@ export function phonesChanged(msg, game) {
   checkJudge();
   for (const el of document.querySelectorAll("[data-judge-card]")) el.replaceWith(judgeCard());   // setup and the team picker
   seen = true;
-  for (const el of document.querySelectorAll("[data-phones-team]")) {
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-phones-team]"))) {
     const team = Number(el.dataset.phonesTeam);
     el.replaceWith(phoneBadge(team));
   }

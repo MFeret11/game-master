@@ -18,6 +18,7 @@ const rulesFor = (game) => [
 let picked = null;         // the answer tapped, not on the TV yet: { key, rank }
 let explaining = false;    // setup is done: the rules are on the phone, ready to read out
 
+/** @param {import("/static/types").Survey} game */
 export function screen(game, card, kit) {
   const { act, button } = kit;
   if (!game) return { cue: "Ready to host?", actions: [button("New game", () => act("new"))] };
@@ -40,6 +41,7 @@ export function screen(game, card, kit) {
   ] };
 }
 
+/** @param {import("/static/types").Survey} game */
 function rules(game, { act, button, redraw }) {
   return {
     cue: "Tell them how it works",
@@ -49,6 +51,7 @@ function rules(game, { act, button, redraw }) {
   };
 }
 
+/** @param {import("/static/types").Survey} game */
 function setup(game, { act, button, rename, redraw }) {
   return {
     cue: "Set up the game",
@@ -64,6 +67,7 @@ function setup(game, { act, button, rename, redraw }) {
   };
 }
 
+/** @param {import("/static/types").Survey} game  @param {import("/static/types").Round} r */
 function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_MS }, name) {
   const other = (team) => 3 - team;
   const worth = { 2: "double", 3: "triple", 4: "quadruple" }[r.multiplier];

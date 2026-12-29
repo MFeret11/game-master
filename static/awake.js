@@ -30,7 +30,7 @@ export function keepAwake(onFail = () => {}) {
     video.src = "/static/awake.mp4";
     // Not the loop attribute: WebKit lets the phone sleep then. Jump back before the end instead.
     video.addEventListener("timeupdate", () => { if (video.currentTime > video.duration - 8) video.currentTime = 1; });
-    try { navigator.audioSession.type = "ambient"; } catch { /* older iPhones: no way to ask */ }   // don't stop their music
+    try { /** @type {any} */ (navigator).audioSession.type = "ambient"; } catch { /* older iPhones: no way to ask */ }   // don't stop their music
   }
   document.body.prepend(video);
 

@@ -336,8 +336,8 @@ function drawMachine(main) {
     const cab = cabinet(h);
     // The help is printed on the cabinet's front strip: its middle, not the TV's.
     const help = document.getElementById("help");
-    help.style.setProperty("--help-x", HELP[0]);
-    help.style.setProperty("--help-w", HELP[2]);
+    help.style.setProperty("--help-x", String(HELP[0]));
+    help.style.setProperty("--help-w", String(HELP[2]));
     cab.querySelector(".rl-cab-screen").append(screen);
     main.append(cab, ...(winner === null && !spinning ? resetQuestion() : []));
   }
@@ -575,7 +575,7 @@ function refillCard() {
 
 function keepVersionInView() {
   const list = document.querySelector(".rl-versions");
-  const item = list?.querySelector("li.focus");
+  const item = /** @type {HTMLElement} */ (list?.querySelector("li.focus"));
   if (item) list.scrollTop = Math.max(0, item.offsetTop + item.offsetHeight - list.clientHeight);
 }
 
@@ -682,8 +682,8 @@ function tickPadCheck(now) {
   else padCheck.readySince = null;
   if (!aHeld()) padCheck.heldSince = null;
   const { heldSince, readySince } = padCheck;
-  document.querySelector(".rl-pad-anyway")?.style
-    .setProperty("--held", heldSince === null ? 0 : Math.min(1, (now - heldSince) / ANYWAY_HOLD_MS));
+  /** @type {HTMLElement} */ (document.querySelector(".rl-pad-anyway"))?.style
+    .setProperty("--held", String(heldSince === null ? 0 : Math.min(1, (now - heldSince) / ANYWAY_HOLD_MS)));
   if ((readySince !== null && now - readySince >= PADS_READY_MS)
     || (heldSince !== null && now - heldSince >= ANYWAY_HOLD_MS)) play();
 }
@@ -701,12 +701,13 @@ function helpAroundPull(before, after) {
     h("span", { class: "rl-help-side" }, after));
 }
 
+let toastTimer = null;
 function toast(text, ms = 2500) {
   const t = $("toast");
   t.textContent = text;
   t.classList.add("show");
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => t.classList.remove("show"), ms);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), ms);
 }
 
 // The machine ----------------------------------------------------------------------
@@ -724,7 +725,7 @@ function pull() {
   reel.pulled = true;
   if (LOOK === "cabinet") pullStick(LEVER_MS);   // the joystick on its wheel is the arm
   else {
-    const lever = document.querySelector(".rl-lever");
+    const lever = /** @type {HTMLElement} */ (document.querySelector(".rl-lever"));
     lever?.classList.remove("pull");
     void lever?.offsetWidth;   // restart the animation
     lever?.classList.add("pull");
@@ -845,7 +846,7 @@ function startCountdown() {
   stopCountdown();
   const g = won();
   const seconds = g?.versions?.length > 1 ? AUTO_PLAY_SERIES_S : AUTO_PLAY_S;
-  countdown = { left: seconds * 1000, last: Date.now() };
+  countdown = { left: seconds * 1000, last: Date.now(), timer: null };
   // Only the number changes: redrawing the whole card would replay its pop-in
   // animation on every tick and make it flash. The clock stands still while
   // controllers are missing.
@@ -1042,6 +1043,7 @@ let keyA = false;         // Enter or Space held down on the keyboard
 // A held down on any controller (or the keyboard): a spinning reel speeds up.
 const aHeld = () => keyA || [...held.values()].some((p) => p.buttons.has(BUTTON.a));
 
+/** @param {number[]} pressed  @param {readonly number[]} axes */
 function buttonsOf(pressed, axes = []) {
   const set = new Set(pressed);
   if (axes[0] < -STICK) set.add(BUTTON.left);

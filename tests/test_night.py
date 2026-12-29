@@ -416,6 +416,38 @@ def test_the_final_has_the_best_of_every_team(tmp_path, teams):
     assert sorted(chosen) == sorted(p for t in range(teams) for p in night.on_team(state, t)[:2])
 
 
+def test_awards_are_counted_from_what_happened_and_dont_give_the_final_away(tonight):
+    tonight.to_teams()
+    state = tonight.now
+    red = night.on_team(state, 1)
+    a, b, c, d = red[:4]
+    game = lambda number, winners, players, team=None: {"round": number, "name": "x", "winners": winners, "players": players, "team": team}
+    state["results"] = [game(1, red, list(range(18)), 1), game(2, [a], [a, b]), game(3, red, list(range(18)), 1),
+                        game(4, [b], [a, b])] + [game(n, [a], [a, c]) for n in (5, 6, 7)]
+    state["judged"], state["stood_in"] = {str(b): 1, str(d): 3}, {str(c): 2}
+    got = {x["name"]: x for x in night.awards(state)}
+    assert (got["Team of the night"]["team"], got["Team of the night"]["why"]) == (1, "2 group games won")
+    assert got["Longest winning streak"]["players"] == [a] and got["Longest winning streak"]["why"] == "3 wins in a row"
+    assert got["Longest dry spell"]["players"] == [c]           # only rounds they played count
+    assert got["Busiest judge"]["players"] == [d]
+    assert got["Best stand-in"] == {"name": "Best stand-in", "why": "stood in twice", "players": [c], "team": None}
+    state["judged"] = {str(p): 2 for p in red}                  # shared by a crowd: no award
+    assert "Busiest judge" not in [x["name"] for x in night.awards(state)]
+
+
+def test_a_night_with_nothing_to_hand_out_goes_straight_to_the_final(tonight):
+    tonight.to_teams()
+    tonight.tap("rounds", count=2)
+    tonight.tap("start")
+    tonight.tap("choose_group", name="Charades")
+    tonight.tap("no_winner")
+    tonight.end_break()
+    for _ in range(2):
+        tonight.to_wave(); tonight.tap("clock"); tonight.tap("next_wave")
+    tonight.end_break()
+    assert tonight.now["awards"] == [] and tonight.now["phase"] == "finalists"
+
+
 # The whole thing ------------------------------------------------------------------------------------------
 
 
@@ -458,6 +490,9 @@ def test_a_whole_party(tmp_path, seed, players, teams):
             n.tap("skip_round", player=rng.randrange(players))
         json.dumps(n.view)
         n.end_break()
+        if n.now["phase"] == "awards":
+            assert all(len(a["players"]) <= night.AWARD_SHARED_MOST for a in n.view["awards"])
+            n.tap("drawn")
         if n.now["phase"] == "finalists":
             break
     assert number == night.ROUNDS

@@ -15,3 +15,6 @@ __pycache__/
 .idea/
 .vscode/
 .DS_Store
+
+# Tools fetched by tools/
+.cache/

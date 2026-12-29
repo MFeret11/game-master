@@ -32,6 +32,7 @@ const app = document.getElementById("app");
 const GAMES = { peril, survey };
 const COLORS = ["Blue", "Red", "Green", "Purple", "Orange", "Pink"];   // TEAM_COLORS on the server
 
+/** @type {import("/static/types").State} */
 let state = null;     // everything the server sent last
 let card = null;      // the current game's answers, for the judge only
 let loading = 0;
@@ -257,6 +258,7 @@ setInterval(tick, 200);
 // Live updates ----------------------------------------------------------------------
 
 // A team just rang in: someone is answering who wasn't a moment ago.
+/** @param {import("/static/types").State} before  @param {import("/static/types").State} after */
 function justBuzzed(before, after) {
   const buzzed = (s) => (s?.on_tv === "peril" ? s.peril?.clue?.buzzed : s?.on_tv === "survey" ? s.survey?.round?.buzzed : null);
   return Boolean(before && before.on_tv === after.on_tv && !buzzed(before) && buzzed(after));

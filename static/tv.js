@@ -15,8 +15,10 @@ const flash = document.getElementById("flash");
 const FINALISTS_MS = 12000;      // how long bringing up the finalists may take, however many
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** @type {import("/static/types").Night} */
 let night = null;
 let run = 0;            // bumped to stop whatever is being revealed
+/** @type {{ up?: any, landed?: number[], filled?: number[], now?: string, award?: number }} */
 let show = null;        // while revealing: how far it has got, { landed, filled, up }
 let respin = null;      // one card being drawn again: { match, player }
 let just = "";          // what landed a moment ago, so only that bumps
@@ -84,12 +86,14 @@ function teams(picking = null) {
 // The order the places on a card fill in: one from each side, then their partners.
 const places = (m) => m.sides[0].flatMap((_, k) => m.sides.map((_, s) => [s, k]));
 
-// How tall a card's names can be. Partners are stacked, so it depends on the biggest side.
+// How big a card's names can be. Partners are stacked, so the height depends on the biggest
+// side; the width on how many sides there are and the longest name.
+const NAMES_VW = 45, VS_VW = 4, GAP_VW = .8, LETTER = .47;    // a wide capital, as a share of its size
 function nameSize(m) {
-  const deep = m.sides[0].length, tall = [.5, .36, .25][deep - 1];
-  const widest = [8, 6.8, 4.7, 4][m.sides.length - 2];
-  return deep > 1 ? `--sh:calc(var(--h)*${tall});--s:min(calc(var(--h)*${tall * .74}),6vh)`
-    : `--sh:calc(var(--h)*.5);--s:min(calc(var(--h)*.36),${widest}vh)`;
+  const count = m.sides.length, tall = [.5, .35, .22][m.sides[0].length - 1];
+  const longest = Math.max(...m.sides.flat().map((p) => name(p).length), 4);
+  const each = (NAMES_VW - (count - 1) * (m.kind === "free-for-all" ? GAP_VW : VS_VW)) / count;
+  return `--sh:calc(var(--h)*${tall});--s:min(calc(var(--h)*${tall * .74}),8vh,${(each / (longest * LETTER)).toFixed(2)}vw)`;
 }
 
 function row(m, i) {
@@ -100,7 +104,7 @@ function row(m, i) {
   const spinning = respin?.match === i && respin.player === null;
   const game = landed === 1 || spinning
     ? h("div", { class: "nt-game blank" }, h("b", { "data-tumble": true }, "?"))
-    : h("div", { class: `nt-game ${bump(`g${i}`)}` }, h("b", {}, m.game.name), h("span", {}, m.game.rule),
+    : h("div", { class: `nt-game ${m.game.name.length > 16 ? "long-name" : ""} ${m.game.rule.length > 40 ? "long-rule" : ""} ${bump(`g${i}`)}` }, h("b", {}, m.game.name), h("span", {}, m.game.rule),
       m.game.bag || m.game.place ? h("i", {}, [m.game.bag && `Bag ${m.game.bag}`, m.game.place].filter(Boolean).join(" · ")) : null);
   const order = places(m);
   const sides = m.sides.map((side, s) => h("div", { class: `nt-side ${m.winner === null ? "" : m.winner === s ? "won" : "lost"}` },
@@ -175,8 +179,14 @@ const SCREENS = {
       h("p", {}, `${list(night.captains)}, round up your teams`)), foot()]
     : [top("Break"),
       withScores(big(h("p", {}, "Back in"), h("div", { class: "nt-count", "data-clock": "night" }, clockText("night")),
-        h("p", {}, `Next: ${night.last_round ? "the final" : night.next_is_group ? "a group game" : "challenges"}`))),
+        h("p", {}, `Next: ${night.last_round ? "awards, and the final" : night.next_is_group ? "a group game" : "challenges"}`))),
       foot("When the song plays, come back. Just got here? Add your name on the tablet.")]),
+  awards: () => {
+    const award = night.awards[show.award], won = award.team === null
+      ? award.players.map((p) => plate(name(p), team(p), "landed")) : [plate(night.teams[award.team], award.team, "landed")];
+    return [top("Awards"), big(h("p", {}, "The award for"), title(award.name, "long"),
+      versus(show.up ? won : [blank(true)], ""), h("p", {}, show.up ? award.why : "\u00a0")), foot()];
+  },
   finalists: () => [top("The final"),
     big(h("p", {}, "The best of each team"),
       versus(night.finalists.map((p, i) => (i < show.up ? plate(name(p), team(p), bump(`f${i}`)) : blank(i === show.up))), "")), foot()],
@@ -205,7 +215,7 @@ function clockText(which) {
 
 setInterval(() => {
   if (!night) return;
-  for (const el of root.querySelectorAll("[data-clock]")) el.textContent = clockText(el.dataset.clock);
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (root.querySelectorAll("[data-clock]"))) el.textContent = clockText(el.dataset.clock);
   if (night.phase === "rest") {
     if (inSong() && !songOn) startSong();
     if (!inSong() && songOn) stopSong();        // someone added five minutes
@@ -334,6 +344,19 @@ const DRAWS = {
       await wait(k ? 450 : 250);
     }
     await wait(500);
+  },
+  async awards(mine) {
+    for (const [i, award] of night.awards.entries()) {
+      show = { award: i, up: false };
+      draw();
+      await wait(1200);                      // long enough to read what it's for
+      const words = award.team === null ? night.players.map((p) => p.name) : night.teams;
+      if (mine !== run || !await tumble(words, 1700, mine)) return;
+      show.up = true;
+      land("", true);
+      await wait(3000);
+      if (mine !== run) return;
+    }
   },
   async finalists(mine) {
     show = { up: 0 };

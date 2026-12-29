@@ -27,6 +27,7 @@ let changing = false;      // changing which team picks, or who plays a Double T
 let square = null;         // the square tapped on the board, not open yet
 let explaining = false;    // setup is done: the rules are on the phone, ready to read out
 
+/** @param {import("/static/types").Peril} game */
 export function screen(game, card, kit) {
   const { act, button } = kit;
   const newBoard = () => kit.newGame(game, "Start over with a new board?", { difficulty: game.difficulty });
@@ -51,6 +52,7 @@ export function screen(game, card, kit) {
   return { ...clue(game, card, kit, name), more };
 }
 
+/** @param {import("/static/types").Peril} game */
 function setup(game, { act, button, rename, redraw }) {
   return {
     cue: "Set up the game",
@@ -79,6 +81,7 @@ function setup(game, { act, button, rename, redraw }) {
   };
 }
 
+/** @param {import("/static/types").Peril} game */
 function rules(game, { act, button, redraw }) {
   return {
     cue: "Tell them how it works",
@@ -88,6 +91,7 @@ function rules(game, { act, button, redraw }) {
   };
 }
 
+/** @param {import("/static/types").Peril} game */
 function board(game, { act, button, sure, teams, waiting, redraw }, name, more) {
   const goFinal = async () => (game.clues_left === 0
     || await sure(`Skip the ${game.clues_left} clues left and go to Final Peril?`, "Go to Final Peril")) && act("final");
@@ -122,6 +126,7 @@ function board(game, { act, button, sure, teams, waiting, redraw }, name, more) 
 const reading = (small, text) => h("div", { class: "host-read" }, h("small", {}, small), text);
 const answer = (text, onTv = false) => h("div", { class: "host-answer" }, h("small", {}, onTv ? "Answer (on the TV)" : "Answer (only you see this)"), text);
 
+/** @param {import("/static/types").Peril} game */
 function clue(game, card, kit, name) {
   const { act, button, teams, waiting, left, LONG_HOLD_MS } = kit;
   square = null;
@@ -162,6 +167,7 @@ function clue(game, card, kit, name) {
     actions: [button("Back to the board", () => act("board"))] };
 }
 
+/** @param {import("/static/types").Peril} game */
 function wager(game, { act, button, teams, redraw, amount, waiting }, name) {
   const c = game.clue;
   if (entry.key !== `dd${c.id}`) entry = { key: `dd${c.id}`, team: c.suggested_team, amount: c.value };
@@ -187,6 +193,7 @@ function wager(game, { act, button, teams, redraw, amount, waiting }, name) {
   };
 }
 
+/** @param {import("/static/types").Peril} game */
 function final(game, card, { act, button, amount, LONG_HOLD_MS }, name) {
   const f = game.final;
   if (f.phase === "category") {

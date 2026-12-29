@@ -131,7 +131,7 @@ export function clueOpened(el) {
 
 function shake() {
   if (reduced) return;
-  const main = document.querySelector(".jp");
+  const main = /** @type {HTMLElement} */ (document.querySelector(".jp"));
   main.classList.remove("fx-shake");
   void main.offsetWidth;   // restart the animation if it's already shaking
   main.classList.add("fx-shake");
@@ -145,8 +145,8 @@ function tumbleweed() {
   svg.setAttribute("viewBox", "-50 -50 100 100");
   for (let i = 0; i < 7; i++) {
     const loop = document.createElementNS(ns, "ellipse");
-    loop.setAttribute("rx", 44 - i * 3);
-    loop.setAttribute("ry", 30 + (i % 3) * 6);
+    loop.setAttribute("rx", String(44 - i * 3));
+    loop.setAttribute("ry", String(30 + (i % 3) * 6));
     loop.setAttribute("transform", `rotate(${i * 26})`);
     svg.append(loop);
   }

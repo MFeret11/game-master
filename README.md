@@ -25,8 +25,8 @@ All the names in these pictures are made up.
 - **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **No waiting around a game.** Cabinet of Challenge hands the TV to an emulator and is back 0.3 seconds after the game's window closes, down from 9 to 13. Its page stays open behind the game, already set for the next one, while the console's own menu works through its steps out of sight ([`batocera/gm-chain`](batocera/gm-chain)).
-- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 244 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
+- **No build step.** The pages are plain HTML, CSS and JavaScript. TypeScript still checks them, from comments and a description of what the server sends ([`static/types.d.ts`](static/types.d.ts)), which the tests hold against the real server. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
+- **Tested like a party.** 250 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
 
 ## Running a night
 
@@ -40,7 +40,8 @@ Open `/tv` on the TV (on a console: **Game Night** in the Game Master menu), and
 4. **Give it the TV** puts one match on the whole screen with what it needs: a division problem, a story title, a timer. Answers show only on the tablet.
 5. **Someone's missing?** The TV draws a stand-in, who gets the point. Under **People**, anyone can skip a round or go home, and latecomers can be added any time.
 6. **The break ends by itself** with the "come sit down" song (your own, if there's a `data/song.mp3`), and the next round starts with whoever is in the room.
-7. **The final:** the top scorer from each team, and anyone tied with them. The room picks the game, and the winner takes the trophy.
+7. **The awards,** handed out by the TV one by one: the longest winning streak, the longest dry spell, the busiest judge.
+8. **The final:** the top scorer from each team, and anyone tied with them. The room picks the game, and the winner takes the trophy.
 
 **Undo** at the bottom of the tablet takes back the last step, whatever it was, and says which.
 
@@ -144,7 +145,9 @@ uv run python -m gamemaster.library check data/games.yaml
 uv sync                                   # install
 GM_PORT=8765 uv run python -m gamemaster  # run (the night at /tv, its tablet at /, Peril at /peril, buzzers at /buzz)
 uv run pytest                             # unit + API + WebSocket tests
+uv run python tools/check_types.py        # type-checks the JavaScript (needs Node, not npm)
 uv run python tools/smoke_night.py        # a short party: TV, tablet and phone in headless Chromium
+uv run python tools/check_tv_fits.py     # nothing cut off on the TV, with the longest names and rules
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to

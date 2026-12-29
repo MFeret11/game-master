@@ -8,6 +8,7 @@ export const NIGHT_TITLE_MS = 2500;   // the title screen steps aside by itself:
 export const fromNight = new URLSearchParams(location.search).has("night");
 
 // Call on every state. page is this game's name in the night ("survey", "peril", "roulette").
+/** @param {import("/static/types").State} state  @param {string} page  @param {import("/static/live.js").Live} live */
 export function followNight(state, page, live) {
   if (!fromNight) return;
   if (state.night?.opened?.game !== page) return location.replace("/tv");

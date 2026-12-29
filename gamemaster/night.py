@@ -17,6 +17,7 @@ the copy before kept for Undo. The screens draw whatever view() returns.
     ready     stand-ins and re-rolls
     play      the wave is on, winners come in
     rest      a break, with a countdown
+    awards    after the last round, the TV hands them out  *
     finalists the TV brings them up              *
     final_pick, final_play, end
 
@@ -53,9 +54,13 @@ LATE_ROUNDS = 2                 # late-night games come out this many rounds bef
 HIDDEN_ROUNDS = 1               # and the scores are hidden from here on
 UNDO_MAX = 50
 
-DRAWING = ("captains", "group", "games", "names", "finalists")
+DRAWING = ("captains", "group", "games", "names", "awards", "finalists")
 AFTER_DRAWING = {"captains": "draft", "group": "group_play", "games": "veto", "names": "ready",
-                 "finalists": "final_pick"}
+                 "awards": "finalists", "finalists": "final_pick"}
+
+# An award needs at least this much, and at most this many people sharing it, to be worth a moment.
+STREAK_LEAST, DRY_LEAST, JUDGED_LEAST, STOOD_IN_LEAST = 2, 3, 2, 1
+AWARD_SHARED_MOST = 3
 
 
 # Making and saving a night ------------------------------------------------------------
@@ -70,14 +75,14 @@ def _fresh(games: list[dict]) -> dict:
         # out: sitting this round out. skip: will sit the next one out. home: gone to bed.
         "players": [],
         "challenges": [g for g in games if not g["group"]], "group_games": [g for g in games if g["group"]],
-        "results": [],                # {"round", "name", "winners"}: every point there is
-        "crews": [], "matches": [], "earlier": [], "met": [], "judged": {},
+        "results": [],                # {"round", "name", "winners", "players"}: every point there is
+        "crews": [], "matches": [], "earlier": [], "met": [], "judged": {}, "stood_in": {},
         "roller": None, "pick": None, "sides": [], "vetoed": False,
         "spin": None,                 # one card being drawn again: {"n", "match", "player"}
         "spot": None,                 # the match that has the whole TV: {"match", "n", "show", "secret", "seconds", ...}
         "opened": None,               # one of our games is on the TV: {"game", "id"}
         "said": None,                 # the last thing for the TV to announce: {"n", "text"}
-        "finalists": [], "champion": None, "until": None,
+        "awards": [], "finalists": [], "champion": None, "until": None,
     }
 
 
@@ -456,6 +461,7 @@ def _stand_in(night, match=None, player=None):
     if chosen is None:
         raise ActionError("Nobody is free to stand in.", "nobody")
     m["sides"] = [[chosen if p == player else p for p in side] for side in m["sides"]]
+    night["stood_in"][str(chosen)] = night["stood_in"].get(str(chosen), 0) + 1
     for other in night["matches"]:        # they can't judge and play at once
         if chosen in other["judges"]:
             other["votes"] = {}
@@ -478,7 +484,8 @@ def _win(night, match: dict, side: int) -> None:
         raise ActionError("Who won?", "no_side")
     match["winner"] = side
     winners = match["sides"][side]
-    night["results"].append({"round": night["round"], "name": match["game"]["name"], "winners": winners})
+    night["results"].append({"round": night["round"], "name": match["game"]["name"], "winners": winners,
+                             "players": draw.players_in([match])})
     _say(night, f"{_names(night, winners)} won {match['game']['name']}")
     if night["spot"] and night["matches"][night["spot"]["match"]] is match:
         night["spot"] = None
@@ -529,8 +536,11 @@ def _side_won(night, side=None):
     if not isinstance(side, int) or not 0 <= side < len(night["sides"]):
         raise ActionError("Who won?", "no_side")
     winners = night["sides"][side]
-    playing = [p for p in winners["players"] if not night["players"][p]["out"]]
-    night["results"].append({"round": night["round"], "name": night["pick"]["name"], "winners": playing})
+    def playing(side: dict) -> list[int]:
+        return [p for p in side["players"] if not night["players"][p]["out"]]
+
+    night["results"].append({"round": night["round"], "name": night["pick"]["name"], "winners": playing(winners),
+                             "players": [p for s in night["sides"] for p in playing(s)], "team": winners["team"]})
     _say(night, f"{winners['name']} won {night['pick']['name']}")
     _rest(night)
 
@@ -622,7 +632,8 @@ def _rest_over(night):
     if night["until"] - time.time() > 2:
         raise ActionError("Still on a break.", "too_soon")
     if night["round"] >= night["rounds"]:
-        night["finalists"], night["phase"] = finalists(night), "finalists"
+        night["finalists"], night["awards"] = finalists(night), awards(night)
+        night["phase"] = "awards" if night["awards"] else "finalists"
     else:
         _next_round(night)
 
@@ -639,6 +650,44 @@ def finalists(night: dict) -> list[int]:
             best = max(points[p] for p in members)
             top = [p for p in members if points[p] == best]
             out += rng.sample(top, len(top))
+    return out
+
+
+def _longest(results: list[bool], wanted: bool) -> int:
+    best = run = 0
+    for won in results:
+        run = run + 1 if won == wanted else 0
+        best = max(best, run)
+    return best
+
+
+def awards(night: dict) -> list[dict]:
+    """Handed out before the final: {"name", "why", "players", "team"}, players or a team.
+
+    None of them says who scored most: that would give the finalists away.
+    """
+    out = []
+
+    def give(name: str, why, counts: dict[int, int], least: int) -> None:
+        most = max(counts.values(), default=0)
+        winners = [p for p, count in counts.items() if count == most]
+        if most >= least and len(winners) <= AWARD_SHARED_MOST:
+            out.append({"name": name, "why": why(most), "players": winners, "team": None})
+
+    team_wins = Counter(r["team"] for r in night["results"] if r.get("team") is not None).most_common(2)
+    if team_wins and (len(team_wins) == 1 or team_wins[0][1] > team_wins[1][1]):
+        team, won = team_wins[0]
+        out.append({"name": "Team of the night", "why": f"{won} group game{'s' if won > 1 else ''} won",
+                    "players": [], "team": team})
+    won = {p: [p in r["winners"] for r in night["results"] if p in r["players"]] for p in range(len(night["players"]))}
+    give("Longest dry spell", lambda n: f"{n} rounds without a win",
+         {p: _longest(results, False) for p, results in won.items()}, DRY_LEAST)
+    give("Longest winning streak", lambda n: f"{n} wins in a row",
+         {p: _longest(results, True) for p, results in won.items()}, STREAK_LEAST)
+    give("Busiest judge", lambda n: f"judged {n} matches",
+         {int(p): count for p, count in night["judged"].items()}, JUDGED_LEAST)
+    give("Best stand-in", lambda n: "stood in " + ("once" if n == 1 else "twice" if n == 2 else f"{n} times"),
+         {int(p): count for p, count in night["stood_in"].items()}, STOOD_IN_LEAST)
     return out
 
 
@@ -763,7 +812,7 @@ def view(conn: sqlite3.Connection, party_id: int, has_song: bool = False) -> dic
     hidden, points = scores_hidden(night), scores(night)
     spot = night["spot"]
     keep = ("phase", "at", "round", "rounds", "wave", "teams", "captains", "crews", "roller", "sides", "vetoed",
-            "spin", "shown", "opened", "said", "finalists", "champion")
+            "spin", "shown", "opened", "said", "awards", "finalists", "champion")
     return {
         **{key: night[key] for key in keep},
         "id": night_id,

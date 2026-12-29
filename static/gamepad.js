@@ -401,8 +401,8 @@ async function changeJudge() {
 
 // Any controller works a question on screen: up and down, A picks, B or Start backs out.
 function dialogPress(button) {
-  const buttons = [...document.querySelectorAll(".ask button")];
-  const at = buttons.indexOf(document.activeElement);
+  const buttons = [.../** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".ask button"))];
+  const at = buttons.findIndex((b) => b === document.activeElement);
   if (button === BUTTON.b || button === BUTTON.start) return (sounds.back(), closeDialog());
   if (button === BUTTON.a) return (sounds.press(), (buttons[at] || buttons[0]).click());
   const step = { [BUTTON.up]: -1, [BUTTON.left]: -1, [BUTTON.down]: 1, [BUTTON.right]: 1 }[button];

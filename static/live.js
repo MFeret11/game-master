@@ -13,6 +13,7 @@ const STALE_MS = 12000;     // on waking: a ping and its answer should have come
 const DEAD_MS = 25000;
 
 export class Live {
+  /** @param {{ onMessage: (msg: import("/static/types").Message) => void, onStatus?: (status: "online" | "offline") => void }} screen */
   constructor({ onMessage, onStatus }) {
     this.onMessage = onMessage;
     this.onStatus = onStatus || (() => {});

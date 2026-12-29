@@ -19,6 +19,7 @@ import { backToNight, followNight, fromNight, NIGHT_TITLE_MS } from "/static/fro
 const $ = (id) => document.getElementById(id);
 const DIFFICULTY_NAMES = { easier: "Easier", mixed: "Mixed", harder: "Harder" };
 
+/** @type {import("/static/types").Peril} */
 let game = null;        // the latest Peril view from the server
 let drawnKey = "";      // what's on screen, so typing in a box isn't wiped by a redraw
 let countdown = null;
@@ -63,7 +64,7 @@ const money = (n) => (n < 0 ? `−$${Math.abs(n).toLocaleString()}` : `$${n.toLo
 function drawScores() {
   const buzzed = game?.clue ? game.clue.buzzed ?? game.clue.winner ?? game.clue.suggested_team : game?.status === "board" ? game.next_team : null;
   if (!game) return $("scores").replaceChildren();
-  $("scores").style.setProperty("--teams", game.teams.length);
+  $("scores").style.setProperty("--teams", String(game.teams.length));
   // Three or more teams: each name over its score, so a long name (up to 16
   // letters) has the sign's whole width. Three teams get it a little bigger.
   $("scores").classList.toggle("many", game.teams.length > 2);
@@ -290,6 +291,7 @@ function drawWinner() {
 
 // Works out what just happened from the last two states. Undo runs these backwards,
 // so each one checks where it came from: taking back a point is not a cheer.
+/** @param {import("/static/types").Peril} before  @param {import("/static/types").Peril} after */
 function playChanges(before, after) {
   if (!before || !after || before.id !== after.id) return;
   const was = before.clue, now = after.clue;

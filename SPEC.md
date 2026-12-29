@@ -189,6 +189,8 @@ Household Quarrel and a few others need exactly two sides. With four teams, they
 - **The game:** the room picks it, out loud, and someone taps it. It isn't random. The TV can show the games that suit the number of finalists, played or not, to choose from. **Draw for us** is there if the room would rather leave it to fate.
 - **Winner takes all.** The winner of the final is the Game Master, whatever the points say. A tie means another game between those tied.
 
+**The awards** come first, after the last break. The TV hands them out one by one: team of the night, longest dry spell, longest winning streak, busiest judge, and who stood in most. They're counted from what happened, nobody votes. None of them says who scored most, so they don't give the finalists away. One that more than three people would share is left out. (The idea is from [Spielwiese](https://github.com/maytheforcebewithy/spielwiese).)
+
 ### 5.9 Sitting out and going to bed
 
 - **Skip this round,** one tap by the player or anyone else, no questions asked. They're back in the draw for the next round by themselves.

@@ -15,9 +15,10 @@ const toastBox = document.getElementById("toast");
 const STEP_PAUSE_MS = 350;       // a double tap must not land on the next step's button
 const BACK_TO_NOW_MS = 60000;    // left alone, the tablet is ready for the next person
 const KINDS = ["1v1", "2v2", "3v3", "2v2v2", "free-for-all"];
-const DRAWING = ["captains", "group", "games", "names", "finalists"];
+const DRAWING = ["captains", "group", "games", "names", "awards", "finalists"];
 const JUDGED = ["survey", "peril"];   // our games with a host's page (/judge)
 
+/** @type {import("/static/types").Night} */
 let night = null;
 let tab = "now";
 let voter = null;                // the judge who tapped their name: { match, player }
@@ -70,7 +71,7 @@ const alt = (text, onclick) => button(text, onclick, { class: "rm-alt" });
 const head = (title, words) => [h("h1", {}, title), words ? h("p", {}, words) : null];
 const pick = (...buttons) => h("div", { class: "rm-pick" }, ...buttons);
 const small = (...buttons) => h("div", { class: "rm-small" }, ...buttons);
-const field = (id) => document.getElementById(id);   // looked up each time: a redraw makes new ones
+const field = (id) => /** @type {HTMLInputElement} */ (document.getElementById(id));   // looked up each time: a redraw makes new ones
 const steps = (words, ...buttons) => h("div", { class: "rm-steps" }, h("span", {}, words), ...buttons);
 const rounds = () => steps(`${night.rounds} rounds tonight`,
   button("−", () => act("rounds", { count: night.rounds - 1 }), { "aria-label": "One round less" }),
@@ -206,7 +207,11 @@ function now() {
 function addPerson() {
   const add = async (e) => {
     e.preventDefault();
-    if (await act("add_player", { name: field("newname").value, at: null })) { field("newname").value = ""; field("newname").focus(); }
+    // Empty at once, for the next name; back in the box if this one was refused.
+    const typed = field("newname").value;
+    field("newname").value = "";
+    field("newname").focus();
+    if (!await act("add_player", { name: typed, at: null }) && !field("newname")?.value) field("newname").value = typed;
   };
   return h("form", { class: "rm-form", onsubmit: add }, h("div", { class: "line" },
     h("input", { type: "text", id: "newname", maxlength: 14, placeholder: "Name", "aria-label": "Name", autocomplete: "off" }), h("button", { type: "submit" }, "Add")));
@@ -262,13 +267,15 @@ const TABS = { now: ["Now", now], people: ["People", people], games: ["Games", g
 function draw() {
   if (!night) return app.replaceChildren(...head("Game Master", "Open the night on the TV, and this fills in by itself."));
   // What's being typed stays, wherever the cursor is.
-  const typed = new Map([...app.querySelectorAll("input[id]")].map((el) => [el.id, el.value]));
-  const typing = document.activeElement?.id, at = document.activeElement?.selectionStart;
+  const inputs = () => /** @type {NodeListOf<HTMLInputElement>} */ (app.querySelectorAll("input[id]"));
+  const typed = new Map([...inputs()].map((el) => [el.id, el.value]));
+  const focused = /** @type {HTMLInputElement} */ (document.activeElement);
+  const typing = focused?.id, at = focused?.selectionStart;
   app.replaceChildren(
     h("nav", { class: "rm-tabs" }, ...Object.entries(TABS).map(([key, [label]]) =>
       button(label, () => { tab = key; draw(); scrollTo(0, 0); }, { "aria-pressed": String(tab === key) }))),
     ...TABS[tab][1]().filter(Boolean));
-  for (const el of app.querySelectorAll("input[id]")) {
+  for (const el of inputs()) {
     if (!typed.has(el.id) || (el.id.startsWith("team") && el.id !== typing)) continue;
     el.value = typed.get(el.id);
     if (el.id === typing) { el.focus(); try { el.setSelectionRange(at, at); } catch { /* not a text field */ } }
