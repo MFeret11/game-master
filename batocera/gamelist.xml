@@ -1,6 +1,19 @@
 <?xml version="1.0"?>
 <gameList>
   <game>
+    <path>./Game Master Game Night.sh</path>
+    <name>Game Night</name>
+    <desc>The whole party, run from the TV: captains draft their teams, then group games and rounds of challenges take turns, with breaks between. The TV draws who plays what, judges vote in secret, and the best of each team meet in the final. One tablet by the TV runs it; phones can join in (scan the code). Household Quarrel, Peril and the Cabinet open from it, and their winners score by themselves.</desc>
+    <image>./images/night-image.png</image>
+    <marquee>./images/night-marquee.png</marquee>
+    <thumbnail>./images/night-thumb.png</thumbnail>
+    <developer>Game Master</developer>
+    <publisher>Game Master</publisher>
+    <genre>Party</genre>
+    <players>6-30</players>
+    <releasedate>20261228T000000</releasedate>
+  </game>
+  <game>
     <path>./Game Master Peril.sh</path>
     <name>Peril</name>
     <desc>The famous quiz game. Real quiz-show clues for 2 to 6 teams. Each controller is a team's buzzer. One judge hosts from their phone (scan the code on the TV). Scores save as you play, so a relaunch picks up where you left off.</desc>

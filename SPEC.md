@@ -1,6 +1,6 @@
 # Game Master — Spec
 
-Status: built so far are the TV lobby and joining (M0, 2026-10-31), Peril (§6), Household Quarrel and Cabinet of Challenge. The night itself (teams, hat, rounds, scores) was replanned on 2026-12-28, after a party where it ran by hand, and is not built yet.
+Status: built so far are the TV lobby and joining (M0, 2026-10-31), Peril (§6), Household Quarrel and Cabinet of Challenge. The night itself (teams, hat, rounds, scores) was replanned and built on 2026-12-28, after a party where it ran by hand. It has not run a real party yet.
 
 ## 1. The pitch
 
@@ -33,13 +33,13 @@ Left alone, a party plays the games everyone already knows, because nobody has t
 
 1. **Set up.** Open Game Master on the TV. It shows a code to join. Put the tablet next to it.
 2. **Fill the pools.** Guests type their names on the tablet or their own phone, and anyone can add someone else. The game pool is already loaded (§5.2).
-3. **Teams.** Two captains draft their teams (§5.3), then come the flags and the flag ceremony. Teams are only for the group games.
+3. **Teams.** Captains draft two to four teams (§5.3), then come the flags and the flag ceremony. Teams are only for the group games.
 4. **Rounds.** Ten by default, alternating (§5.4):
    - **Group game:** the whole room, team against team. The TV says *"Round 1: Flip Cup"*.
    - **Break:** a 10-minute countdown.
    - **Challenges:** everyone gets one small contest, in two waves. While one wave plays, the other watches and judges.
    - **Break,** and around again.
-5. **The final.** The top scorers play one last game for the trophy (§5.8).
+5. **The final.** The best of each team play one last game for the trophy (§5.8).
 6. **The end.** The TV crowns the Game Master. Trophy, ocean.
 
 ## 4. Roles and screens
@@ -49,7 +49,7 @@ Left alone, a party plays the games everyone already knows, because nobody has t
 | **TV** (`/tv`) | Full screen on the TV | The round: who plays what, what's still going, scores, rounds left, the break countdown. Display only. |
 | **Tablet** | By the TV | Add a name, tap who won, vote as a judge. Goes back to its first screen after each use, ready for the next person. |
 | **Phone** (`/`) | Anyone who wants one | The same as the tablet, for one player: your next match, "who won?", your judge's vote. Also the scoreboard, for when a game has the TV. |
-| **Party controls** | Tablet and phones, one tap away | Next round, breaks, redraws, teams, add games, fix a result. |
+| **Party controls** | Tablet and phones, one tap away | Next round, breaks, vetoes, re-rolls, teams, add games, fix a result. |
 
 There's no single host: anyone can use the party controls. The TV announces what was done, and every action can be undone.
 
@@ -61,26 +61,24 @@ Peril and Household Quarrel keep their judge, who runs the game from a phone (§
 
 The hard requirement: **refreshing never breaks anything.**
 
-- On join, the server gives the phone a random player token. The phone keeps it in `localStorage` and a cookie.
-- The server holds all game state. A phone holds nothing but its token; on every (re)connect it gets a full snapshot and draws the right screen from it.
-- WebSocket connections reconnect automatically with backoff. While disconnected, the phone shows a small "Reconnecting…" banner, not an error page.
-- If the token is lost (new browser, cleared data), the player taps their name in a "Rejoin as…" list. The TV shows "Sam rejoined", so a mix-up is visible. Anyone can undo it.
-- Opening the app in a second tab is fine: both stay in sync, and taps from either count once.
-- A phone that locks or goes quiet stays in the game. Players are never dropped for being offline; going to bed is a separate, deliberate step (§5.9).
-- The TV page reconnects the same way. Closing and reopening it loses nothing.
-- **Laptop restart:** the server writes state to a small SQLite file on every change (a few writes per round, nothing chatty). On restart, everything comes back: players, teams, scores, games in progress.
-- `start.command` runs the server under `caffeinate` so the Mac doesn't sleep and drop everyone.
+- There's nothing to sign in to. Every device that opens the page gets the same buttons, and a name is only a name in the list. (The first version gave each phone its own player, with a token; one tablet for everyone made that pointless.)
+- The server holds everything. A page that opens, reloads or reconnects gets the whole night and draws it.
+- Pages reconnect by themselves, at once when a phone wakes up. Meanwhile they say "Reconnecting…".
+- **A tap carries the step of the night it was made on.** If the night has moved on since, it's refused, so a double tap or two people at once can't skip a step.
+- The TV can be reloaded any time, also in the middle of a draw: the result was decided before the show began.
+- **Restart:** every tap is saved before anyone sees it. The night, scores and breaks come back.
 
 ### 5.2 The pools
 
 **Players.** Anyone in the pool and awake is drawn. A guest who arrives late is added the same way and plays from the next round.
 
 **Games.** Each game has:
-- a name and a description short enough to read off the TV;
+- a name and a one-sentence description;
 - **group or challenge:** the whole room, or a small contest;
-- for a challenge, **the formats it allows:** 1v1, 2v2 or free-for-all, with a smallest and largest number of players;
+- for a challenge, **the formats it allows:** 1v1, 2v2, 3v3, 2v2v2 or free-for-all, with a smallest and largest number of players;
 - **how it's decided:** played out (somebody clearly wins) or judged (§5.6);
 - optionally, **what the TV should run for it:** a timer, a writing clock, or a prompt drawn from a list (a story title, a division problem);
+- optionally, when it suits (early or late), a place, and a bag number (§5.10);
 - optionally, rule versions. For drinking games the non-drinking one is the default.
 
 Examples:
@@ -96,17 +94,19 @@ Examples:
 
 **A game leaves the pool once it's played.** When a pool can't fill a round, its played games go back in and the TV says so.
 
-**How many games it takes.** With 18 players, a challenge round of only 1v1s uses nine games, so five rounds would use 45. Mixing in 2v2s and free-for-alls brings that to about 30. The starter list needs to grow to match.
+**The mix.** Mostly partners and small teams, not duels: 2v2, 3v3 and 2v2v2, with at most one 1v1 and one free-for-all in a wave. More people play together, there are fewer matches to follow at once, and fewer games are used: about five a round with 18 players, so about 25 for five rounds. The starter list needs to grow to match.
 
 The list is a plain file (`data/games.yaml`), and games can be added from the party controls mid-party. The repo ships a generic starter list. A group's own list lives in `data/`, which isn't committed.
 
 ### 5.3 Teams
 
-Two teams, as the party has always done it. More are possible; the draft works the same way.
+Two, three or four teams, chosen at the start. The party has always had two; three suits a bigger crowd.
+
+Household Quarrel and a few others need exactly two sides. With four teams, they pair up for that game; with three, the room splits into two mixed sides. Points belong to people, so either way everyone on the winning side gets one.
 
 **Teams are only for the group games.** Challenges ignore them: teammates can be drawn against each other.
 
-1. **Captains:** tap two names, or **Random**.
+1. **Captains:** tap one name per team, or let the TV draw them.
 2. **Coin flip** on the TV for who picks first.
 3. **Snake draft:** A, B, B, A, A, B… The captain calls a name and anyone taps it. **Undo** takes back a pick.
 4. **Names and colors.** Each captain names their team and picks a color. Peril and Household Quarrel use the same names.
@@ -123,12 +123,21 @@ Two teams, as the party has always done it. More are possible; the draft works t
 **A group round** draws one game from the group pool. A game can be pinned to a round (flip cup to round 1), or picked by hand instead of drawn.
 
 **A challenge round** gives every awake player exactly one match:
-1. The app shuffles the players and draws games until everyone has one. Any two people can meet; it avoids pairs who already have.
-2. Every game drawn is different. With an odd number of players, one match is a free-for-all of three or more, or a 2v1 if no free-for-all is left.
-3. Matches are split into **two waves** of about the same number of players. The first wave plays while the second watches and judges, then they swap.
+1. The app draws games until there's a place for everyone, then fills the places with players at random. Any two people can meet; it avoids pairs who already have.
+2. Every game drawn is different. With an odd number of players, one match is a free-for-all of three or five.
+3. Matches are split into **two waves** of about the same number of players, a whole match at a time. The first wave plays while the second watches and judges, then they swap.
 4. Limits: two judged matches per wave, so there are enough judges, and one Cabinet of Challenge match per round, because it takes over the TV. Phones and the tablet still show the round meanwhile.
 
-**Redraws.** Each player gets one for the night. It swaps their match's game for another that fits, with the same opponent, and puts the refused game back in the pool.
+**The reveal.** The draw is a show, not a list. It's built with the first version, not added as polish later.
+- The app calls a random player up to press **Roll** on the tablet.
+- **Challenges, games first.** The wave's games land one by one, each on its own card with empty places: *"Dance contest: ___ vs ___"*. Nobody knows yet who is playing what.
+- **Veto.** Before any names come up, the room can throw a game out: one veto per wave, tapped on the tablet. Another game spins into its card.
+- **Then the players.** Names tumble and drop into the first place on each card, one card at a time. A second pass brings the opponents, so for a while everyone is waiting to see who they've got. A drumroll builds, and each landing has its own sound.
+- **One wave at a time.** The second wave knows it's up next, but its games and opponents stay hidden until the first wave is done.
+- **Group games** get one longer spin.
+- A tap skips to the result, for late in the night.
+
+**Re-rolls.** Once the names are up, if nobody in a match wants its game, they can re-roll it: everyone in the match has to agree, and one of them taps **Re-roll**. The game spins again on the TV with the same players, and the refused game goes back in the pool. Each match gets one re-roll, before it starts, and the second game stands. One person alone can't get out of a dance contest.
 
 **The TV during challenges** (made-up names):
 
@@ -137,19 +146,24 @@ Two teams, as the party has always done it. More are possible; the draft works t
    Sam vs Jordan         Paper airplane          Jordan won
    Alex vs Casey         Short story             judges: Riley, Drew, Quinn
    Morgan vs Taylor      Pencil sharpening       playing
- UP NEXT
-   Riley vs Drew         Mental division
+ UP NEXT   Riley, Drew, Quinn, Avery, ...    opponents and games still secret
  SCORES   Jordan 3 · Sam 2 · Alex 2 · ...
 ```
 
-**Breaks.** Once the last result is in, a 10-minute countdown starts on the TV, with the scores. **5 more minutes** and **Start now** change it. One slow match doesn't hold up the room: anyone can start the break, and that match can still be reported later.
+**The spotlight.** One match can have the whole TV: its game, its players, and what it needs. That's a division problem, a story title, a topic for a rap, or a big timer. Anything the players shouldn't see (the answer, a word to act out) shows only on the tablet.
+
+**The board is read from across the room.** The fewer matches there are, the bigger each one is drawn.
+
+**The night can change length.** Rounds can be added or cut during any break. Hidden scores and late-night games follow the new last round.
+
+**Breaks.** Once the last result is in, a 10-minute countdown starts on the TV, with the scores. The song at the end calls everyone back (§5.10). **5 more minutes** and **Start now** change it. One slow match doesn't hold up the room: anyone can start the break, and that match can still be reported later.
 
 **How long it takes.** A group game of about 20 minutes, challenges of about 25 and two breaks make 65 minutes, so ten rounds take about five and a half hours.
 
 ### 5.5 Reporting who won
 
 - When a match is over, someone taps the winner: a player in it, or anyone else, on the tablet or a phone. One tap settles it. **Tie** is there where it makes sense.
-- The TV announces it. A wrong tap can be undone or changed, any time.
+- The TV announces it, in a band across the bottom of the screen, whatever else is up. A wrong tap can be undone or changed, any time.
 - A free-for-all has one winner.
 - Peril and Household Quarrel report their own result.
 - A match can be cancelled if it can't be played; its players get another draw.
@@ -165,21 +179,36 @@ Two teams, as the party has always done it. More are possible; the draft works t
 ### 5.7 Scoring
 
 - **One point per win.** In a group game everyone on the winning team gets it; in a 2v2 both winners do. A tie gives nobody a point.
-- Everyone plays every round, so everyone has the same number of chances.
+- Everyone is drawn every round, so everyone who stays in has the same number of chances.
 - Scores are added up from the results each time, so fixing one result fixes everything.
 
 ### 5.8 The final
 
-- **Who's in:** everyone tied for first. If one person leads alone, they face everyone in second place.
-- **The game:** the finalists agree on one, or the app draws one that suits their number.
+- **The reveal:** scores are hidden for the last two rounds, then the TV brings the finalists up one at a time.
+- **Who's in:** the top scorer from each team, plus anyone on their team tied with them. Everyone on a team gets the same points from group games, so the best of each team is whoever won the most challenges. (Taking the highest scores overall let the team that won more group games fill the final: it happened at the 2026 party, and in about two thirds of simulated nights.)
+- **The game:** the room picks it, out loud, and someone taps it. It isn't random. The TV can show the games that suit the number of finalists, played or not, to choose from. **Draw for us** is there if the room would rather leave it to fate.
 - **Winner takes all.** The winner of the final is the Game Master, whatever the points say. A tie means another game between those tied.
 
-### 5.9 Going to bed
+### 5.9 Sitting out and going to bed
 
+- **Skip this round,** one tap by the player or anyone else, no questions asked. They're back in the draw for the next round by themselves.
 - **I'm out,** tapped by the player or anyone else, takes them out of the draw. They keep their points, and one tap brings them back for the next round.
 - If a team gets thin, move people across (§5.3).
 
-### 5.10 Later
+### 5.10 Keeping the party together
+
+Assume a loud room where nobody reads much, remembers rules or comes when called.
+
+- **One song means "come back".** It plays at the end of every break, always the same one, and the round is rolled when it ends. A group can use its own (a file in `data/`); otherwise it's a built-in jingle.
+- **The party's playlist runs through the same box.** The official Spotify app runs on the console, behind the game's screen, and is controlled from the phone of whoever's account it's on. (Open-source Spotify Connect players don't work anymore: Spotify refuses them the songs.) The app fades it down for the song and the reveals, then back up. Ideally it plays on the TV's soundbar and a Bluetooth speaker at once. To be tested: Bluetooth lags, so the soundbar has to be delayed to match.
+- **The night never waits for everyone.** The roll happens on time and missing players are drawn anyway: their friends go and find them. If someone still doesn't show, one tap has the TV draw a stand-in from whoever's free, who gets the point if they win.
+- **Captains round up their teams.** The TV asks them to when the song starts.
+- **Every challenge is one sentence and about five minutes.** The TV shows a big clock. When it runs out, the TV asks who won, and the night moves on either way.
+- **Few words, big type.** One thing at a time on the TV, and big buttons on the tablet with nothing to type once the names are in.
+- **It gets simpler as it gets later.** A game can be marked **early** (writing, mental math, anything with running, climbing or something sharp) or **late** (silly and easy). Early games stop being drawn for the last third of the night, and late ones wait until then. Unmarked games can come up any time.
+- **Bags (optional).** The supplies for a challenge, packed in a numbered bag before the party. If a game has a bag number or a place, the TV says so: *"Sam vs Jordan, bag 4, kitchen table"*.
+
+### 5.11 Later
 
 Not in the first version: calling someone out to a challenge, guessing winners before a round, player titles ("Smarty Pants" for whoever wins the brainy games; it needs a type on each game), and a board-game look for the scoreboard.
 
@@ -229,26 +258,23 @@ Peril was built first (decided 2026-11-22), because trivia is the part of the ni
 
 ### 7.1 Data model
 
-SQLite, one file (`data/gamemaster.db`, gitignored). Schema changes go in numbered migration files. The first migration made tables for the October plan; most were never used, and a new migration reshapes them to this:
+SQLite, one file (`data/gamemaster.db`, gitignored). Schema changes go in numbered migration files.
 
-| Table | Holds | Lives |
-|---|---|---|
-| `person` | A friend's name | Across years |
-| `game`, `game_format`, `game_version` | The game list (§5.2) | Across years |
-| `party` | One night: theme, rounds planned, break length, status | Per party |
-| `player` | A person at this party: phone token (hashed, if they have one), team, awake or out, redraw used | Per party |
-| `team`, `draft_pick` | Teams and the order they were drafted | Per party |
-| `hat` | Which games have been played this party | Per party |
-| `round` | Number, group or challenges, status, when its break ends | Per party |
-| `match` | A game in a round: game, format, wave, status | Per party |
-| `match_side`, `match_player` | Sides and who's on each | Per party |
-| `judge` | Who judges a match, and their vote. Never sent to a screen. | Per party |
-| `result` | The winning side, or a tie | Per party |
-| `event` | Every action. Feeds the TV's announcements and undo. | Per party |
+| Table | Holds |
+|---|---|
+| `party`, `event` | The party in progress, and a log of every action |
+| `night` | A night as one JSON document: players, teams, both pools, the round, its matches and votes, and every result |
+| `night_undo` | The copies Undo goes back to (the last 50) |
+| `peril_*`, `survey_*` | Peril's and Household Quarrel's own games |
+
+- **One document, not a table per thing.** A night is small, belongs together and changes a few times a minute. Saving a whole new copy for every tap makes Undo one step for any action, with no code of its own.
+- **Scores are never stored.** They're added up from the results every time.
+- **What a screen gets is not the document** (`night.view`): votes, answers and hidden scores are left out on the server.
+- The games list is a YAML file (§5.2), read when a new night starts. Games added during a party stay with that night.
 
 ## 8. Testing
 
-- Unit tests for the draw (everyone placed exactly once, odd numbers, no game twice, formats and limits respected, waves balanced, rematches avoided), pools running out, late arrivals, redraws, judges (never in their own match, one vote each, votes never in a snapshot), scoring, undo and who makes the final.
+- Unit tests for the draw (everyone placed exactly once, odd numbers, no game twice, formats and limits respected, waves balanced, rematches avoided), pools running out, late arrivals, skipped rounds, stand-ins, early and late games, vetoes (one per wave), re-rolls (once per match, same players), the second wave staying hidden until its turn, judges (never in their own match, one vote each, votes never in a snapshot), scoring, undo and who makes the final.
 - A **simulated party:** a script runs the TV, a tablet and a few phones through ten rounds with 18 players, adds latecomers and games, sends people to bed, refreshes screens, restarts the server mid-round, and checks the final scores.
 - The browser tests already in `tools/` for the three games.
 - A real run at home with the tablet and the TV before the next party.
@@ -259,9 +285,9 @@ SQLite, one file (`data/gamemaster.db`, gitignored). Schema changes go in number
 |---|---|---|
 | **M0** | Lobby, joining, reconnecting. **Built.** | |
 | **J** | Peril (§6), then Household Quarrel and Cabinet of Challenge. **Built.** | |
-| **M1** | The night: both pools, teams, alternating rounds, waves, results, judges, breaks, scores, the final, on the TV, tablet and phones. | The simulated party runs clean, and a short real one with a few people works. |
-| **M2** | The three built games join in: drawn from the hat, opened from the night's screen, back to it after, with their results counted. More challenges in the starter list, with timers and prompts. | A Quarrel win scores for the whole team without anyone typing it in. |
-| **M3** | Polish: flag photos, sounds, titles, the look of the reveal. | It looks like a party, not a spreadsheet. |
+| **M1** | **Built 2026-12-28.** The night: both pools, teams, alternating rounds, waves, the reveal, results, judges, breaks with the song, scores, the final, on the TV, tablet and phones. | The simulated party runs clean, and a short real one with a few people works. |
+| **M2** | **Built 2026-12-28,** except for a longer list of challenges. The three built games join in: drawn from the hat, opened from the night's screen, back to it after, with their results counted. More challenges in the starter list, with timers and prompts. | A Quarrel win scores for the whole team without anyone typing it in. |
+| **M3** | Polish: flag photos, more sounds, titles. | It looks like a party, not a spreadsheet. |
 | **M4** | Showcase: screenshots and a demo with simulated players. | Anyone can see it working without a party. |
 
 ## 10. Decisions
@@ -273,14 +299,19 @@ Settled 2026-12-28, after the party:
 - **Three judges, voting in secret.**
 - **A tablet by the TV,** so the night doesn't depend on everyone's phone.
 - **Teams are only for group games.** Challenges pair anyone with anyone.
-- **One point per win, one redraw per person.**
+- **One point per win.**
+- **The draw is a show:** the games first, a chance to veto one, then the players, one wave at a time.
+- **A re-roll needs everyone in the match to agree,** once per match.
+- **The night runs on time without everyone:** one song calls people back, nobody is waited for, and anyone can skip a round.
+- **The top scorer from each team makes the final,** so it's never all one team.
+- **The room picks the final's game.** Drawing it is only an option.
 - **Peril gets no more work for now.** Household Quarrel is more fun.
 - **Dropped from the October plan:** energy and size slots for each round, everyone reporting their own match with disputes, star ratings.
 
 Still standing from 2026-10-31:
 - No single host; actions show on the TV and can be undone.
-- Two teams by captains' draft in snake order. Flags are ceremony only.
+- Teams by captains' draft in snake order. Flags are ceremony only.
 - Games leave the hat once played.
 - Going to bed keeps your points.
-- A final between the top scorers decides the winner; the finalists pick the game.
+- A final decides the winner.
 - No hall of fame. Past champions are already on the trophy.

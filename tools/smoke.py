@@ -1,26 +1,17 @@
-"""Browser smoke test: two phones in a real (headless) Chromium (SPEC §8).
+"""What the browser smoke tests share: a server on a spare port with a throwaway data
+folder, and just enough of the Chrome DevTools Protocol to drive pages in headless Chromium.
 
-Starts its own server on a spare port with a throwaway data folder, then:
-  1. Phone A joins by name.
-  2. Phone A refreshes and is still in.
-  3. The server dies: phone A shows "Reconnecting...". The server restarts:
-     phone A recovers by itself, still the same player.
-  4. Phone B tries the same name and is offered "Is that you?".
-  5. Phone B rejoins as that player: phone A is signed out.
-
-Usage:  uv run python tools/smoke.py [path/to/chromium]
-Needs Chromium (or Chrome) installed. Not part of `pytest` for that reason.
+The tests: smoke_night.py, smoke_survey.py and smoke_gamepad.py. They need Chromium (or
+Chrome) installed, so they aren't part of `pytest`.
 """
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
 import socket
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 from contextlib import ExitStack
@@ -139,17 +130,6 @@ class Phone:
         return wait_for(lambda: all(n.casefold() in self.text().casefold() for n in needles) and self.text(),
                         f"page to show {needles!r}", timeout)
 
-    def banner_shown(self) -> bool:
-        return bool(self.js("document.getElementById('banner').classList.contains('show')"))
-
-    def type_name_and_join(self, name: str):
-        self.wait_text("Join the party")
-        self.js(f"""(() => {{
-            const input = document.querySelector('input[name=name]');
-            input.value = {json.dumps(name)};
-            document.querySelector('form').requestSubmit();
-        }})()""")
-
     def tap(self, label: str):
         found = self.js(f"""(() => {{
             const b = [...document.querySelectorAll('button')].find(b => b.innerText.trim() === {json.dumps(label)});
@@ -157,62 +137,3 @@ class Phone:
             return !!b;
         }})()""")
         assert found, f"no button labelled {label!r}"
-
-
-def main() -> int:
-    chromium = (sys.argv[1] if len(sys.argv) > 1 else None) or next(
-        (c for c in ("chromium", "chromium-browser", "google-chrome") if shutil.which(c)), None)
-    if not chromium:
-        print("Chromium not found. Pass its path: tools/smoke.py /path/to/chromium")
-        return 2
-
-    work = Path(tempfile.mkdtemp(prefix="gm-smoke-"))
-    server = Server(free_port(), work / "data")
-    browser = None
-    try:
-        server.start()
-        base = f"http://127.0.0.1:{server.port}"
-        code = json.load(urllib.request.urlopen(f"{base}/api/info"))["room_code"]
-        browser = Browser(chromium, free_port(), work)
-
-        a = browser.new_phone(f"{base}/?code={code}")
-        a.type_name_and_join("Avery")
-        a.wait_text("You're in", "Avery")
-        print("ok  phone A joined")
-
-        a.reload()
-        a.wait_text("You're in", "Avery")
-        print("ok  refresh keeps phone A in")
-
-        server.stop()
-        wait_for(a.banner_shown, "the Reconnecting banner")
-        print("ok  server down: phone A shows Reconnecting")
-        server.start()
-        wait_for(lambda: not a.banner_shown(), "phone A to reconnect", timeout=30)
-        a.wait_text("You're in", "Avery")
-        print("ok  server back: phone A reconnected by itself as Avery")
-
-        b = browser.new_phone(f"{base}/?code={code}")
-        b.type_name_and_join("avery")
-        b.wait_text("is already here. Is that you?")
-        print("ok  phone B with the same name is asked 'Is that you?'")
-
-        b.tap("Yes, that's me")
-        b.wait_text("You're in", "Avery")
-        a.wait_text("Signed out")
-        print("ok  phone B rejoined as Avery; phone A was signed out")
-
-        print("\nAll good.")
-        return 0
-    except AssertionError as err:
-        print(f"FAIL  {err}")
-        return 1
-    finally:
-        if browser:
-            browser.close()
-        server.stop()
-        shutil.rmtree(work, ignore_errors=True)
-
-
-if __name__ == "__main__":
-    sys.exit(main())

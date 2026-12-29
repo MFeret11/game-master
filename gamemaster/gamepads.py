@@ -25,11 +25,13 @@ from pathlib import Path
 INPUT_DIR = Path("/dev/input")
 SYS_INPUT = Path("/sys/class/input")
 RESCAN_SECONDS = 2.0                 # how often to look for controllers plugged in later
+HOLD_SECONDS = 90.0                  # keeping the controllers to ourselves ends by itself after this long
 STICK_THRESHOLD = 0.6                # how far a stick must move to count as a direction
 
 EVENT = struct.Struct("llHHi")       # struct input_event on 64-bit Linux
 EV_KEY, EV_ABS = 0x01, 0x03
 BTN_SOUTH = 0x130                    # the A button: only gamepads have it
+EVIOCGRAB = 0x40044590               # ioctl: only this program hears the device (until it lets go, or ends)
 
 # Linux key code -> standard gamepad button number
 BUTTONS = {
@@ -134,6 +136,7 @@ class Gamepads:
         self.pads: dict[str, Pad] = {}       # "event18" -> Pad
         self.loop: asyncio.AbstractEventLoop | None = None
         self.task: asyncio.Task | None = None
+        self.holding: asyncio.TimerHandle | None = None   # while no other program hears the controllers
 
     def start(self) -> None:
         self.loop = asyncio.get_running_loop()
@@ -144,6 +147,24 @@ class Gamepads:
             self.task.cancel()
         for event_name in list(self.pads):
             self._close(event_name)
+
+    def hold(self, on: bool) -> None:
+        """Keep every press to ourselves, also from controllers turned on meanwhile.
+
+        While the screens change hands around a game, the Batocera menu runs for a moment
+        underneath, and a press would open whatever is selected there (batocera/gm-chain).
+        """
+        if self.holding:
+            self.holding.cancel()
+        self.holding = self.loop.call_later(HOLD_SECONDS, self.hold, False) if on else None
+        for pad in self.pads.values():
+            self._grab(pad, on)
+
+    def _grab(self, pad: Pad, on: bool) -> None:
+        try:
+            fcntl.ioctl(pad.fd, EVIOCGRAB, int(on))
+        except OSError:            # another program has it, or it was unplugged just now
+            pass
 
     def snapshot(self) -> dict:
         return {"type": "pads", "pads": [
@@ -183,6 +204,8 @@ class Gamepads:
             except OSError:
                 pass
         self.pads[event_name] = pad
+        if self.holding:
+            self._grab(pad, True)
         self.loop.add_reader(fd, self._read, event_name)
         self._changed()
 

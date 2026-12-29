@@ -246,7 +246,8 @@ def test_a_game_that_never_started_is_not_crossed_off(tmp_path, monkeypatch):
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is False
         assert roulette.last_category(data) is None
         # Next time it starts, it counts.
-        c.post("/api/roulette/play", json={"category": 0, "game": 0})
+        c.post("/api/roulette/back?here=true")
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 200
         (data / "started").touch()
         assert c.get("/api/roulette").json()["categories"][0]["games"][0]["played"] is True
         assert roulette.last_category(data) == "Racing"
@@ -279,7 +280,46 @@ def test_gm_chain_forgets_a_game_that_could_not_start(tmp_path):
     subprocess.run(["bash", "-c", f'STARTED="$1"; {forget}\nforget', "_", str(tmp_path / "started")], check=True)
     assert [f.name for f in tmp_path.iterdir()] == ["played.json"]
     subprocess.run(["bash", "-c", f'STARTED=""; {forget}\nforget'], check=True, cwd=tmp_path)   # no file given: nothing to do
-    assert script.count("\n    forget\n") == 1 and "gave up\"; forget; exit 1" in script
+    assert script.count("\n    forget\n") == 1
+
+
+def test_a_hand_off_keeps_the_page_and_leaves_the_buttons_to_the_game(tmp_path, monkeypatch):
+    """The launcher steps aside instead of closing, and until the game is over the page
+    behind it hears nothing from the controllers."""
+    monkeypatch.setenv("GM_CHALLENGES", str(make_folder(tmp_path)))
+    monkeypatch.setenv("GM_CHAIN", "/bin/true")
+    monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))
+    monkeypatch.setenv("GM_GAMEPADS", "1")
+    monkeypatch.setattr(roulette, "start_game", lambda chain, game, back, flag: None)
+
+    def greeting(c):
+        with c.websocket_connect("/ws") as tv:
+            kinds = []
+            while (kind := tv.receive_json()["type"]) != "phones":
+                kinds.append(kind)
+            return kinds
+
+    with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("192.168.1.9", 5000)) as phone:
+        assert phone.post("/api/roulette/back").status_code == 403
+    with TestClient(create_app(data_dir=tmp_path / "data", port=8765), client=("127.0.0.1", 5000)) as c:
+        assert "pads" in greeting(c)
+        c.post("/api/roulette/play", json={"category": 0, "game": 0})
+        launcher = (Path(__file__).resolve().parent.parent / "batocera" / "launch.sh").read_text()
+        assert f'"{(tmp_path / "quit").read_text()}" ]' in launcher      # the word the launcher looks for
+        assert "pads" not in greeting(c)
+        with c.websocket_connect("/ws") as tv:
+            c.post("/api/roulette/back")
+            assert any(tv.receive_json()["type"] == "get_ready" for _ in range(8))
+        assert "pads" not in greeting(c)                                 # the game is still on
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 409
+        c.post("/api/roulette/back?here=true")
+        assert "pads" in greeting(c)
+        # The page is back, but the last game is still shutting down: the next one waits for it.
+        monkeypatch.setenv("GM_WAITING_FILE", str(tmp_path / "waiting"))
+        (tmp_path / "waiting").write_text("launcher")
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).json()["error"] == "one_moment"
+        (tmp_path / "waiting").unlink()
+        assert c.post("/api/roulette/play", json={"category": 0, "game": 0}).status_code == 200
 
 
 def test_start_fresh_is_console_only_and_forgets_everything(tmp_path, monkeypatch):

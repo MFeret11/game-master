@@ -39,3 +39,31 @@ def test_a_controller_that_wakes_up_with_a_new_number_is_the_same_one(tmp_path, 
     assert ids[4] == ids[9]                                  # the same receiver, plugged in at the same place
     assert len({ids[n] for n in (4, 5, 6, 7, 8)}) == 5       # two receivers, two Bluetooth pads, one with no address
     assert ids[8] == "event8"
+
+
+def test_holding_keeps_new_controllers_too_and_ends_by_itself(monkeypatch):
+    """While the console's menu runs under the page, no other program may hear a press."""
+    grabs = {}
+    monkeypatch.setattr(gamepads.fcntl, "ioctl", lambda fd, request, on: grabs.__setitem__(fd, on))
+    monkeypatch.setattr(gamepads, "HOLD_SECONDS", 0.03)
+
+    async def run():
+        async def send(message):
+            pass
+
+        pads = gamepads.Gamepads(send)
+        pads.loop = asyncio.get_running_loop()
+        pads.pads = {"event1": gamepads.Pad("One", fd=11)}
+        pads.hold(True)
+        assert grabs == {11: 1}
+        late = gamepads.Pad("Two", fd=12)
+        if pads.holding:                         # as _open does for one turned on meanwhile
+            pads._grab(late, True)
+        pads.pads["event2"] = late
+        await asyncio.sleep(0.08)
+        assert grabs == {11: 0, 12: 0} and not pads.holding
+        pads.hold(True)
+        pads.hold(False)
+        assert grabs == {11: 0, 12: 0} and not pads.holding
+
+    asyncio.run(run())

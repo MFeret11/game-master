@@ -13,8 +13,7 @@ const STALE_MS = 12000;     // on waking: a ping and its answer should have come
 const DEAD_MS = 25000;
 
 export class Live {
-  constructor({ token = null, onMessage, onStatus }) {
-    this.token = token;
+  constructor({ onMessage, onStatus }) {
     this.onMessage = onMessage;
     this.onStatus = onStatus || (() => {});
     this.version = -1;
@@ -50,12 +49,6 @@ export class Live {
     return this.ws && this.ws.readyState === WebSocket.OPEN;
   }
 
-  setToken(token) {
-    this.token = token;
-    this.version = -1;
-    this.reconnectNow();
-  }
-
   reconnectNow() {
     clearTimeout(this.timer);
     clearInterval(this.heartbeat);
@@ -69,8 +62,7 @@ export class Live {
 
   open() {
     const scheme = location.protocol === "https:" ? "wss:" : "ws:";
-    const query = this.token ? `?token=${encodeURIComponent(this.token)}` : "";
-    const ws = new WebSocket(`${scheme}//${location.host}/ws${query}`);
+    const ws = new WebSocket(`${scheme}//${location.host}/ws`);
     this.ws = ws;
     ws.onopen = () => {
       this.attempt = 0;

@@ -1,174 +1,273 @@
-# Game Master starter library (SPEC §5.2).
+# Game Master starter list (SPEC §5.2): generic party games to get going.
 #
-# Generic party games to get going. Your group's own list goes in
-# data/games.yaml (same format, never committed); if that file exists, it's
-# used instead of this one on first start.
+# Your group's own list goes in data/games.yaml (same format, never committed). If that
+# file exists, it's used instead of this one.
 #
 # Check a file:  uv run python -m gamemaster.library check games/starter.yaml
 #
-# Fields
-#   name        Shown on the TV.
-#   rules       One-line reminder, shown on the TV when the game is drawn.
-#   decided_by  played  - the players report who won
-#               judged  - performed at the end-of-round showcase, everyone else votes
-#               room    - the room shouts it out, anyone taps the winner
-#   energy      hype | medium | chill   (for the night's setlist)
-#   size        big (team vs team, room split) | small (1v1, 2v2, groups, free-for-all)
-#   showdown    true if it's a good final-showdown game
-#   formats     Which matchups the game allows. kind is one of:
-#                 nvn        1v1, 2v2, ... per_side: [min, max] players per side
-#                 split      the whole room splits into sides
-#                 team       the night's teams, head to head
-#                 all_teams  every team at once
-#                 ffa        free-for-all
-#                 creative   everyone (or every team) enters, judged
-#               players: [min, max] limits the whole game (only 8 balloons, ...)
-#   versions    Rule versions. The one marked default (or the first) is used
-#               unless someone switches it. Non-drinking goes first.
+#   name     on the TV, 28 letters at most
+#   rule     one sentence, 60 letters at most
+#
+# A group game (the whole room, team against team):
+#   group    true
+#   sides    2 if it only works with two sides (with three or four teams the room splits in two)
+#   opener   true for the game that starts the night
+#
+# A challenge (a few people at a time):
+#   play     which matches suit it: 1v1, 2v2, 3v3, 2v2v2, free-for-all. About five are drawn a
+#            round, mostly the team kinds, so list as many as make sense.
+#   judged   true if three judges vote on it
+#   when     early (writing, math, anything sharp or with running) or late (silly and easy)
+#
+# Any game:
+#   opens    our own games, which open on the TV: survey (Household Quarrel), peril, roulette (the Cabinet)
+#   place    where to play it
+#   bag      the numbered bag with what it needs, if you packed one
+#   show     prompts for the TV; one is picked when the game gets the whole screen
+#   secret   the same, but only on the tablet: an answer, a word to act out
+#   seconds  a timer
+#   makes    division: a new problem every time, with the answer on the tablet
 
+# Group games -------------------------------------------------------------------
 - name: Flip Cup
-  rules: Drink your cup, then flip it from the table edge until it lands upside down. Next teammate goes.
-  energy: hype
-  size: big
-  showdown: true
-  formats:
-    - kind: team
-    - kind: split
-    - kind: nvn
-      per_side: [1, 4]
-  versions:
-    - name: Water
-      rules: Cups of water (or anything non-alcoholic).
-      default: true
-    - name: Classic
-      rules: Beer, the old way.
-  notes: The default setlist pins this as the round 1 opener.
+  rule: "Team relay: empty it, flip it, next."
+  group: true
+  opener: true
+
+- name: Household Quarrel
+  rule: Guess the most popular answers.
+  group: true
+  sides: 2
+  opens: survey
+
+- name: Peril
+  rule: The quiz board.
+  group: true
+  opens: peril
+
+- name: Try That On for Size
+  rule: "Improv, one from each team at a time."
+  group: true
 
 - name: Cup Pong
-  rules: Take turns throwing ping pong balls into the other side's cups. First to clear the other side wins.
-  energy: hype
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 2]
-    - kind: team
-    - kind: split
-  versions:
-    - name: Water
-      rules: Water in the cups. Sink one and the other side removes it.
-      default: true
-    - name: Classic
-      rules: Beer in the cups.
-
-- name: Pass the Orange
-  rules: Pass an orange down the line chin to neck. No hands. Drop it and it goes back to the start.
-  energy: hype
-  size: big
-  formats:
-    - kind: team
-    - kind: split
-
-- name: Balloon Stomp
-  rules: Everyone ties a balloon to their ankle. Pop the others, protect yours. Last balloon standing wins.
-  energy: hype
-  size: small
-  showdown: true
-  formats:
-    - kind: ffa
-      players: [3, 20]
-    - kind: nvn
-      per_side: [1, 1]
-
-- name: Junk in the Trunk
-  rules: A tissue box full of ping pong balls is strapped to your back. Shake them all out. No hands.
-  energy: hype
-  size: small
-  showdown: true
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
-    - kind: ffa
-      players: [3, 6]
-
-- name: Perfection
-  rules: Fit every shape into the board before it pops. Take turns. Finish faster, or get more pieces in before the pop.
-  energy: medium
-  size: small
-  showdown: true
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
-    - kind: ffa
-      players: [3, 6]
-
-- name: Kids' Puzzle Race
-  rules: A big children's floor puzzle, about 20 pieces, two minutes. Finish first, or have the most pieces placed at the buzzer.
-  energy: medium
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 3]
+  rule: The whole team shoots.
+  group: true
+  sides: 2
 
 - name: Charades
-  rules: Act it out, no talking. Your team guesses. Most correct in the time limit wins.
-  energy: medium
-  size: big
-  formats:
-    - kind: team
-    - kind: split
+  rule: Two minutes a turn.
+  group: true
 
-- name: Coin Flip
-  rules: Best of five. Call it in the air.
-  energy: chill
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
+- name: Pass the Orange
+  rule: "Neck to neck, no hands."
+  group: true
 
-- name: Blind Portrait
-  rules: Draw your opponent without looking at the paper. Two minutes. The room votes at the showcase.
-  decided_by: judged
-  energy: chill
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
+- name: Thumper
+  rule: "Keep the beat, don't miss your sign."
+  group: true
+
+# Challenges --------------------------------------------------------------------
+
+- name: Paper Airplane
+  rule: One throw each. Farthest wins.
+  play: [1v1, free-for-all]
 
 - name: Short Story
-  rules: Write a short story in ten minutes, then read it out loud at the showcase.
-  decided_by: judged
-  energy: chill
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
-    - kind: creative
+  rule: "Five minutes to write, then read it out."
+  play: [1v1, free-for-all]
+  judged: true
+  when: early
+  show: [The Last Ferry, What the Dog Knew, Locked in the Aquarium, The Wrong Suitcase, Nobody Told Grandma]
+  seconds: 300
 
-- name: Poem
-  rules: Write a poem in ten minutes, then perform it at the showcase.
-  decided_by: judged
-  energy: chill
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 2]
-    - kind: creative
+- name: Mental Division
+  rule: No paper. First right answer wins.
+  play: [1v1]
+  when: early
+  makes: division
 
-- name: Self-Portrait
-  rules: Draw yourself in five minutes. Unveil it at the showcase.
-  decided_by: judged
-  energy: chill
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
-    - kind: creative
+- name: Pencil Sharpening
+  rule: New pencil down to the eraser.
+  play: [1v1, free-for-all]
+
+- name: Dance Contest
+  rule: One song. Leave it all out there.
+  play: [1v1, 2v2, 3v3, 2v2v2, free-for-all]
+  judged: true
+  seconds: 60
+
+- name: Blind Portrait
+  rule: Draw them without looking at the paper.
+  play: [1v1]
+  judged: true
+  seconds: 60
+
+- name: Spelling Bee
+  rule: Miss a word and you're out.
+  play: [1v1, free-for-all]
+  when: early
+  secret: [rhythm, bureaucracy, onomatopoeia, mischievous, chrysanthemum, liaison, conscientious, silhouette]
+
+- name: Balloon Pop
+  rule: Blow it up until it bursts.
+  play: [1v1, free-for-all]
 
 - name: Rap Battle
-  rules: Thirty seconds each, two rounds, no prep. The room votes.
-  decided_by: judged
-  energy: hype
-  size: small
-  formats:
-    - kind: nvn
-      per_side: [1, 1]
+  rule: Thirty seconds each.
+  play: [1v1]
+  judged: true
+  show: [Airport food, Your high school, The other person's shoes, Parallel parking]
+  seconds: 30
+
+- name: Kids' Puzzle
+  rule: First to finish the puzzle.
+  play: [1v1, 2v2, 3v3, 2v2v2]
+
+- name: Cabinet of Challenge
+  rule: "Pull the arm, play what it lands on."
+  play: [1v1, 2v2, free-for-all]
+  opens: roulette
+
+- name: Staring Contest
+  rule: First to blink loses.
+  play: [1v1]
+  when: late
+
+- name: Cup Stack
+  rule: "Build the pyramid, then take it down."
+  play: [1v1, 2v2, 3v3, 2v2v2]
+
+- name: House of Cards
+  rule: Tallest one standing at the end.
+  play: [1v1, 2v2, 2v2v2, free-for-all]
+
+- name: Sock Toss
+  rule: Most socks in the bucket.
+  play: [1v1, 2v2, 3v3, 2v2v2, free-for-all]
+
+- name: Cracker Whistle
+  rule: "Eat two crackers, then whistle."
+  play: [1v1, free-for-all]
+
+- name: Coin Flip
+  rule: Best of five.
+  play: [1v1]
+  when: late
+
+- name: Worst Joke
+  rule: "The bigger the groan, the better."
+  play: [1v1, free-for-all]
+  judged: true
+
+- name: Lip Sync
+  rule: "One verse, full commitment."
+  play: [1v1, 2v2, 3v3, 2v2v2]
+  judged: true
+  seconds: 60
+
+- name: One-Hand Shoelace
+  rule: Tie your shoe with one hand.
+  play: [1v1, free-for-all]
+
+- name: Hum That Tune
+  rule: Hum it until your partner gets it.
+  play: [2v2, 2v2v2]
+  secret: [Jingle Bells, Happy Birthday, Auld Lang Syne, "Twinkle, Twinkle, Little Star", Row Your Boat]
+  seconds: 60
+
+- name: Paper Mummy
+  rule: Wrap your partner head to toe.
+  play: [2v2, 2v2v2]
+
+- name: Cookie Face
+  rule: "Forehead to mouth, no hands."
+  play: [1v1, free-for-all]
+
+- name: Penny Stack
+  rule: Tallest stack in one minute.
+  play: [1v1, free-for-all]
+  when: early
+  seconds: 60
+
+- name: Movie Pitch
+  rule: Sell us the worst movie ever.
+  play: [1v1, 2v2, 3v3, 2v2v2]
+  judged: true
+  show: [Submarine Wedding, The Quiet Plumber, Goose Lawyer, "Two Dads, One Kayak"]
+  seconds: 60
+
+- name: Rock Paper Scissors
+  rule: Best of seven.
+  play: [1v1, free-for-all]
+  when: late
+
+- name: Alphabet Backwards
+  rule: Fastest to A wins.
+  play: [1v1]
+  when: early
+
+- name: Tongue Twister
+  rule: "Five times fast, no slips."
+  play: [1v1, free-for-all]
+  when: early
+  show: [Unique New York, "Red lorry, yellow lorry", She sells seashells by the seashore, "Irish wristwatch, Swiss wristwatch"]
+
+- name: Napkin Basketball
+  rule: Ten shots each.
+  play: [1v1, 2v2, 3v3, 2v2v2, free-for-all]
+
+- name: Evil Laugh
+  rule: Make the room nervous.
+  play: [1v1, free-for-all]
+  judged: true
+  when: late
+
+- name: Fake Cry
+  rule: "First real tear, or the best try."
+  play: [1v1, free-for-all]
+  judged: true
+  when: late
+
+- name: Card Toss
+  rule: Most cards in the hat.
+  play: [1v1, 2v2, 2v2v2, free-for-all]
+
+- name: Longest Note
+  rule: Hold it. No breathing.
+  play: [1v1, free-for-all]
+  when: late
+
+- name: Foil Sculpture
+  rule: Five minutes. The room names the subject.
+  play: [1v1, 2v2, 3v3, 2v2v2]
+  judged: true
+  when: early
+  show: [A lighthouse, Your first car, A very tired horse, The person on your left]
+  seconds: 300
+
+- name: Quarter Spin
+  rule: Longest spin wins.
+  play: [1v1, free-for-all]
+
+- name: Back to Back
+  rule: "Sit down, stand up, no hands."
+  play: [2v2, 2v2v2]
+  when: late
+
+- name: Cotton Ball Relay
+  rule: "Spoon in your mouth, no hands."
+  play: [2v2, 3v3, 2v2v2]
+
+- name: Blanket Flip
+  rule: Turn it over without stepping off.
+  play: [3v3]
+
+- name: Team Charades
+  rule: One minute a side.
+  play: [2v2, 3v3, 2v2v2]
+  secret: [Walking a huge dog, Losing a contact lens, Assembling a crib, Getting a parking ticket, Teaching a cat to swim]
+  seconds: 60
+
+- name: Straw Pass
+  rule: "Pass the cup down the line, straws only."
+  play: [3v3, 2v2v2]

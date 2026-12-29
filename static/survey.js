@@ -15,6 +15,7 @@ import { showTitle, dismissTitle, TITLES } from "/static/title.js";
 import { phoneBadge, phonesChanged, judgeCard, playersCard, judgeNeeded, judgeOn } from "/static/phones.js";
 import { sounds } from "/static/sounds.js";
 import { gameLogo, winnerScreen } from "/static/brand.js";
+import { backToNight, followNight, fromNight, NIGHT_TITLE_MS } from "/static/from_night.js";
 
 const $ = (id) => document.getElementById(id);
 const TITLE = TITLES.quarrel;
@@ -284,6 +285,7 @@ const live = new Live({
       return;
     }
     if (msg.type !== "state") return;
+    followNight(msg.state, "survey", live);
     const before = game;
     game = msg.state.survey;
     if (!game) setUpFirstGame();
@@ -304,6 +306,7 @@ const live = new Live({
 });
 live.start();
 showTitle(TITLE);
+if (fromNight) setTimeout(dismissTitle, NIGHT_TITLE_MS);
 
 // Game controllers ---------------------------------------------------------------
 
@@ -323,8 +326,9 @@ setupGamepads({
   onTeams: () => {},
   judgeOn,
   onChangeJudge: () => live.send({ type: "change_judge" }),
-  canQuit: () => canQuit,
+  canQuit: () => canQuit || fromNight,
   onQuit: async () => {
+    if (fromNight) return backToNight();
     showToast("Closing Game Master…", 10000);
     await fetch("/api/quit", { method: "POST" }).catch(() => {});
   },

@@ -1,8 +1,8 @@
 """The web server: pages, a small HTTP API, and one WebSocket per screen.
 
 Screens connect to /ws. The server sends a full snapshot on connect and after
-every change; screens just redraw. A phone sends its token on connect, so a
-refresh, a locked phone or a dropped Wi-Fi comes back exactly where it was.
+every change; screens just redraw. So a refresh, a locked phone or a dropped
+Wi-Fi comes back exactly where it was.
 """
 
 from __future__ import annotations
@@ -23,15 +23,17 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import clues, peril, library, party, roulette, survey, team_names
-from .gamepads import Gamepads
+from . import clues, library, night, night_games, party, peril, roulette, survey, team_names
 from .db import connect
+from .gamepads import Gamepads
+from .music import Music
 from .netinfo import lan_ip
 
 ROOT = Path(__file__).resolve().parent.parent
 QUIET_SECONDS = 25.0    # a phone page pings every 10 s: quiet for this long, and it's asleep or gone
 SWEEP_SECONDS = 5.0     # how often to look for phones that went quiet
 SEND_SECONDS = 2.0      # a screen that takes longer than this to take a message has gone
+HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
 STATIC = ROOT / "static"
 STARTER = ROOT / "games" / "starter.yaml"
 
@@ -54,7 +56,6 @@ def html_page(name: str, version: str) -> HTMLResponse:
 @dataclass(eq=False)
 class Screen:
     ws: WebSocket
-    player_id: int | None = None
     judge: bool = False                     # the judge's phone
     heard: float = field(default_factory=time.monotonic)   # its last message
     buzzer: tuple[str, int] | None = None   # a phone buzzer: (game, team), e.g. ("survey", 2)
@@ -122,14 +123,6 @@ class Hub:
         self.changing_judge = True
         await self.broadcast_phones()
 
-    async def sign_out(self, player_id: int, message: dict) -> None:
-        """Tell a player's other phones their token no longer works, then close them."""
-        for screen in [s for s in self.screens if s.player_id == player_id]:
-            await self.send(screen, message)
-            self.screens.discard(screen)
-            with contextlib.suppress(Exception):
-                await screen.ws.close(code=4001)
-
 
 class RoulettePlay(BaseModel):
     category: int   # index into the roulette's categories
@@ -138,14 +131,19 @@ class RoulettePlay(BaseModel):
     format: str | None = None    # the challenge it was picked for (roulette.FORMATS)
 
 
-class JoinBody(BaseModel):
-    name: str
-    code: str
-
-
-class RejoinBody(BaseModel):
-    player_id: int
-    code: str
+class NightBody(BaseModel):
+    action: str
+    at: int | None = None            # the step of the night it was tapped on (night.py)
+    player: int | None = None        # an index into the night's players
+    match: int | None = None         # an index into the wave's matches
+    side: int | None = None          # an index into a match's or a group game's sides
+    team: int | None = None          # an index into the night's teams
+    count: int | None = None         # how many teams, or rounds
+    name: str | None = None          # a player's, a team's or a game's
+    rule: str | None = None          # for add_game, like the next three
+    play: list[str] | None = None
+    judged: bool | None = None
+    group: bool | None = None
 
 
 class PerilBody(BaseModel):
@@ -178,17 +176,27 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     data_dir = Path(data_dir or os.environ.get("GM_DATA", ROOT / "data"))
     port = port or int(os.environ.get("GM_PORT", "8000"))
     conn = connect(data_dir / "gamemaster.db")
-    library.seed_if_empty(conn, data_dir, STARTER)
     hub = Hub()
     version = static_version()   # read once: an update means a restart
     clue_db: dict = {}               # opened on first use; may download the clues first
     clue_lock = asyncio.Lock()
     # The Household Quarrel questions, read once (a bad file stops the server with the reason).
     question_bank = survey.load_questions(data_dir)
+    # The night's games list. Read again for each new night; checked now for the same reason.
+    games_list = lambda: library.read_file(library.own_or_starter(data_dir, STARTER))
+    games_list()
+    own_song = data_dir / "song.mp3"   # the group's "come sit down" song, if it has one
 
     # On a console (batocera/launch.sh sets GM_GAMEPADS=1) the server reads the
     # game controllers itself and sends them to the TV page; see gamepads.py.
-    pads = Gamepads(hub.broadcast) if os.environ.get("GM_GAMEPADS") == "1" else None
+    # Not while the Cabinet's game is being played: the page waits behind it, and
+    # would take the players' buttons for its own.
+    async def send_pads(message: dict) -> None:
+        if not app.state.away:
+            await hub.broadcast(message)
+
+    pads = Gamepads(send_pads) if os.environ.get("GM_GAMEPADS") == "1" else None
+    music = Music() if os.environ.get("GM_MUSIC") == "1" else None
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
@@ -204,11 +212,14 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                 await warming
         if pads:
             await pads.stop()
+        if music:
+            await music.stop()
 
     app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.conn = conn
     app.state.hub = hub
-    app.state.on_tv = None   # "peril", "survey" or "roulette": the page the TV opened last
+    app.state.on_tv = None   # "night", "peril", "survey" or "roulette": the page the TV opened last
+    app.state.away = False   # a game picked in the Cabinet has the TV, and the page waits behind it
 
     def the_party():
         return party.current_party(conn)
@@ -216,13 +227,14 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     def base_url() -> str:
         return (os.environ.get("GM_PUBLIC_URL") or f"http://{lan_ip()}:{port}").rstrip("/")
 
-    def join_url() -> str:
-        return f"{base_url()}/?code={the_party()['room_code']}"
+    def night_view(party_id: int) -> dict | None:
+        now = night.view(conn, party_id, own_song.exists())
+        return now and {**now, "opened": night_games.result(conn, party_id, now["opened"])}
 
     def state() -> dict:
         party_id = the_party()["id"]
-        return {**party.snapshot(conn, party_id), "on_tv": app.state.on_tv, "peril": peril.view(conn, party_id),
-                "survey": survey.view(conn, party_id)}
+        return {**party.snapshot(conn, party_id), "on_tv": app.state.on_tv, "night": night_view(party_id),
+                "peril": peril.view(conn, party_id), "survey": survey.view(conn, party_id)}
 
     async def put_on_tv(name: str) -> None:
         app.state.on_tv = name
@@ -249,11 +261,14 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # Pages ------------------------------------------------------------------
 
     @app.get("/", include_in_schema=False)
-    def phone_page():
-        return html_page("phone.html", version)
+    def remote_page():   # the tablet by the TV, and any phone
+        return html_page("remote.html", version)
 
     @app.get("/tv", include_in_schema=False)
-    def tv_page():
+    async def tv_page():
+        if not night.current(conn, the_party()["id"]):
+            night.start_new(conn, the_party()["id"], games_list())
+        await put_on_tv("night")
         return html_page("tv.html", version)
 
     # Opening a game on the TV also turns the judge's phone to it.
@@ -288,7 +303,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     async def qr_code(to: str = "join"):
         # Made locally, no web service.
         url = {"buzz": f"{base_url()}/buzz", "survey-buzz": f"{base_url()}/buzz?game=survey",
-               "judge": f"{base_url()}/judge"}.get(to) or join_url()
+               "judge": f"{base_url()}/judge"}.get(to) or f"{base_url()}/"
         buf = io.BytesIO()
         segno.make(url, error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
@@ -297,8 +312,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.get("/api/info")
     async def info(request: Request):
-        p = the_party()
-        return {"room_code": p["room_code"], "join_url": join_url(), "buzz_url": f"{base_url()}/buzz",
+        return {"join_url": f"{base_url()}/", "buzz_url": f"{base_url()}/buzz",
                 "judge_url": f"{base_url()}/judge",
                 "survey_buzz_url": f"{base_url()}/buzz?game=survey",
                 "can_quit": can_quit(request)}
@@ -378,11 +392,41 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             picked = game.versions[body.version] if game.versions else game
         except (IndexError, TypeError):   # TypeError: a series with no version picked
             return JSONResponse({"error": "no_game", "message": "That game is gone."}, 404)
+        # The last game may still be shutting down, out of sight, and this one can only start after it.
+        waiting = os.environ.get("GM_WAITING_FILE")
+        if app.state.away or (waiting and Path(waiting).exists()):
+            return JSONResponse({"error": "one_moment", "message": "One moment…"}, 409)
         fmt = body.format if body.format in roulette.FORMATS else None
         started = roulette.begin_play(data_dir, category, game, picked, fmt)   # crossed off once it starts
         roulette.start_game(chain, picked, os.environ.get("GM_RETURN_ROM"), started)
-        Path(quit_file).touch()   # close this screen; gm-chain starts the game once it's gone
+        app.state.away = True
+        # The launcher steps aside for the game, and leaves this server and the page running behind it.
+        Path(quit_file).write_text(HAND_OFF)
         return {"ok": True, "name": picked.name}
+
+    @app.post("/api/roulette/back")
+    async def roulette_back(request: Request, here: bool = False):
+        """From gm-chain and launch.sh. here: the game's window has closed, and the page is on
+        the TV again. Otherwise the game has the TV: the page starts over behind it."""
+        if not can_quit(request):
+            return JSONResponse({"error": "no_back", "message": "Only the console can say so."}, 403)
+        app.state.away = not here
+        if here:
+            await hub.broadcast({"type": "here"})
+            if pads:
+                await hub.broadcast(pads.snapshot())
+        else:
+            await hub.broadcast({"type": "get_ready"})
+        return {"ok": True}
+
+    @app.post("/api/roulette/hold")
+    async def roulette_hold(request: Request, on: bool = False):
+        """From gm-chain, while the console's menu runs underneath: only the page hears the controllers."""
+        if not can_quit(request):
+            return JSONResponse({"error": "no_hold", "message": "Only the console can say so."}, 403)
+        if pads:
+            pads.hold(on)
+        return {"ok": True}
 
     @app.post("/api/roulette/reset")
     def roulette_reset(request: Request):
@@ -489,47 +533,63 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         """The judge's card: every answer on the board, revealed or not. Never sent to the TV."""
         return {"card": survey.card(conn, the_party()["id"])}
 
-    @app.post("/api/join")
-    async def join(body: JoinBody):
-        p = the_party()
-        try:
-            party.check_code(p, body.code)
-            joined = party.join(conn, p["id"], body.name)
-        except party.ActionError as err:
-            return refused(err, 400 if err.code in ("bad_name", "bad_code") else 409)
-        await changed()
-        return {"player_id": joined.player_id, "token": joined.token}
+    # The night ------------------------------------------------------------------
 
-    @app.post("/api/rejoin")
-    async def rejoin(body: RejoinBody):
-        p = the_party()
+    @app.post("/api/night")
+    async def night_action(body: NightBody):
+        """Every tap on the tablet or a phone, and the TV saying its show is over (SPEC §5)."""
+        party_id = the_party()["id"]
+        args = body.model_dump(exclude={"action", "at"})
         try:
-            party.check_code(p, body.code)
-            joined = party.rejoin(conn, p["id"], body.player_id)
+            if body.action == "new":
+                night.start_new(conn, party_id, games_list())
+            elif body.action == "open":
+                await open_game(party_id, body.at, body.match)
+            else:
+                if body.action == "call_back" and own_song.exists():
+                    args["song"] = night.SONG_SECONDS
+                night.act(conn, party_id, body.action, body.at, **args)
+        except clues.CluesMissing as err:
+            return JSONResponse({"error": "no_clues", "message": str(err)}, 503)
         except party.ActionError as err:
-            return refused(err, 400 if err.code == "bad_code" else 404)
-        await hub.sign_out(joined.player_id, {"type": "signed_out"})
+            return refused(err)
+        except ValueError as err:   # the games list was edited, and has a mistake in it
+            return JSONResponse({"error": "bad_games", "message": str(err)}, 409)
         await changed()
-        return {"player_id": joined.player_id, "token": joined.token}
+        return {"ok": True}
+
+    async def open_game(party_id: int, at: int | None, match: int | None) -> None:
+        """Put one of our games on the TV, with the night's sides as its teams."""
+        _, now = night.current(conn, party_id) or (None, None)
+        if not now or (at is not None and at != now["at"]):
+            raise party.ActionError("The night has moved on.", "moved_on")
+        game = night_games.wants(now, match)
+        clue_db_ready = await clue_conn() if game == "peril" else None
+        game_id = night_games.set_up(conn, clue_db_ready, party_id, game, now["sides"])
+        night.act(conn, party_id, "opened", now["at"], game=game, game_id=game_id)
+
+    @app.get("/api/night/secret")
+    async def night_secret():
+        """An answer, or a word to act out: only the tablet asks for it."""
+        return {"secret": night.secret(conn, the_party()["id"])}
+
+    @app.get("/api/night/song")
+    def night_song():
+        if not own_song.exists():
+            return JSONResponse({"error": "no_song"}, 404)
+        return FileResponse(own_song, media_type="audio/mpeg")
 
     # Live updates -----------------------------------------------------------------
 
     @app.websocket("/ws")
-    async def live(ws: WebSocket, token: str | None = None):
+    async def live(ws: WebSocket):
         await ws.accept()
         p = the_party()
         screen = Screen(ws)
-        if token:
-            me = party.player_for_token(conn, p["id"], token)
-            if me is None:
-                # Old token: a new party, or someone rejoined as this player.
-                await hub.send(screen, {"type": "unknown_token"})
-            else:
-                screen.player_id = me["id"]
         hub.screens.add(screen)
-        await hub.send(screen, {"type": "hello", "you": screen.player_id})
+        await hub.send(screen, {"type": "hello"})
         await hub.send(screen, {"type": "state", "state": state()})
-        if pads:
+        if pads and not app.state.away:
             await hub.send(screen, pads.snapshot())
         await hub.send(screen, hub.phones())
         try:
@@ -549,6 +609,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
                     screen.judge = True   # the TV shows the judge is here, and offers the code again if they drop
                     hub.changing_judge = False
                     await hub.broadcast_phones()
+                elif message.get("type") == "music":
+                    # The TV says how loud the playlist should be; only the console's own screen may.
+                    if music and ws.client and ws.client.host in ("127.0.0.1", "::1"):
+                        music.fade_to(int(message.get("level") or 0))
                 elif message.get("type") == "change_judge":
                     await hub.change_judge()
                 elif message.get("type") == "buzz":

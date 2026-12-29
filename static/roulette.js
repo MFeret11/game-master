@@ -41,11 +41,13 @@
 import { h, Live } from "/static/live.js";
 import { sounds } from "/static/sounds.js";
 import { cabinet, pullStick, HELP } from "/static/cabinet.js";
+import { backToNight, followNight, fromNight } from "/static/from_night.js";
 
 const AUTO_PLAY_S = 10;
 const AUTO_PLAY_SERIES_S = 20;  // longer for a series, to choose which game
 const SPIN_MS = 5000;
 const FAST_SPIN = 3;             // holding A while a reel spins runs it this many times faster
+const SHUTTING_DOWN_TRIES = 60;  // four a second: how long to wait for the last game to be gone
 const RESPINS = 2;               // spins again allowed on each reel (refilled when the reel refills)
 const MIN_ROWS = 24;              // names that pass the bar at least, before slowing onto the winner
 const LAPS = 3;                  // ...or this many times round a short list, whichever is more
@@ -874,10 +876,17 @@ async function play() {
   toast(`Starting ${v === null ? g.name : g.versions[version].name}…`, 20000);
   sounds.lockIn();
   try {
-    const r = await fetch("/api/roulette/play", {
+    if (fromNight) await backToNight();   // after the game, the console comes back to the night's board
+    const ask = () => fetch("/api/roulette/play", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ category: g.category, game: g.game, version: v, format }),
     });
+    let r = await ask();
+    // A quick pick, with the last game still shutting down behind the machine: it's next.
+    for (let tries = 0; r.status === 409 && tries < SHUTTING_DOWN_TRIES; tries++) {
+      await new Promise((again) => setTimeout(again, 250));
+      r = await ask();
+    }
     if (!r.ok) throw new Error((await r.json()).message || "Couldn't start it.");
   } catch (e) {
     starting = false;
@@ -1005,6 +1014,7 @@ async function startFresh() {
 }
 
 async function quit() {
+  if (fromNight) return backToNight();
   toast("Closing Game Master…", 10000);
   await fetch("/api/quit", { method: "POST" }).catch(() => {});
 }
@@ -1083,6 +1093,10 @@ requestAnimationFrame(poll);
 
 const live = new Live({
   onMessage: (msg) => {
+    // Our game has the TV now: start over behind it, so the machine is ready the moment it ends.
+    if (msg.type === "get_ready") return location.reload();
+    if (msg.type === "here") return void wake();   // back on the TV: not dimmed, however long the game was
+    if (msg.type === "state" && !starting) followNight(msg.state, "roulette", live);
     if (msg.type !== "pads") return;
     serverPads = msg.pads;
     // A controller that went off can't let go of its buttons: forget what it held.

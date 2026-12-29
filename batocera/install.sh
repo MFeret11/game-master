@@ -14,7 +14,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
+GAMES=("Game Master Game Night" "Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
 OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown" "Game Master Challenge Roulette" "Game Master Challenge Casino")   # earlier names, removed on update
 THEMES=/userdata/themes
 
@@ -23,6 +23,7 @@ mkdir -p "$GM_HOME/app"
 # Keep data/ (the clues and the party's saved scores) when updating.
 tar -C "$REPO" --exclude=.git --exclude=data --exclude=.venv -cf - . | tar -C "$GM_HOME/app" -xf -
 mkdir -p "$GM_HOME/app/data"
+rm -f "$GM_HOME"/app/static/phone.{js,html} "$GM_HOME/app/batocera/quiet-controllers"   # gone from the app
 chmod +x "$GM_HOME/app/batocera/gm-chain"
 
 echo "Installing the Python libraries..."
@@ -57,6 +58,11 @@ for game in "${GAMES[@]}"; do
   rm -f "$ROMS/$game.sh.keys"   # Hotkey + Start stays as the emergency exit
 done
 cp "$REPO/batocera/gamelist.xml" "$ROMS/gamelist.xml"
+# Spotify's own menu entry, to log in the first time, or for music without the night.
+if flatpak info com.spotify.Client >/dev/null 2>&1; then
+  cp "$REPO/batocera/Spotify.sh" /userdata/roms/ports/Spotify.sh
+  chmod +x /userdata/roms/ports/Spotify.sh
+fi
 cp "$REPO"/batocera/art/games/* "$ROMS/images/"
 
 # The system's own art (logo, background, trophy, description) for the

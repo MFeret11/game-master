@@ -1,6 +1,6 @@
 # Game Master
 
-Runs an annual party night from a laptop plugged into the TV. Everyone joins from their phone by scanning a QR code, Jackbox-style, and then mostly puts the phone away. The app handles the slow parts of the night: drawing games from the hat, picking teams, and keeping score. First up: *Peril!*, our take on the famous quiz game, with real clues and buzzers.
+Runs an annual party night from the TV. Captains draft their teams, then group games and rounds of challenges take turns: the TV draws who plays what, judges vote in secret, breaks end with the same song every time, and the best of each team meet in the final. One tablet by the TV runs the whole night, and anyone can join in from their phone by scanning a code. Two games of our own open right from it: *Peril!*, a quiz with real clues and buzzers, and *Household Quarrel*, a survey game.
 
 The full plan is in [SPEC.md](SPEC.md).
 
@@ -12,25 +12,39 @@ The full plan is in [SPEC.md](SPEC.md).
 
 All the names in these pictures are made up.
 
+![Game Night on the TV: three matches of a challenge round, with the scores on the right](batocera/art/games/night-image.png)
+
 ## How it's built
 
-- **One host page that says what to do.** The judge's phone shows one instruction and one big button at every step, in both games, and Undo always steps back exactly one action. The page keeps the phone awake without https by playing a silent, blank video.
-- **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own, and a laptop restart picks the game up where it was.
-- **One source of truth.** Every action is one SQLite transaction, then every screen (the TV, the judge's phone, phone buzzers) gets a fresh snapshot of the game. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
+- **One source of truth.** Every action is one SQLite transaction, then every screen (the TV, the tablet, the judge's phone, phone buzzers) gets a fresh snapshot. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
+- **The night is one document, and Undo is the copy before.** Each tap saves a new copy of the whole night, so taking a step back never needs its own code, and a restart in the middle of a draw picks up where it was. Scores are counted from the results every time, never stored.
+- **A tap knows which step it was made on.** Two phones tapping at once, or one tapping twice, can't skip a step: the second tap is for a night that has moved on, and is refused.
+- **Secrets stay on the server.** No vote, answer or hidden score is in what the screens get. The tablet asks for an answer separately, and only the one that's on the TV.
+- **The draw decides first, then puts on a show.** The TV reveals a result the server already has, so skipping it, or reloading the page halfway, changes nothing.
+- **One host page that says what to do.** In Peril and Household Quarrel, the judge's phone shows one instruction and one big button at every step, and Undo always steps back exactly one action. The page keeps the phone awake without https by playing a silent, blank video.
+- **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
-- **Hands off to an emulator and back.** Cabinet of Challenge asks the console's game menu to launch the game it landed on, waits for it to end, then brings the cabinet back with that game crossed off.
-- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork (title screens, menu art, the cabinet's splash) is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 172 unit, API and WebSocket tests, plus browser tests that play whole games in headless Chromium: all 20 Peril clues and a full Household Quarrel game, with the TV, the judge's phone, controllers and a phone buzzer.
+- **No waiting around a game.** Cabinet of Challenge hands the TV to an emulator and is back 0.3 seconds after the game's window closes, down from 9 to 13. Its page stays open behind the game, already set for the next one, while the console's own menu works through its steps out of sight ([`batocera/gm-chain`](batocera/gm-chain)).
+- **No build step.** The pages are plain HTML, CSS and JavaScript. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
+- **Tested like a party.** 244 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
 
-## Status
+## Running a night
 
-**Peril is built** (SPEC §6): two to six named teams, a board of five random real categories, buzzers that lock out the slower teams, steals, Double Troubles, a judge who runs it all from a phone, and Final Peril with wagers. The rest of the night runs by hand this year.
+Open `/tv` on the TV (on a console: **Game Night** in the Game Master menu), and `/` on a tablet next to it. Phones can scan the code on the TV: every device shows the same buttons, so nobody needs their own.
 
-**Household Quarrel is built:** two teams guess the most popular answers to survey questions: a buzzer face-off, three strikes and a steal, double and triple points at the end, and sudden death on a tie. The judge runs it from a phone that has the answers.
+1. **Who's here.** Type names on the tablet or a phone. Pick two to four teams, tap the captains or let the TV draw them, then the captains take turns picking.
+2. **Group games and challenges take turns,** with a break after each. Someone is called up to roll, and the TV draws.
+   - A **group game** is team against team. Household Quarrel and Peril open from the tablet with the night's teams already in them, and their winner scores by itself. Games that need two sides work with three or four teams too.
+   - **Challenges** come in two waves, so half the room can watch and judge. The games are drawn first, and the room may veto one. Then the names: mostly partners and small teams. If everyone in a match hates its game, they can re-roll it once.
+3. **Who won?** Tap it. Judged games (a dance, a short story) get three judges, who each tap their name and vote; the TV only says who won.
+4. **Give it the TV** puts one match on the whole screen with what it needs: a division problem, a story title, a timer. Answers show only on the tablet.
+5. **Someone's missing?** The TV draws a stand-in, who gets the point. Under **People**, anyone can skip a round or go home, and latecomers can be added any time.
+6. **The break ends by itself** with the "come sit down" song (your own, if there's a `data/song.mp3`), and the next round starts with whoever is in the room.
+7. **The final:** the top scorer from each team, and anyone tied with them. The room picks the game, and the winner takes the trophy.
 
-**Cabinet of Challenge is built** (console only): pick a kind of video game, pull the arm of a three-reel slot machine (challenge kind, category, game) and play what it stops on. The machine comes back when the game ends.
+**Undo** at the bottom of the tablet takes back the last step, whatever it was, and says which.
 
-**M0 is built:** the TV lobby with a QR code and room code, joining from phones, and staying connected through refreshes, locked phones, Wi-Fi drops and laptop restarts. The game library loads from a YAML file. M1 (the draft, rounds, the hat and scoring) comes later (SPEC §9).
+On a console with the [Spotify](https://flathub.org/apps/com.spotify.Client) Flatpak installed, Game Night opens it in the background and turns the music down for the draws and the song. Log in once by scanning the code it shows (**Spotify** in the console's Ports menu).
 
 ## Playing Peril
 
@@ -81,13 +95,13 @@ On a Batocera console: **Cabinet of Challenge** in the Game Master menu. Any con
    Holding **Select** for 5 seconds starts fresh: every played game comes back, for a new party night.
 4. Quit the game with Hotkey + Start (the card calls Hotkey the center button) and the cabinet comes back for the next challenge. **B** twice on the left reel goes back to Batocera.
 
-The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the cabinet shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain): it waits for the cabinet to close, asks the Batocera menu to start the game (its web API on port 1234), and reopens the cabinet when the game ends. If the game doesn't start, the cabinet comes straight back and the game isn't crossed off. While the screens change hands it lays an empty folder over the menu's music, so the Batocera menu doesn't start a song in the few seconds it shows.
+The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the cabinet shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain), which asks the Batocera menu to start the game (its web API on port 1234). The cabinet stays open behind the game and is back on the TV the moment the game's window closes, ready for the next pick, even while an emulator is still shutting down behind it. If the game doesn't start, it isn't crossed off.
 
 ## Running it (Mac)
 
 1. Get the folder onto the Mac (`git clone`, or download the ZIP).
 2. Double-click **`start.command`**. The first run needs internet: it installs [uv](https://docs.astral.sh/uv/), Python and the libraries, and downloads the quiz-show clues. After that, no internet is needed.
-3. The Peril page opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F).
+3. The night opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F). For just a game, open `/peril` or `/survey` instead.
 4. If macOS asks whether to allow incoming connections, say **Allow**, or phones can't join.
 5. Phones on the same Wi-Fi scan the QR code.
 
@@ -118,7 +132,7 @@ The browser on Batocera can't see controllers (Flatpak hides them), so the serve
 
 ## Your own games
 
-The repo ships a generic starter list in [`games/starter.yaml`](games/starter.yaml). Put your group's own list in `data/games.yaml` (same format). It's used instead of the starter list on first start and is never committed. Check a file with:
+The repo ships a generic starter list in [`games/starter.yaml`](games/starter.yaml), which also explains the format. Put your group's own list in `data/games.yaml`: it's used instead, from the next new night on, and is never committed. Check a file with:
 
 ```sh
 uv run python -m gamemaster.library check data/games.yaml
@@ -128,14 +142,15 @@ uv run python -m gamemaster.library check data/games.yaml
 
 ```sh
 uv sync                                   # install
-GM_PORT=8765 uv run python -m gamemaster  # run (Peril at /peril, buzzers at /buzz, lobby at /tv)
+GM_PORT=8765 uv run python -m gamemaster  # run (the night at /tv, its tablet at /, Peril at /peril, buzzers at /buzz)
 uv run pytest                             # unit + API + WebSocket tests
-uv run python tools/smoke.py              # two phones in headless Chromium
+uv run python tools/smoke_night.py        # a short party: TV, tablet and phone in headless Chromium
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow --with numpy python tools/make_art.py   # the title screens and the other menu art
 uv run --with pillow python tools/casino_art.py   # Cabinet of Challenge's menu art
+uv run --with pillow python tools/night_art.py    # Game Night's menu art
 ```
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.

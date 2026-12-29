@@ -19,16 +19,6 @@ def client(tmp_path):
         yield c
 
 
-def code(client):
-    return client.get("/api/info").json()["room_code"]
-
-
-def join(client, name):
-    res = client.post("/api/join", json={"name": name, "code": code(client)})
-    assert res.status_code == 200, res.text
-    return res.json()
-
-
 def read_until(ws, kind):
     while True:
         msg = ws.receive_json()
@@ -46,60 +36,6 @@ def test_pages_and_qr_are_served(client):
     assert client.get("/static/live.js").status_code == 200
 
 
-def test_join_needs_the_room_code(client):
-    res = client.post("/api/join", json={"name": "Sam", "code": "ZZZZ"})
-    assert res.status_code == 400 and res.json()["error"] == "bad_code"
-
-
-def test_tv_sees_players_join_live(client):
-    with client.websocket_connect("/ws") as tv:
-        assert read_until(tv, "hello")["you"] is None
-        assert read_until(tv, "state")["state"]["players"] == []
-        join(client, "Sam")
-        state = read_until(tv, "state")["state"]
-        assert [p["name"] for p in state["players"]] == ["Sam"]
-        assert state["events"][0]["text"] == "Sam joined"
-
-
-def test_refresh_reconnects_as_the_same_player(client):
-    me = join(client, "Jordan")
-    for _ in range(3):  # three refreshes
-        with client.websocket_connect(f"/ws?token={me['token']}") as phone:
-            assert read_until(phone, "hello")["you"] == me["player_id"]
-
-
-def test_two_tabs_with_the_same_token_both_work(client):
-    me = join(client, "Casey")
-    with client.websocket_connect(f"/ws?token={me['token']}") as a, \
-         client.websocket_connect(f"/ws?token={me['token']}") as b:
-        assert read_until(a, "hello")["you"] == read_until(b, "hello")["you"] == me["player_id"]
-
-
-def test_unknown_token_is_told_to_join_again(client):
-    with client.websocket_connect("/ws?token=not-a-real-token") as phone:
-        assert phone.receive_json()["type"] == "unknown_token"
-        assert read_until(phone, "hello")["you"] is None
-
-
-def test_name_taken_offers_rejoin(client):
-    first = join(client, "Riley")
-    res = client.post("/api/join", json={"name": "riley", "code": code(client)})
-    assert res.status_code == 409
-    assert res.json()["error"] == "name_taken" and res.json()["player_id"] == first["player_id"]
-
-
-def test_rejoin_signs_out_the_old_phone(client):
-    me = join(client, "Taylor")
-    with client.websocket_connect(f"/ws?token={me['token']}") as old_phone:
-        read_until(old_phone, "state")
-        res = client.post("/api/rejoin", json={"player_id": me["player_id"], "code": code(client)})
-        assert res.status_code == 200
-        assert read_until(old_phone, "signed_out")
-    new_token = res.json()["token"]
-    with client.websocket_connect(f"/ws?token={new_token}") as new_phone:
-        assert read_until(new_phone, "hello")["you"] == me["player_id"]
-
-
 def test_ping_gets_pong_and_sync_gets_state(client):
     with client.websocket_connect("/ws") as ws:
         read_until(ws, "phones")   # the last message sent on connect
@@ -107,25 +43,6 @@ def test_ping_gets_pong_and_sync_gets_state(client):
         assert ws.receive_json()["type"] == "pong"
         ws.send_json({"type": "sync"})
         assert ws.receive_json()["type"] == "state"
-
-
-def test_laptop_restart_keeps_everyone(tmp_path):
-    with make_client(tmp_path) as before:
-        room = code(before)
-        me = join(before, "Morgan")
-        join(before, "Drew")
-
-    with make_client(tmp_path) as after:  # same data folder, new server
-        assert code(after) == room
-        with after.websocket_connect(f"/ws?token={me['token']}") as phone:
-            assert read_until(phone, "hello")["you"] == me["player_id"]
-            names = [p["name"] for p in read_until(phone, "state")["state"]["players"]]
-            assert names == ["Morgan", "Drew"]
-
-
-def test_starter_games_are_loaded_on_first_start(client):
-    with client.websocket_connect("/ws") as ws:
-        assert read_until(ws, "state")["state"]["library_size"] >= 10
 
 
 def test_quit_only_works_on_the_machine_itself(tmp_path, monkeypatch):
@@ -153,7 +70,7 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     party mid-game). Only endpoints that never touch the database may be plain."""
     import inspect
 
-    plain_ok = {"/", "/tv", "/judge", "/card", "/buzz", "/api/quit", "/api/peril/clues",
+    plain_ok = {"/", "/api/night/song", "/judge", "/card", "/buzz", "/api/quit", "/api/peril/clues",
                 "/api/roulette", "/api/roulette/image/{category}",
                 "/api/roulette/image/{category}/{game}", "/api/roulette/image/{category}/{game}/{version}",
                 "/api/roulette/box/{category}/{game}", "/api/roulette/box/{category}/{game}/{version}",
@@ -246,3 +163,114 @@ def test_the_phones_address_on_a_network_that_uses_all_of_10(monkeypatch):
 
     monkeypatch.setattr("gamemaster.netinfo.socket.socket", Socket)
     assert lan_ip() == "10.0.0.5"
+
+
+# The night ------------------------------------------------------------------------------
+
+
+def tap(client, action, status=200, **args):
+    res = client.post("/api/night", json={"action": action, **args})
+    assert res.status_code == status, res.text
+    return res.json()
+
+
+def state(client):
+    with client.websocket_connect("/ws") as ws:
+        return read_until(ws, "state")["state"]
+
+
+def to_group_game(client, name, teams=2):
+    client.get("/tv")
+    for i in range(12):
+        tap(client, "add_player", name=f"Player {i}")
+    tap(client, "count_teams", count=teams)
+    for action in ("captains", "drawn", "draft_rest"):
+        tap(client, action)
+    tap(client, "name_team", team=0, name="The Herons")
+    tap(client, "start")
+    tap(client, "choose_group", name=name)
+
+
+def test_the_tv_starts_a_night_and_every_screen_sees_a_tap(client):
+    assert state(client)["night"] is None
+    client.get("/tv")
+    with client.websocket_connect("/ws") as phone:
+        assert read_until(phone, "state")["state"]["night"]["phase"] == "lobby"
+        tap(client, "add_player", name="Sam")
+        now = read_until(phone, "state")["state"]
+        assert [p["name"] for p in now["night"]["players"]] == ["Sam"] and now["on_tv"] == "night"
+    client.get("/tv")                                    # a refresh doesn't start another
+    assert len(state(client)["night"]["players"]) == 1
+
+
+def test_a_stale_tap_is_refused_with_words_a_phone_can_show(client):
+    client.get("/tv")
+    assert tap(client, "add_player", 409, name="")["message"] == "Type your name first."
+    assert tap(client, "captains", 409, at=99)["error"] == "moved_on"
+
+
+def test_the_night_survives_a_restart(tmp_path):
+    with make_client(tmp_path) as before:
+        to_group_game(before, "Charades")
+    with make_client(tmp_path) as after:
+        now = state(after)["night"]
+        assert now["phase"] == "group_play" and now["teams"][0] == "The Herons" and now["undo"]
+
+
+def test_household_quarrel_opens_with_the_nights_teams_and_reports_the_winner(client):
+    to_group_game(client, "Household Quarrel")
+    assert state(client)["night"]["opened"] is None
+    tap(client, "open")
+    now = state(client)
+    assert [t["name"] for t in now["survey"]["teams"]] == ["The Herons", "Red"]
+    assert now["night"]["opened"] == {"game": "survey", "label": "Household Quarrel", "over": False, "winners": []}
+    client.get("/survey")
+    client.post("/api/survey", json={"action": "start"})
+    client.post("/api/survey", json={"action": "fix_score", "team": 2, "amount": 50})
+    client.app.state.conn.execute("UPDATE survey_game SET status = 'done'")
+    opened = state(client)["night"]["opened"]
+    assert opened["over"] and opened["winners"] == [1]
+    tap(client, "side_won", side=1)
+    now = state(client)["night"]
+    assert now["phase"] == "rest" and now["opened"] is None
+    assert {p["team"] for p in now["players"] if p["points"]} == {1}
+
+
+@pytest.mark.parametrize("teams", [3, 4])
+def test_household_quarrel_with_more_teams_gets_two_sides(client, teams):
+    to_group_game(client, "Household Quarrel", teams)
+    sides = [side["name"] for side in state(client)["night"]["sides"]]
+    tap(client, "open")
+    assert [t["name"] for t in state(client)["survey"]["teams"]] == sides and len(sides) == 2
+
+
+def test_only_our_own_games_open(client):
+    to_group_game(client, "Charades")
+    assert tap(client, "open", 409)["error"] == "not_ours"
+
+
+def test_leaving_a_game_goes_back_without_a_winner(client):
+    to_group_game(client, "Household Quarrel")
+    tap(client, "open")
+    tap(client, "close_game")
+    now = state(client)["night"]
+    assert now["phase"] == "group_play" and now["opened"] is None
+
+
+def test_a_mistake_in_the_games_list_is_explained(tmp_path):
+    with make_client(tmp_path) as c:
+        c.get("/tv")
+        (tmp_path / "games.yaml").write_text("- name: Duel\n  play: [5v5]\n")
+        res = tap(c, "new", 409)
+        assert res["error"] == "bad_games" and "Duel" in res["message"]
+    with pytest.raises(ValueError, match="Duel"):          # at start, it stops the server
+        create_app(data_dir=tmp_path, port=8765)
+
+
+def test_the_song_is_the_groups_own_if_there_is_one(tmp_path):
+    with make_client(tmp_path) as c:
+        c.get("/tv")
+        assert c.get("/api/night/song").status_code == 404 and state(c)["night"]["own_song"] is False
+        (tmp_path / "song.mp3").write_bytes(b"ID3 not really")
+        assert c.get("/api/night/song").headers["content-type"] == "audio/mpeg"
+        assert state(c)["night"]["own_song"] and state(c)["night"]["song"] > 10
