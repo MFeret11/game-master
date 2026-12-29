@@ -35,9 +35,6 @@ from smoke_pads import A, B, DOWN, RIGHT, START, X, FakeInput, pad_server  # noq
 from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, running, wait_for  # noqa: E402
 
 
-LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
-
-
 def main() -> int:
     server_pads = "--server-pads" in sys.argv[1:]
     shots, chromium = options([a for a in sys.argv[1:] if a != "--server-pads"])
@@ -229,7 +226,7 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
             press(team_of[team], X)
         else:
             time.sleep(STEP_PAUSE)
-            judge.js(f"[...document.querySelectorAll('.host-team')].find((b) => b.innerText === '{names[team]}').click()")
+            judge.click(f"[...document.querySelectorAll('.host-team')].find((b) => b.innerText.startsWith('{names[team]}'))")
 
     doubles = 0
     for n in range(20):
@@ -237,12 +234,8 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
         time.sleep(STEP_PAUSE)
         open_squares = judge.js("document.querySelectorAll('.host-board button:not(:disabled)').length")
         assert open_squares == 20 - n, open_squares
-        judge.js(f"document.querySelectorAll('.host-board button:not(:disabled)')[{rng.randrange(open_squares)}].click()")
-        time.sleep(0.2)
-        assert not peril()["clue"], "one tap opened a square"
-        if n == 1:
-            shoot("square-picked")
-        tap("Open $")
+        square = f"document.querySelectorAll('.host-board button:not(:disabled)')[{rng.randrange(open_squares)}]"
+        judge.click(square)
         wait_for(lambda: peril()["clue"], "a clue to open")
         clue = peril()["clue"]
         value = clue["value"]
@@ -260,7 +253,9 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
             judge.js("document.querySelector('.host-amount button:last-child').click()")
             shoot("double-trouble")
             amount = int(judge.js("document.querySelector('.host-amount input').value"))
-            tap("Show the clue")
+            tap("Lock in the bet")
+            cue(f"Read it out loud, for {names[team]} only")
+            tap("Start the clock")
             cue(f"Only {names[team]} answers")
             shoot("double-trouble-clue")
             right = rng.random() < 0.5
@@ -268,22 +263,26 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
             score[team] += amount if right else -amount
         else:
             cue("Read it out loud")
-            answer = json.load(urllib.request.urlopen(f"{base}/api/peril/card"))["card"]["response"]
-            assert answer.casefold() in judge.text().casefold(), "the judge should see the answer"
+            question = json.load(urllib.request.urlopen(f"{base}/api/peril/card"))["card"]
+            assert question["response"] is None, "the judge has the answer before the clue is read out"
+            assert question["text"] in judge.text() and question["text"] not in tv.text(), "only the judge has the clue"
             assert not tv.js("!!document.querySelector('.jp-response')"), "the answer is on the TV before it's up"
             shoot("reading")
             if n == 0:
                 buzz_in(1, early=True)
                 assert peril()["clue"]["phase"] == "reading", "a buzz counted before the buzzers were open"
             if n == 3:                             # a dud: closed for no points
-                tap("Needs a picture")
+                tap("Skip this clue")
                 wait_for(lambda: not peril()["clue"], "the board")
                 continue
             tap("Open the buzzers")
             cue("Waiting for a buzz")
+            answer = json.load(urllib.request.urlopen(f"{base}/api/peril/card"))["card"]["response"]
+            wait_for(lambda: answer.casefold() in judge.text().casefold(), "the judge to see the answer")
+            tv.wait_text(question["text"])
             # An impatient second tap in the same spot must not give the answer away.
             time.sleep(STEP_PAUSE)
-            judge.js("document.elementFromPoint(195, 680).click()")
+            judge.hold("document.elementFromPoint(195, 680)", 0.05)
             time.sleep(0.2)
             assert peril()["clue"]["phase"] == "open", "a second tap did something"
             shoot("open")
@@ -311,7 +310,6 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
         clue_is("revealed")
         wait_for(lambda: tv.js("!!document.querySelector('.jp-response-text')?.innerText"), "the answer on the TV")
         shoot("revealed")
-        time.sleep(LONG_HOLD)
         tap("Back to the board")
         wait_for(lambda: not peril()["clue"], "the board")
         got = {t["team"]: t["score"] for t in peril()["teams"]}
@@ -328,18 +326,15 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     tap("Wagers are in")
     cue("Everyone writes an answer")
     shoot("final-clue")
-    time.sleep(LONG_HOLD)
     tap("Pens down")
     for t in sorted(peril()["teams"], key=lambda t: t["score"]):
         if t["max_wager"]:
             cue(f"{names[t['team']]}: what did they wager?")
-            time.sleep(LONG_HOLD)
             tap("All in")
             shoot("final-wager")
             tap("✓ Right")
         else:
             cue(f"{names[t['team']]} had nothing to wager")
-            time.sleep(LONG_HOLD)
             tap("Next")
         score[t["team"]] += t["max_wager"]
     wait_for(lambda: peril()["status"] == "done", "the final scores")
@@ -397,7 +392,6 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     shoot("tv-new-setup")
     judge.goto(f"{base}/judge")
     cue("Set up the game")
-    time.sleep(LONG_HOLD)
     tap("More…")
     tap("Bring back the last game")
     cue("wins!")
@@ -428,13 +422,18 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     cue("Which team goes first?")
     tap("More…")
     tap("Fix a score")
-    judge.js("[...document.querySelectorAll('.host-team')].find((b) => b.innerText === 'Red').click()")
+    tap("Red")
     shoot("fix-score")
     tap("+ Give")
     wait_for(lambda: [t["score"] for t in peril()["teams"]] == [0, 100, 0, 0], "Red's score to be fixed")
     cue("Which team goes first?")
     judge.goto("about:blank")
     tv.wait_text("The judge's phone dropped off", timeout=20)
+    notice = "document.querySelector('.judge-lost').getBoundingClientRect()"
+    assert tv.js(f"{notice}.height") < 60, "the notice covers more than a line of the game"
+    shoot("judge-dropped")
+    tv.js("document.querySelector('.judge-lost').classList.add('long')")
+    shoot("judge-dropped-a-minute-ago")
     judge.goto(f"{base}/judge")
     cue("Which team goes first?")
     wait_for(lambda: "dropped off" not in tv.text(), "the corner code to go")
@@ -454,11 +453,10 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     tap("Play again")
     tap("New game")
     cue("Set up the game")
-    time.sleep(LONG_HOLD)
     for name in ("Purple", "Green"):
+        time.sleep(STEP_PAUSE)
         judge.js(f"document.querySelector('[aria-label=\"Remove {name}\"]').click()")
         wait_for(lambda: name not in [t["name"] for t in peril()["teams"]], f"{name} to go")
-        time.sleep(STEP_PAUSE)
     judge.js("fetch('/api/peril', {method: 'POST', headers: {'Content-Type': 'application/json'},"
              " body: JSON.stringify({action: 'rename_team', team: 1, name: 'Sharks'})}).then((r) => r.status)")
     tap("Teams are ready")
@@ -472,14 +470,13 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
     tap("Red")
     while True:                       # an ordinary clue, not a Double Trouble
         time.sleep(STEP_PAUSE)
-        judge.js("document.querySelector('.host-board button:not(:disabled)').click()")
-        tap("Open $")
+        judge.click("document.querySelector('.host-board button:not(:disabled)')")
         wait_for(lambda: peril()["clue"], "a clue to open")
         if peril()["clue"]["phase"] == "reading":
             break
-        tap("Show the clue")
+        tap("Lock in the bet")
+        tap("Start the clock")
         tap("✗ Wrong")
-        time.sleep(LONG_HOLD)
         tap("Back to the board")
         wait_for(lambda: not peril()["clue"], "the board")
     tap("Open the buzzers")

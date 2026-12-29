@@ -11,11 +11,13 @@ from collections import Counter
 
 from ..db import transaction
 from ..party import ActionError, log_event
+from ..team_names import NAME_MAX
 
 rng = random.Random()
 TEAM_COLORS = ("Blue", "Red", "Green", "Purple")   # a new team is named after its color (night.css)
 TEAMS_MIN, TEAMS_MAX = 2, 4
-TEAM_NAME_MAX, PLAYER_NAME_MAX = 16, 14   # what fits on the TV
+TEAM_NAME_MAX = NAME_MAX         # the same as in our own games, which use these names
+PLAYER_NAME_MAX = 14             # what fits on the TV
 ROUNDS, ROUNDS_MIN, ROUNDS_MAX = 10, 2, 20
 PLAYERS_MIN = 6                 # two waves of three, the smallest that leaves three judges
 HIDDEN_ROUNDS = 1               # the scores are hidden from this many rounds before the last

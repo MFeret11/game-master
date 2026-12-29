@@ -34,6 +34,7 @@ jobs:
         game:
           - smoke_night.py
           - check_tv_fits.py
+          - check_names_fit.py
           - smoke_survey.py
           - smoke_gamepad.py
           - smoke_gamepad.py --server-pads

@@ -1,9 +1,10 @@
 // The phones, as the TV sees them: the judge's, and the players' buzzers.
 //
 // - The players' code: a card on the setup screens. Their phones are the main buzzers.
-// - The judge's code: a card on the setup screens, and in the corner of the TV if no
-//   judge is on mid-game (any phone can pick up where it left off) or once a game is
-//   over (an old game stays on the TV until the judge starts a new one).
+// - The judge's code: a card on the setup screens, and in the corner of the TV once a game
+//   is over (an old game stays on the TV until the judge starts a new one). If the judge's
+//   phone drops off mid-game it's one thin line, out of the way: it's usually back in
+//   seconds. After a minute a small code joins it, so any phone can take over.
 // - A badge next to each team with phone buzzers ("2 phones") that pops, with a
 //   sound, when someone joins.
 //
@@ -12,6 +13,7 @@
 
 import { h } from "/static/shared/live.js";
 import { sounds } from "/static/shared/sounds.js";
+import { addresses } from "/static/shared/addresses.js";
 
 let counts = {};          // this game's counts: team number -> phones
 let seen = false;         // the first message only sets the counts, no pops
@@ -27,6 +29,7 @@ export function phoneBadge(team) {
 // The judge's phone --------------------------------------------------------------------
 
 const LOST_AFTER_MS = 5000;   // a phone that reconnects sooner than this was never gone
+const CODE_AFTER_MS = 60000;  // away this long mid-game: someone else may need to scan
 let judges = null;            // how many are on; null until the server says
 let changing = false;         // someone chose Change judge, and the new one isn't here yet
 let cornerCode = null;        // what the corner code would say now, one of CORNER_CODES
@@ -37,12 +40,11 @@ const qr = (to, alt) => h("div", { class: "qr" }, h("img", { src: `/qr.svg?to=${
 // The whole address, http:// included: typed in without it, some phone browsers
 // (Samsung Internet) try https:// and can't connect.
 let info = null;
-async function fillUrls() {
-  try {
-    info ||= await (await fetch("/api/info", { cache: "no-store" })).json();
-    for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-url]"))) el.textContent = info[el.dataset.url];
-  } catch { /* the code still works */ }
+function fillUrls() {
+  if (!info) return;
+  for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-url]"))) el.textContent = info[el.dataset.url];
 }
+addresses((now) => { info = now; fillUrls(); });
 
 export function judgeCard() {
   setTimeout(fillUrls);
@@ -77,7 +79,7 @@ export function playersCard() {
 export const phoneTeams = () => Object.keys(counts).map(Number).filter((team) => counts[team]);
 
 const CORNER_CODES = {
-  playing: ["The judge's phone dropped off", "Open its page again, or scan this. The game is right where you left it."],
+  playing: ["The judge's phone dropped off", "Open its page again to carry on"],
   over: ["Judge: scan this", "Host the next game from your phone."],
   changing: ["New judge: scan this", "The game is right where you left it."],
 };
@@ -107,7 +109,11 @@ function checkJudge() {
     lostTimer = setTimeout(() => {
       if (document.querySelector(".judge-lost")) return;
       const card = judgeCard();
-      card.classList.add("judge-lost", cornerCode);
+      card.classList.add("judge-lost", code);
+      if (code === "playing") setTimeout(() => {
+        card.classList.add("long");
+        card.querySelector("p").textContent = "Open its page again, or scan this";
+      }, CODE_AFTER_MS);
       const [title, text] = CORNER_CODES[code];
       card.querySelector("h3").textContent = title;
       card.querySelector("p").textContent = text;

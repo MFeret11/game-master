@@ -8,7 +8,7 @@
 //
 // Keys:  1-6 = that team buzzes (also how USB arcade buttons that type a key work)
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 import { sounds, thinkUntil, stopThinking } from "/static/shared/sounds.js";
 import { gameLogo, winnerScreen } from "/static/gameshow/brand.js";
 import * as fx from "/static/gameshow/fx.js";
@@ -37,15 +37,15 @@ function drawScores() {
   const buzzed = game?.clue ? game.clue.buzzed ?? game.clue.winner ?? game.clue.suggested_team : game?.status === "board" ? game.next_team : null;
   if (!game) return $("scores").replaceChildren();
   $("scores").style.setProperty("--teams", String(game.teams.length));
-  // Three or more teams: each name over its score, so a long name (up to 16
-  // letters) has the sign's whole width. Three teams get it a little bigger.
+  // Three or more teams: each name over its score, so a long name
+  // has the sign's whole width. Three teams get it a little bigger.
   $("scores").classList.toggle("many", game.teams.length > 2);
   $("scores").classList.toggle("three", game.teams.length === 3);
   $("scores").replaceChildren(
     gameLogo("Peril!"),
     ...game.teams.map((t) =>
       h("div", { class: `jp-score ${teamClass(t.team)}${buzzed === t.team ? " lit" : ""}` },
-        h("div", { class: "jp-score-name" }, t.name),
+        h("div", { class: `jp-score-name${nameSize(t.name)}` }, t.name),
         h("div", { class: `jp-score-value${t.score < 0 ? " neg" : ""}` }, money(t.score)))),
   );
 }
@@ -94,15 +94,15 @@ function drawSetup() {
             h("div", { class: "jp-cat-row" },
               h("div", { class: "jp-cat-text" }, h("div", { class: "jp-cat-name" }, c.name), c.note ? h("div", { class: "jp-cat-note" }, c.note) : null)))),
         h("ul", { class: "jp-rules" },
-          h("li", {}, "Pick a category and an amount. The judge reads the clue."),
-          h("li", {}, "Wait for “Buzz in!”, then tap your phone. First one in answers."),
+          h("li", {}, "Pick a category and an amount. The judge reads the clue out loud."),
+          h("li", {}, "Wait until it's on the TV, then tap your phone. First one in answers."),
           h("li", {}, "Right wins the money. Wrong loses it, and another team can steal."))),
       h("div", { class: "jp-setup-side" },
         playersCard(),
         judgeCard(),
         h("div", { class: "jp-names" }, ...game.teams.map((t) =>
           h("div", { class: `jp-name-box ${teamClass(t.team)}` },
-            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))))),
+            h("span", { class: "jp-team-number" }, t.team), h("b", { class: nameSize(t.name) }, t.name), phoneBadge(t.team)))))),
   );
 }
 
@@ -129,7 +129,8 @@ function drawBoard() {
 function clueStatus(c) {
   const status = (kind, big, small) => h("div", { class: `jp-status ${kind}` }, big, h("small", {}, small));
   const buzzing = `buzzed ${teamClass(c.buzzed)}`;
-  if (c.phase === "reading") return status("closed", "Listen up", "Buzzers open once the judge has read it");
+  if (c.phase === "reading" && c.double_trouble) return status(buzzing, "Listen up", `${teamName(c.buzzed)} plays for ${money(c.wager)}`);
+  if (c.phase === "reading") return status("closed", "Listen up", "It goes up here, and the buzzers open, once the judge has read it");
   if (c.phase === "open" && c.missed.length) {
     const others = game.teams.filter((t) => !c.missed.includes(t.team)).map((t) => t.name).join(", ");
     return status("open", "Steal it!", `${others}: buzz in for ${money(c.value)}`);
@@ -161,7 +162,7 @@ function drawClue() {
       h("div", { class: "jp-clue-head" }, h("span", {}, c.category),
         h("span", { class: "jp-clue-value" }, c.double_trouble ? "Double Trouble" : money(c.value))),
       c.note ? h("div", { class: "jp-cat-note" }, c.note) : null,
-      h("div", { class: `jp-clue-text${clueSize(c.text, c.phase === "revealed")}` }, c.text),
+      c.text ? h("div", { class: `jp-clue-text${clueSize(c.text, c.phase === "revealed")}` }, c.text) : null,
       clueStatus(c),
       ["open", "buzzed"].includes(c.phase)
         ? h("div", { class: `jp-clock${c.phase === "buzzed" ? ` ${teamClass(c.buzzed)}` : ""}`, id: "clock" },
@@ -283,7 +284,7 @@ function playChanges(before, after) {
       return boo(after.teams.find((t) => t.team === now.missed.at(-1)), moved ? -change(moved) : 0);
     }
     if (now.winner && !was.winner) return cheer(moved, change(moved), true);
-    if (now.phase === "open" && was.phase === "reading") return sounds.lockIn();
+    if (was.phase === "reading" && (now.phase === "open" || now.double_trouble && now.phase === "buzzed")) return sounds.lockIn();
     if (now.phase === "buzzed" && ["reading", "open"].includes(was.phase) && now.missed.length === was.missed.length) {
       sounds.buzz(now.buzzed);
       return fx.buzz(now.buzzed, teamName(now.buzzed));

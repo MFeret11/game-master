@@ -333,6 +333,17 @@ def test_nobody_can_buzz_until_the_judge_opens_the_buzzers(game):
         peril.open_buzzers(conn, party_id)
 
 
+def test_the_room_hears_a_clue_before_anyone_sees_it_and_the_judge_gets_the_answer_after(game):
+    conn, _, party_id = started(game)
+    peril.open_clue(conn, party_id, first_clue(conn, party_id)["id"])
+    assert peril.view(conn, party_id)["clue"]["text"] is None
+    card = peril.card(conn, party_id)
+    assert card["text"] and card["response"] is None
+    peril.open_buzzers(conn, party_id)
+    assert peril.view(conn, party_id)["clue"]["text"] == card["text"]
+    assert peril.card(conn, party_id)["response"]
+
+
 def test_the_judge_can_give_more_time(game, monkeypatch):
     fake = FakeClock()
     monkeypatch.setattr(clock, "now", fake)
@@ -691,11 +702,19 @@ def test_double_trouble_wager_then_clue_then_score_the_wager(game, monkeypatch):
 
     peril.double_trouble_wager(conn, party_id, 1, 1000)
     clue = peril.view(conn, party_id)["clue"]
-    assert clue["phase"] == "buzzed" and clue["buzzed"] == 1 and clue["text"] and clue["wager"] == 1000
-    assert clue["answer_seconds"] > peril.game.ANSWER_SECONDS            # time to read it too
+    assert clue["phase"] == "reading" and clue["buzzed"] == 1 and clue["text"] is None and clue["wager"] == 1000
+    with pytest.raises(ActionError):
+        peril.judge(conn, party_id, True)                         # nobody has heard it yet
+    peril.open_buzzers(conn, party_id)                            # read out: its team's clock starts
+    clue = peril.view(conn, party_id)["clue"]
+    assert clue["phase"] == "buzzed" and clue["text"]
+    assert clue["answer_left"] == pytest.approx(peril.game.ANSWER_SECONDS, abs=0.5)
+    peril.undo(conn, party_id)
+    assert peril.view(conn, party_id)["clue"]["phase"] == "reading"
     peril.undo(conn, party_id)                              # oops, wrong team
     assert peril.view(conn, party_id)["clue"]["phase"] == "wager"
     peril.double_trouble_wager(conn, party_id, 2, 700)
+    peril.open_buzzers(conn, party_id)
     peril.judge(conn, party_id, False)
     peril.back_to_board(conn, party_id)
     assert scores_by_team(conn, party_id)[2] == -700
@@ -771,6 +790,8 @@ def test_no_steal_on_a_double_trouble(game):
     peril.open_clue(conn, party_id, clue_id)
     assert peril.card(conn, party_id) is None                  # hidden until the wager is in
     peril.double_trouble_wager(conn, party_id, 1, 500)
+    assert peril.card(conn, party_id)["text"]
+    peril.open_buzzers(conn, party_id)
     assert peril.card(conn, party_id)["response"]
     peril.judge(conn, party_id, False)
     assert peril.view(conn, party_id)["clue"]["phase"] == "revealed"

@@ -7,7 +7,7 @@
 // /buzz is Peril's; /buzz?game=survey is Household Quarrel's, where only the
 // face-off is buzzed (one player from each team at the front).
 
-import { Live, h } from "/static/shared/live.js";
+import { Live, h, nameSize } from "/static/shared/live.js";
 import { post } from "/static/shared/post.js";
 import { keepAwake } from "/static/shared/awake.js";
 
@@ -55,6 +55,7 @@ function draw() {
   let label = "Wait for a clue";
   let state = "idle";
   if (phase === "wager") { label = "Double Trouble! No buzzing"; }
+  else if (phase === "reading" && clue.double_trouble) { label = `Listen: ${mine ? "it's yours alone" : `only ${nameOf(clue.buzzed)} plays`}`; }
   else if (phase === "reading") { label = "Listen: buzzers open soon"; }
   else if (phase === "buzzed" && clue.double_trouble && mine) { label = "Your Double Trouble: answer out loud"; state = "mine"; }
   else if (phase === "buzzed" && clue.double_trouble) { label = `${nameOf(clue.buzzed)}'s Double Trouble`; state = "theirs"; }
@@ -86,7 +87,7 @@ function surveyState() {
 
 function drawButton(label, state) {
   app.replaceChildren(
-    h("div", { class: `buzz-team team-${team}` }, nameOf(team),
+    h("div", { class: `buzz-team team-${team}${nameSize(nameOf(team))}` }, h("span", {}, nameOf(team)),
       h("span", { class: "buzz-links" },
         h("button", { class: "link", onclick: rename }, "rename"),
         h("button", { class: "link", onclick: () => save(null) }, "switch team"))),
@@ -110,7 +111,7 @@ function drawPick() {
     h("h1", { class: "brand" }, "Buzzer"),
     ...(teams().length
       ? [h("p", { class: "lede" }, "Which team are you on?"),
-         ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}`, onclick: () => save(t.team) }, t.name))]
+         ...teams().map((t) => h("button", { class: `buzz-pick team-${t.team}${nameSize(t.name)}`, onclick: () => save(t.team) }, t.name))]
       : [h("p", { class: "lede" }, GAME === "survey" ? "Waiting for the game to be set up on the TV…"
         : "Waiting for a Peril board on the TV…")]),
   );

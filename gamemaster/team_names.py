@@ -17,7 +17,7 @@ from .party import log_event
 # nobody has to type at the start. Anyone can rename a team from a phone.
 TEAM_COLORS = ("Blue", "Red", "Green", "Purple", "Orange", "Pink")
 
-NAME_MAX = 16     # letters: what fits a score sign on the TV
+NAME_MAX = 64     # letters, in every game: with six teams, what a score sign on the TV can still hold
 
 OTHER = {"peril": "survey", "survey": "peril"}
 LABEL = {"peril": "Peril", "survey": "Household Quarrel"}

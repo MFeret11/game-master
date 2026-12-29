@@ -36,7 +36,10 @@ def view(conn, party_id: int) -> dict | None:
 
 
 def card(conn, party_id: int) -> dict | None:
-    """The judge's private card: the question on the board with every answer, revealed or not."""
+    """The judge's private card: the question, and every answer, revealed or not.
+
+    The answers wait until the question has been read out (it's on the TV, or someone has
+    buzzed), so the judge can't read one out by accident."""
     game = current_game(conn, party_id)
     if not game:
         return None
@@ -48,6 +51,8 @@ def _round_view(conn, rnd, rounds: int, secret: bool) -> dict:
     answers = answers_of(conn, rnd["id"])
     state = state_of(conn, rnd, answers)
     shown = question_shown(rnd, state)
+    started = bool(moves_of(conn, rnd["id"]))
+    sees_all = not secret and (shown or started)
     return {
         "number": rnd["number"],
         "of": rounds,
@@ -71,14 +76,14 @@ def _round_view(conn, rnd, rounds: int, secret: bool) -> dict:
         "stolen": state.stolen,
         "steal_missed": state.steal_missed,
         "strikes_to_steal": STRIKES_TO_STEAL,
-        "can_swap": not moves_of(conn, rnd["id"]),
+        "can_swap": not started,
         "answers": [
             {
                 "rank": a["rank"],
                 "up": a["rank"] in state.revealed,
                 "scored": state.revealed.get(a["rank"], False),
-                "text": a["text"] if not secret or a["rank"] in state.revealed else None,
-                "points": a["points"] if not secret or a["rank"] in state.revealed else None,
+                "text": a["text"] if sees_all or a["rank"] in state.revealed else None,
+                "points": a["points"] if sees_all or a["rank"] in state.revealed else None,
             }
             # Sudden death: the board has only the top answer.
             for a in answers if not rnd["sudden_death"] or a["rank"] == 1

@@ -38,6 +38,12 @@ def test_pages_and_qr_are_served(client):
     assert client.get("/static/shared/live.js").status_code == 200
 
 
+def test_every_page_is_told_which_version_it_talks_to(client):
+    with client.websocket_connect("/ws") as ws:
+        hello = read_until(ws, "hello")
+    assert f"?v={hello['app']}" in client.get("/judge").text
+
+
 def test_ping_gets_pong_and_sync_gets_state(client):
     with client.websocket_connect("/ws") as ws:
         read_until(ws, "phones")   # the last message sent on connect

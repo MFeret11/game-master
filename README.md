@@ -53,11 +53,11 @@ One person is the **judge**: they host, and don't play. The TV shows the game, t
 
 1. Open `/peril` on the TV (start.command opens it for you). The judge and the teams can join in any order. The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the night.
 2. Players scan the green code and pick a team: their phone is the buzzer, and one per team is enough. Rather use a controller? Press **Start** on it and pick a team (left and right, then **A**). One that's only plugged in to charge stays out until someone presses Start on it, even mid-game. In Peril, once controllers have picked, only the teams someone has joined are in the game. The TV remembers the picks, so a controller that falls asleep comes back to its team. The judge picks the difficulty, swaps any category nobody would enjoy, renames teams (two to six) and taps **Start the game**.
-3. The judge taps which team goes first; after that, the last team to get one right picks. They call a square and the judge taps it. The clue goes up on the TV, and the judge's phone shows it with the answer. The judge reads it out, then taps **Open the buzzers**: nobody can buzz before that. The teams have 15 seconds.
-4. The first team in gets **one** answer, out loud, with a 16-second clock. **Right** gives them the value and puts the answer on the TV. **Wrong** takes it away and lets the other teams buzz to **steal**, one answer each.
-   Two squares hide a **Double Trouble**: the team that picked it plays alone, no buzzers and no steal. The app knows whose turn it was; the judge just enters their wager ($5 up to their score, or $1,000 if that's more); then the clue shows.
-   A dud clue (it needs a picture, or makes no sense)? **Skip it**: the square closes for no points and the same team picks again.
-5. **Slips are expected.** Opening a square or showing an answer takes two taps in two places, since the room can't un-see it. **Undo** takes back the last thing the judge did, whatever it was, and says what that is; **Fix a score** (under **More**) puts an older mistake right. If a buzzer fails, the judge can tap the team that was first.
+3. The judge taps which team goes first; after that, the last team to get one right picks. They call a square and the judge taps it. The judge's phone shows the clue, without the answer, and the judge reads it out. **Open the buzzers** then puts the clue on the TV and the answer on the judge's phone: nobody can buzz before that. The teams have 25 seconds.
+4. The first team in gets **one** answer, out loud, with a 25-second clock. **Right** gives them the value and puts the answer on the TV. **Wrong** takes it away and lets the other teams buzz to **steal**, one answer each.
+   Two squares hide a **Double Trouble**: the team that picked it plays alone, no buzzers and no steal. The app knows whose turn it was; the judge just enters their wager ($5 up to their score, or $1,000 if that's more); then reads the clue out and starts their clock.
+   A dud clue (it needs a picture, or makes no sense)? **Skip this clue**: the square closes for no points and the same team picks again.
+5. **Slips are expected.** Buttons take one tap, but the ones that show the room an answer need a press and hold. **Undo** takes back the last thing the judge did, whatever it was, and says what that is; **Fix a score** (under **More**) puts an older mistake right. If a buzzer fails, the judge can tap the team that was first.
 6. **Final Peril** after the last clue, or any time from **More** (parties run late): each team writes a wager on paper, the clue gets 30 seconds, then the judge enters one team at a time. It can be skipped: **End the game now**, also under **More**, goes straight to the winner. Double Troubles can be turned off in setup.
 
 If the judge's phone drops off, the TV shows the code again and any phone can carry on from the same spot. To swap judges while one is on, press **X** or **Y** on a controller during setup, pick **Change judge** from the TV's menu mid-game, or tap **Let someone else host** under **More** on the judge's phone. A finished game shows it too. The page keeps the phone's screen on. **Start** on any controller opens the TV's own menu: new game, change teams, change judge, sound, quit. So an old game never needs a phone to clear; a new one started by mistake can be taken back from the judge's phone until play begins.
@@ -74,10 +74,10 @@ Categories never repeat from one board to the next. Even the show's first round 
 
 Open `/survey` (on a console: **Household Quarrel** in the Game Master menu).
 
-The judge runs it from the same phone page as Peril, with every answer on it; the players can't see the question until the judge has read it out.
+The judge runs it from the same phone page as Peril, with every answer on it once the question has been read out (so none slips out by accident); that's also when the players see the question.
 
 1. The judge names the two teams, picks 3 to 6 rounds and starts. Players join as in Peril: scan the green code, or press **Start** on a controller. After a two-team game of Peril, the names and controllers carry over (and the other way around), so Start alone puts a controller back on its team.
-2. **Face-off:** one player from each team. The judge reads the question aloud, then taps **Show it on the TV**. First to buzz answers, even mid-question, and the judge taps what they said, then **Show** (or **Not up there**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
+2. **Face-off:** one player from each team. The judge reads the question aloud, then taps **Show it on the TV**. First to buzz answers, even mid-question, and the judge presses and holds what they said (or **Not up there**). The #1 answer wins the face-off on the spot; otherwise the other player answers, and the higher answer wins. Both miss, and the next pair buzzes. The winner then plays the board or passes it.
 3. That team guesses one at a time: right answers go up and into the bank, wrong ones are a **Strike**. After three, the other team gets one guess to steal the bank (the steal answer itself adds nothing).
 4. The last round counts triple and the one before double, with questions worth at least 90 points. In a six-round game the last one counts quadruple, so a team that's behind can still win. Four rounds is the default. **Undo** takes back any step, and **Fix a score** is under **More**.
 5. Tied at the end (or when the judge ends the game early, under **More**)? **Sudden death:** one more question at triple points, a face-off only, with just the #1 answer on the board. The first player to say it wins; anything else is **Not #1**, and the other player gets a go. Both miss, and the next pair buzzes.
@@ -153,6 +153,7 @@ uv run ruff check .                       # mistakes and leftovers in the Python
 uv run python tools/check_types.py        # type-checks the JavaScript (needs Node, not npm)
 uv run python tools/smoke_night.py        # a short party: TV, tablet and phone in headless Chromium
 uv run python tools/check_tv_fits.py      # nothing cut off on the TV, with the longest names and rules
+uv run python tools/check_names_fit.py    # the same with 64-letter team names, in every game and on the phones
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/smoke_cabinet.py      # Cabinet of Challenge: reels, cards, starting a game (also takes --server-pads)
@@ -185,7 +186,7 @@ How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks 
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.
 - **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The fonts are in `static/fonts`, and nothing is loaded from the internet.
-- **Settings (environment):** `GM_PORT` (default 8000), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code.
+- **Settings (environment):** `GM_PORT` (default 8000), `GM_SHORT_NAME` for a short address too (`gamemaster.local/judge`, `/buzz`, `/red`; the console sets it, and it needs avahi and port 80), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code.
 
 ## Privacy
 

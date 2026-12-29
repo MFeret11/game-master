@@ -10,6 +10,7 @@ GM_HOME=/userdata/gamemaster
 APP="$GM_HOME/app"
 PYTHON="$GM_HOME/venv/bin/python"
 PORT=8000
+NAME=gamemaster.local                 # a short address for the phones, on any network (short_name.py)
 QUIT_FILE=/tmp/gamemaster.quit
 BROWSER_PROFILE="$GM_HOME/chromium"   # keeps the browser's settings between launches
 
@@ -40,6 +41,7 @@ cleanup() {
   pkill -f "[/]app/chromium/chrome" 2>/dev/null
   pkill -f "[b]wrap --args .* chromium" 2>/dev/null
   pkill -f "[p]ython -m gamemaster" 2>/dev/null   # also one left from an earlier launch
+  pkill -f "[a]vahi-publish-address -R $NAME" 2>/dev/null   # the server lets go of it, unless it was stopped hard
   rm -f "$QUIT_FILE" "$WAITING"
 }
 trap 'cleanup; exit 0' TERM INT HUP
@@ -64,7 +66,7 @@ start_all() {
   export GM_CHAIN="$APP/batocera/gm-chain"
   export GM_RETURN_ROM="$LAUNCHER"
   # GM_MUSIC=1: the night turns the playlist down when it has something to say (music.py).
-  GM_PORT=$PORT GM_DATA="$APP/data" GM_QUIT_FILE="$QUIT_FILE" GM_WAITING_FILE="$WAITING" GM_GAMEPADS=1 GM_MUSIC=1 "$PYTHON" -m gamemaster \
+  GM_PORT=$PORT GM_DATA="$APP/data" GM_QUIT_FILE="$QUIT_FILE" GM_WAITING_FILE="$WAITING" GM_GAMEPADS=1 GM_MUSIC=1 GM_SHORT_NAME=$NAME "$PYTHON" -m gamemaster \
     >/userdata/system/logs/gamemaster.log 2>&1 </dev/null &
 
   # The party's playlist, behind the night. Only if Spotify is installed; it hides itself.

@@ -6,7 +6,7 @@ from .. import clock
 from .board import next_names
 from .game import (ANSWER_SECONDS, BUZZ_SECONDS, DD_MIN_WAGER, FINAL_SECONDS, MAX_TEAMS, MIN_TEAMS, buzz_seconds_left,
                    current_game, final_scored, final_seconds_left, game_before, missed, most_to_wager, next_team, phase_of,
-                   reading_seconds, scores, teams, winner_of)
+                   scores, teams, winner_of)
 from .undo import UNDO_NEW_GAME, undo_step
 
 
@@ -71,11 +71,10 @@ def _clue(conn, game) -> dict:
     ).fetchone()
     phase = phase_of(game)
     double_trouble = bool(row["double_trouble"])
-    answer_seconds = ANSWER_SECONDS + (reading_seconds(conn, row["id"]) if double_trouble else 0)
     return {
         "id": row["id"], "category": row["category"], "note": row["note"], "value": row["value"],
-        # Hidden while a Double Trouble's wager is being chosen, like on the show.
-        "text": row["text"] if phase != "wager" else None,
+        # The room hears it first: it's up once the judge has read it out.
+        "text": row["text"] if phase not in ("wager", "reading") else None,
         "phase": phase, "buzzed": game["buzzed_team"],
         "missed": missed(conn, game),     # teams that already answered wrong: the others can steal
         "winner": winner_of(conn, game),     # the team that got it right
@@ -91,8 +90,8 @@ def _clue(conn, game) -> dict:
         # Timers, counted on the server so every screen agrees. Screens count down locally.
         "buzz_seconds": BUZZ_SECONDS,
         "buzz_left": buzz_seconds_left(game) if phase == "open" else None,
-        "answer_seconds": answer_seconds,
-        "answer_left": max(answer_seconds - (clock.now() - game["buzzed_at"]), 0)
+        "answer_seconds": ANSWER_SECONDS,
+        "answer_left": max(ANSWER_SECONDS - (clock.now() - game["buzzed_at"]), 0)
         if game["clue_phase"] == "buzzed" and game["buzzed_at"] else None,
     }
 
@@ -121,9 +120,10 @@ def _undo_words(conn, game) -> str | None:
 
 
 def card(conn, party_id: int) -> dict | None:
-    """For the judge only: the response, before anyone else sees it.
+    """For the judge only: the clue to read out, and then the response, before anyone else sees it.
 
-    A Double Trouble's clue stays off it until the wager is in, like on the TV.
+    The response waits until the clue has been read, so the judge can't let it slip. A Double
+    Trouble's clue stays off it until the wager is in.
     """
     game = current_game(conn, party_id)
     if not game:
@@ -132,4 +132,7 @@ def card(conn, party_id: int) -> dict | None:
         return {"id": "final", "text": game["final_text"], "response": game["final_response"]}
     if game["clue_id"] is None or game["clue_phase"] == "wager":
         return None
-    return dict(conn.execute("SELECT id, text, response FROM peril_clue WHERE id = ?", (game["clue_id"],)).fetchone())
+    clue = dict(conn.execute("SELECT id, text, response FROM peril_clue WHERE id = ?", (game["clue_id"],)).fetchone())
+    if phase_of(game) == "reading":
+        clue["response"] = None
+    return clue

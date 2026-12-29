@@ -34,7 +34,7 @@
 
 /* A big message in the middle: who rolls, the group game, the final, the winner. */
 .nt-big { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 2.6vh; min-height: 0; }
-.nt-big h1 { margin: 0; font: 400 13vh/1 var(--display); text-shadow: .05em .05em 0 var(--red); max-width: 90vw; overflow-wrap: anywhere; }
+.nt-big h1 { margin: 0; font: 400 13vh/1 var(--display); text-shadow: .05em .05em 0 var(--red); max-width: 90vw; }
 .nt-big h1.long { font-size: 9.4vh; }
 .nt-big p { margin: 0; font-size: 4vh; font-weight: 700; color: var(--muted); }
 .nt-count { font: 26vh/1 var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
@@ -46,6 +46,8 @@
 .nt-plate.team { background: var(--t); color: var(--k); box-shadow: none; }
 .nt-plate.blank { color: var(--muted); box-shadow: inset 0 0 0 .2vh var(--line); }
 .nt-vs.many .nt-plate { font-size: 5.4vh; }
+.nt-vs .nt-plate.long { font-size: 4.6vh; max-width: 40vw; }
+.nt-vs .nt-plate.longest { overflow-wrap: anywhere; font-size: 3.4vh; max-width: 30vw; }
 
 .nt-halves { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; width: 100%; }
 .nt-halves div { background: var(--surface); border-radius: 1.2vh; padding: 1.6vh 1.2vw; font: 4.4vh/1.2 var(--label); text-transform: uppercase; }
@@ -55,7 +57,7 @@
 .nt-lobby { display: grid; grid-template-columns: minmax(0, 1fr) 24vw; gap: 2vw; min-height: 0; }
 .nt-join { align-self: center; background: var(--surface); border-radius: 1.6vh; padding: 2.4vh 1.4vw; text-align: center; font-weight: 700; }
 .nt-join img { display: block; width: 100%; background: #fff; border-radius: 1vh; margin-bottom: 1.4vh; }
-.nt-join small { display: block; color: var(--muted); font-size: 2.2vh; overflow-wrap: anywhere; }
+.nt-join small { display: block; color: var(--muted); font-size: 2.2vh; }
 .nt-names { display: flex; flex-wrap: wrap; gap: 1.4vh 1.2vw; align-content: center; justify-content: center; }
 .nt-names span { font: 7.2vh/1 var(--label); text-transform: uppercase; letter-spacing: .02em; padding: 1.5vh 1.4vw; border-radius: .9vh; background: var(--surface-2); }
 .nt-names.many span { font-size: 5.2vh; padding: 1.1vh 1.1vw; }
@@ -67,6 +69,8 @@
 .nt-team { background: var(--surface); border-radius: 1.4vh; padding: 2vh 1.6vw; border-top: 1.2vh solid var(--t); overflow: hidden; }
 .nt-team.on { box-shadow: 0 0 0 .5vh var(--gold); }
 .nt-team h2 { margin: 0 0 1.2vh; font: 400 5.4vh/1.1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-team h2.long, .nt-team h2.longest { white-space: normal; text-wrap: balance; overflow: visible; overflow-wrap: anywhere; font-size: 3.4vh; }
+.nt-team h2.longest { font-size: 2.6vh; }
 .nt-team div { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: .4vh 1.6vw; font: 6.4vh/1.15 var(--label); text-transform: uppercase; letter-spacing: .02em; }
 .nt-team.many div { font-size: 5vh; }
 .nt-team small { font: 700 2.4vh var(--font); text-transform: none; color: var(--gold); letter-spacing: 0; }

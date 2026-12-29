@@ -8,7 +8,7 @@
 // With "reduce motion" turned on, they show as a still card with no shaking,
 // spinning or confetti.
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const layer = document.body.appendChild(h("div", { class: "fx-layer", "aria-hidden": "true" }));
@@ -43,7 +43,7 @@ const burst = () => h("div", { class: "fx-burst" });
 const slab = () => h("div", { class: "fx-slab" });
 
 export function buzz(team, name) {
-  show("buzz", team, TIMING.buzz, slab(), h("div", { class: "fx-word" }, name), h("div", { class: "fx-sub" }, "buzzed in"));
+  show("buzz", team, TIMING.buzz, slab(), h("div", { class: `fx-word${nameSize(name)}` }, name), h("div", { class: "fx-sub" }, "buzzed in"));
 }
 
 // amount: dollars (Peril), or text shown as it is (Household Quarrel's points).
@@ -51,7 +51,7 @@ export function right(team, name, amount, streakCount = 1, word = null) {
   word ||= WORDS.streak[streakCount] || (streakCount > 4 ? WORDS.longStreak : pick(WORDS.right));
   show("right", team, TIMING.right, burst(),
     h("div", { class: "fx-word" }, word),
-    h("div", { class: "fx-amount" }, `${name} +${typeof amount === "number" ? money(amount) : amount}`));
+    h("div", { class: `fx-amount${nameSize(name)}` }, `${name} +${typeof amount === "number" ? money(amount) : amount}`));
   confetti(streakCount >= 3 ? 220 : 120);
   if (streakCount >= 3) rain(streakCount === 3 ? "🦃" : "🔥");
 }
@@ -59,7 +59,7 @@ export function right(team, name, amount, streakCount = 1, word = null) {
 export function wrong(team, name, amount) {
   show("wrong", team, TIMING.wrong,
     h("div", { class: "fx-word" }, pick(WORDS.wrong)),
-    h("div", { class: "fx-amount" }, amount ? `${name} −${money(amount)}` : name));
+    h("div", { class: `fx-amount${nameSize(name)}` }, amount ? `${name} −${money(amount)}` : name));
   shake();
 }
 
@@ -98,7 +98,7 @@ export function champion(winners) {
   show("champion", tie ? null : winners[0].team, TIMING.champion, burst(),
     h("img", { class: "fx-trophy", src: "/static/trophy.png", alt: "" }),   // the party's trophy (brand.js)
     h("div", { class: "fx-sub" }, tie ? "It's a tie" : "Champions"),
-    h("div", { class: `fx-word${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: tie ? `team-${t.team}` : "" }, t.name))));
+    h("div", { class: `fx-word${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: `${tie ? `team-${t.team}` : ""}${nameSize(t.name)}` }, t.name))));
   confetti(400, 3800);
 }
 

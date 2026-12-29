@@ -18,6 +18,14 @@
 .judge-join.here h3 { color: var(--mint); }
 .judge-lost { position: fixed; z-index: 30; right: 2vw; bottom: 3vh; max-width: 44vw; }
 .judge-lost .qr { width: 17vh; }
+/* The judge's phone dropped off mid-game: a line along the bottom edge, under the game. */
+.judge-lost.playing { right: 1.2vw; bottom: 1.2vh; max-width: none; gap: 1vw; padding: .5vh 1.1vw; border-width: .2vh; border-radius: 999px; }
+.judge-lost.playing > div:last-child { display: flex; align-items: baseline; gap: .8vw; }
+.judge-lost.playing h3, .judge-lost.playing p { margin: 0; font-family: inherit; font-size: 2vh; font-weight: 700; }
+.judge-lost.playing small, .judge-lost.playing:not(.long) .qr { display: none; }
+.judge-lost.playing.long { border-radius: 1.4vh; padding: .8vh; }
+.judge-lost.playing.long .qr { width: 12vh; padding: .6vh; border-radius: .8vh; }
+.judge-lost.playing.long > div:last-child { flex-direction: column; gap: .4vh; }
 /* A finished game: beside the trophy, clear of the winner's name and the scores under it. */
 .judge-lost.over { top: 20vh; bottom: auto; width: 21vw; flex-direction: column; text-align: center; }
 

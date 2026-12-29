@@ -10,6 +10,7 @@
 .link { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 6px; align-self: center; font-size: 15px; }
 
 .buzz {
+  overflow-wrap: anywhere;   /* a team's name can be one very long word */
   max-width: 480px; margin: 0 auto; height: 100%;
   padding: calc(env(safe-area-inset-top) + 20px) 16px calc(env(safe-area-inset-bottom) + 20px);
   display: flex; flex-direction: column; gap: 18px;
@@ -21,7 +22,13 @@
 }
 .buzz-pick, .buzz-team { color: var(--team); border-color: var(--team); }
 .buzz-team { display: flex; justify-content: space-between; align-items: center; font-size: 26px; font-weight: 800; }
-.buzz-links { display: flex; gap: 14px; }
+.buzz-team { gap: 14px; }
+.buzz-team > span:first-child { min-width: 0; }
+.buzz-team.long { font-size: 20px; }
+.buzz-team.longest { font-size: 16px; }
+.buzz-pick.long { font-size: 23px; }
+.buzz-pick.longest { font-size: 18px; }
+.buzz-links { flex: none; display: flex; gap: 14px; }
 .buzz-button {
   flex: 1; border-radius: 28px; border: 4px solid var(--line); cursor: pointer; touch-action: manipulation;
   background: var(--surface); color: var(--muted); font-size: 30px; font-weight: 800; padding: 20px;

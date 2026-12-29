@@ -1,6 +1,8 @@
 /* The frame Peril and Household Quarrel share on the TV: the score signs along the top,
    the setup screen, the status lines. (The jp- names are from when only Peril had it.) */
 
+/* A team's name can be one very long word: it breaks rather than stretch the page. */
+.jp, .fx-layer { overflow-wrap: anywhere; }
 .jp {
   position: relative; height: 100vh; overflow: hidden;
   display: grid; grid-template-rows: auto 1fr auto; gap: 2.4vh;
@@ -29,10 +31,11 @@
   background: var(--text); color: var(--ink); box-shadow: 0 .6vh 0 var(--shadow); border: 0; border-left: 1.2vh solid var(--team);
   transition: box-shadow .15s, transform .15s;
 }
-/* A team name (up to 16 letters) takes up to two lines, balanced, rather than being cut off. */
+/* A team name wraps, balanced, rather than being cut off; longer ones are set smaller (nameSize in live.js). */
 .jp-score-name { font-family: var(--label); font-size: 4.4vh; line-height: 1; letter-spacing: .03em; text-transform: uppercase;
-  color: var(--ink); min-width: 0; overflow: hidden; text-wrap: balance; overflow-wrap: anywhere;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  color: var(--ink); min-width: 0; text-wrap: balance; }
+.jp-score-name.long { font-size: 3.4vh; }
+.jp-score-name.longest { font-size: 2.6vh; }
 /* The score never wraps: a minus sign stays with its number. */
 .jp-score-value { flex: none; white-space: nowrap; font-family: var(--display); font-size: 5.4vh; font-variant-numeric: tabular-nums; color: var(--ink); }
 .jp-score-value.neg { color: #b3261e; }
@@ -49,6 +52,10 @@
 .jp-scores.many.three .jp-score-name { font-size: 3.8vh; }
 .jp-scores.many.three .jp-score-value { font-size: 5vh; }
 .jp-scores.many .jp-score-value { font-size: 4.2vh; }
+.jp-scores.many .jp-score-name.long { font-size: 2.4vh; letter-spacing: .01em; }
+.jp-scores.many .jp-score-name.longest { font-size: 1.95vh; letter-spacing: 0; }
+.jp-scores.many.three .jp-score-name.long { font-size: 3vh; }
+.jp-scores.many.three .jp-score-name.longest { font-size: 2.3vh; }
 
 .jp-main { min-height: 0; display: grid; }
 
@@ -64,6 +71,7 @@
 .jp-label.center { text-align: center; }
 .jp-muted { color: var(--muted); margin: 0; }
 .jp-muted.big { font-size: 3.4vh; }
+.jp-muted.big.long { font-size: 2.3vh; max-width: 86vw; text-wrap: balance; }
 .jp-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; }
 .jp-big-title {
   margin: 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 13vh; line-height: 1; color: var(--gold);
@@ -92,3 +100,7 @@
   background: var(--team); color: var(--team-ink); font-weight: 800; font-size: 2.2vh;
 }
 .jp-name-box b { flex: 1; min-width: 0; font-size: 3.2vh; color: var(--team); }
+/* Two lines at most, so six long names still fit under the codes: the whole name is on its score sign. */
+.jp-name-box b.long, .jp-name-box b.longest { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.jp-name-box b.long { font-size: 2.3vh; line-height: 1.1; }
+.jp-name-box b.longest { font-size: 1.8vh; line-height: 1.1; }

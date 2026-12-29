@@ -4,7 +4,7 @@
 // The trophy picture (static/trophy.png) is drawn by tools/trophy_art.py from the
 // same drawing as the one on the Cabinet of Challenge (TROPHY in cabinet.js).
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 
 // The small GAMEMASTER sign that sits above a game's logo in its score bar (one
 // word, as on the title screen, the menu art and the cabinet).
@@ -22,7 +22,7 @@ export function winnerScreen(winners, label, scores) {
   return h("div", { class: "jp-center gm-winner" },
     h("img", { class: "gm-trophy", src: "/static/trophy.png", alt: "" }),
     h("div", { class: "jp-label" }, tie ? "It's a tie!" : label),
-    h("h1", { class: `jp-big-title${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: `team-${t.team}` }, t.name))),
-    h("p", { class: "jp-muted big" }, scores),
+    h("h1", { class: `jp-big-title${tie ? " tie" : ""}` }, ...winners.map((t) => h("div", { class: `team-${t.team}${nameSize(t.name)}` }, t.name))),
+    h("p", { class: `jp-muted big${scores.length > 120 ? " long" : ""}` }, scores),
     h("p", { class: "jp-muted gm-next" }, "Press Start for a new game"));
 }

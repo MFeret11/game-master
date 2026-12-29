@@ -1,6 +1,6 @@
 // The TV's screens, one per phase of the night. They only draw what tv_state.js holds.
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 import { clockText, inSong } from "/static/night/tv_clock.js";
 import { big, blank, bump, foot, plate, title, top, versus, withScores } from "/static/night/tv_pieces.js";
 import { list, name, team, tv } from "/static/night/tv_state.js";
@@ -62,7 +62,7 @@ function everyTeam(picking = null) {
     .filter((i) => i !== undefined && !players[i].home);
   return h("section", { class: "nt-teams", style: `--teams:${called.length};--cols:${wide ? 1 : 2}` }, ...called.map((words, t) =>
     h("div", { class: `nt-team t${t} ${picking === t ? "on" : ""} ${members(t).length > fits ? "many" : ""}` },
-      h("h2", {}, words),
+      h("h2", { class: nameSize(words) }, words),
       h("div", {}, ...members(t).map((i) =>
         h("span", { class: bump(`p${i}`) }, name(i), i === chosen[t] ? h("small", {}, " captain") : null))))));
 }

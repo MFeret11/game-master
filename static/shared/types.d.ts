@@ -214,4 +214,5 @@ export type Message =
   | { type: "state"; state: State }
   | { type: "pads"; pads: Pad[] }
   | { type: "phones"; judges: number; changing_judge: boolean; peril: PhoneCounts; survey: PhoneCounts }
-  | { type: "hello" | "pong" | "judge_changed" | "get_ready" | "here" };
+  | { type: "hello"; app: string }
+  | { type: "pong" | "judge_changed" | "get_ready" | "here" };

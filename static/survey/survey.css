@@ -70,3 +70,7 @@
 @keyframes sv-glow { from { box-shadow: 0 0 0 .4vh var(--gold), 0 0 4vh var(--gold); } }
 
 @media (prefers-reduced-motion: reduce) { .sv-tile.flip { animation: none; } }
+
+/* A long team name in the line under the board: smaller and wider, so the board stays clear of it. */
+.sv-round .jp-status.long { font-size: 2.7vh; line-height: 1.1; text-align: center; }
+.sv-round .jp-status.long small { font-size: 2.1vh; line-height: 1.2; max-width: none; }

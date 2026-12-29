@@ -115,7 +115,7 @@ def test_quarrel_and_peril_are_what_the_pages_are_told(data_dir):  # noqa: F811
         plain, double = next(i for i in ids if i not in doubles), next(iter(doubles))
         for action, args in (("open", {"clue_id": plain}), ("open_buzzers", {}), ("buzz", {"team": 2}), ("judge", {"right": False}),
                              ("buzz", {"team": 1}), ("judge", {"right": True}), ("board", {}), ("open", {"clue_id": double}),
-                             ("dd_wager", {"team": 1, "wager": 5}), ("judge", {"right": True}), ("board", {}), ("final", {}),
-                             ("final_clue", {}), ("final_reveal", {}), ("finish", {})):
+                             ("dd_wager", {"team": 1, "wager": 5}), ("open_buzzers", {}), ("judge", {"right": True}), ("board", {}),
+                             ("final", {}), ("final_clue", {}), ("final_reveal", {}), ("finish", {})):
             now = act("peril", action, **args)
         assert now["status"] == "done"

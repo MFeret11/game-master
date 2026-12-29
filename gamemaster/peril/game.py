@@ -15,9 +15,8 @@ MIN_TEAMS = 2
 MAX_TEAMS = 6                             # six colors, six laptop keys (1-6)
 ROW_VALUES = (200, 400, 600, 800)         # what the board shows, whatever it was on air
 FINAL_SECONDS = 30                        # think music length
-READING_WORDS_PER_SECOND = 2              # a Double Trouble's answer clock allows for reading it out
-BUZZ_SECONDS = 15                         # once the judge opens the buzzers (the show gives about 5; friends asked for more)
-ANSWER_SECONDS = 16                       # after a buzz (the show gives about 5; friends asked for more)
+BUZZ_SECONDS = 25                         # once the judge opens the buzzers (the show gives about 5; friends asked for more, twice)
+ANSWER_SECONDS = 25                       # after a buzz, or once a Double Trouble has been read out
 DD_ALWAYS_ALLOWED = 1000                  # a team with less than this can still wager this much
 DD_MIN_WAGER = 5
 
@@ -89,8 +88,11 @@ def next_team(conn, game: sqlite3.Row) -> int | None:
 
 
 def phase_of(game: sqlite3.Row) -> str | None:
-    """The clue's phase. "reading" is stored as open buzzers that haven't been opened yet."""
+    """The clue's phase. "reading" is stored as open buzzers that haven't been opened yet, or on
+    a Double Trouble as its team answering with the clock not started."""
     if game["clue_phase"] == "open" and game["buzzers_opened_at"] is None:
+        return "reading"
+    if game["clue_phase"] == "buzzed" and game["buzzed_at"] is None:
         return "reading"
     return game["clue_phase"]
 
@@ -112,12 +114,6 @@ def winner_of(conn, game: sqlite3.Row) -> int | None:
 def most_to_wager(conn, game_id: int, team: int) -> int:
     """Up to the team's score, or DD_ALWAYS_ALLOWED if that's more."""
     return max(scores(conn, game_id).get(team, 0), DD_ALWAYS_ALLOWED)
-
-
-def reading_seconds(conn, clue_id: int) -> float:
-    """Roughly how long the room takes to read the clue out loud."""
-    text = conn.execute("SELECT text FROM peril_clue WHERE id = ?", (clue_id,)).fetchone()["text"]
-    return round(len(text.split()) / READING_WORDS_PER_SECOND, 1)
 
 
 def buzz_seconds_left(game: sqlite3.Row, clamp: bool = True) -> float:

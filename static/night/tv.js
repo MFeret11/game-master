@@ -7,6 +7,7 @@
 //   tv_clock.js    the countdowns, and the song that ends a break
 // This file takes each new state from the server and works out what to do about it.
 
+import { addresses } from "/static/shared/addresses.js";
 import { Live } from "/static/shared/live.js";
 import { sounds } from "/static/shared/sounds.js";
 import { MUSIC, setMusic, musicAgain } from "/static/shared/playlist.js";
@@ -89,4 +90,4 @@ const live = new Live({
 onDraw(draw);
 startClocks(() => { setLevel(); draw(); });
 live.start();
-fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => { tv.joinUrl = info.join_url; draw(); }).catch(() => {});
+addresses((info) => { if (tv.joinUrl !== info.join_url) { tv.joinUrl = info.join_url; draw(); } });

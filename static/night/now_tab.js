@@ -62,7 +62,7 @@ function teams() {
     ...head("Name your teams", "Then make your flags. The night starts when you're ready."),
     ...tablet.night.teams.map((called, team) => h("label", { class: `rm-name t${team}` },
       h("input", {
-        type: "text", id: `team${team}`, maxlength: 16, value: called, "aria-label": `Name for ${called}`,
+        type: "text", id: `team${team}`, maxlength: 64, value: called, "aria-label": `Name for ${called}`,
         onchange: (e) => act("name_team", { team, name: e.target.value }),
       }))),
     howManyRounds(),

@@ -3,6 +3,8 @@
 import os
 import socket
 
+from .short_name import WEB_PORT, wanted
+
 STOP_SECONDS = 3   # a phone that left the Wi-Fi never says goodbye: don't wait longer for it when stopping
 
 
@@ -15,9 +17,19 @@ def open_door(port: int) -> socket.socket:
         raise SystemExit(f"Can't use port {port}: {os.strerror(err.errno)}. Is Game Master already running?") from None
 
 
+def open_short_door() -> list[socket.socket]:
+    """The short address has no port in it, so it comes in at 80. If that's taken, there's just no short address."""
+    try:
+        return [socket.create_server(("0.0.0.0", WEB_PORT), backlog=128)] if wanted() else []
+    except OSError as err:
+        print(f"  No short address: can't use port {WEB_PORT} ({os.strerror(err.errno)}).")
+        os.environ.pop("GM_SHORT_NAME")
+        return []
+
+
 def main() -> None:
     port = int(os.environ.get("GM_PORT", "8000"))
-    door = open_door(port)
+    doors = [open_door(port), *open_short_door()]
 
     # Only now, because these are what takes the time.
     import uvicorn
@@ -30,7 +42,7 @@ def main() -> None:
           f"  TV:     http://localhost:{port}/tv\n"
           f"  Phones: http://{lan_ip()}:{port}\n"
           f"  Leave this window open. Close it to stop.\n")
-    uvicorn.Server(config).run(sockets=[door])
+    uvicorn.Server(config).run(sockets=doors)
 
 
 if __name__ == "__main__":

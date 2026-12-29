@@ -46,10 +46,11 @@ def undo_step(conn, game) -> tuple[str, dict, int | None] | None:
 
     if game["status"] == "board" and game["clue_id"] is not None:
         phase = phase_of(game)
+        if phase == "reading" and game["dd_wager"] is not None:
+            return "change the team or wager", {"clue_phase": "wager", "buzzed_team": None, "dd_wager": None}, None
         if phase == "buzzed":
             if game["dd_wager"] is not None:
-                return ("change the team or wager",
-                        {"clue_phase": "wager", "buzzed_team": None, "buzzed_at": None, "dd_wager": None}, None)
+                return "stop the clock", {"buzzed_at": None}, None
             reopened = None if game["buzzers_opened_at"] is None else clock.now()
             return ("cancel the buzz", {"clue_phase": "open", "buzzed_team": None, "buzzed_at": None,
                                         "buzzers_opened_at": reopened}, None)

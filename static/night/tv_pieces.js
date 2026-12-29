@@ -1,6 +1,6 @@
 // The pieces the TV's screens are built from (night.css, .nt-).
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 import { tv } from "/static/night/tv_state.js";
 
 const LONG_TITLE = 9;            // letters: a longer one is set smaller
@@ -21,7 +21,7 @@ export const bump = (key) => (tv.just === key ? "landed" : "");
 
 /** A name on a plate, in its team's color if it has one. */
 export const plate = (words, team = null, extra = "") =>
-  h("span", { class: `nt-plate ${team === null ? "" : `team t${team}`} ${extra}` }, words);
+  h("span", { class: `nt-plate ${team === null ? "" : `team t${team}`} ${extra}${nameSize(words)}` }, words);
 /** A plate still to be filled. The tumbling one is where the names run through (tv_show.js). */
 export const blank = (tumbling) => h("span", { class: "nt-plate blank", "data-tumble": tumbling }, "?");
 export const versus = (plates, word = "vs") => h("div", { class: `nt-vs ${plates.length > 3 ? "many" : ""}` },

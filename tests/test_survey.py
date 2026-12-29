@@ -465,9 +465,9 @@ def test_http_flow_and_the_tv_never_gets_hidden_answers(tmp_path):
                 pass
             answers = msg["state"]["survey"]["round"]["answers"]
             assert all(a["text"] is None for a in answers)
+        assert post(action="buzz", team=1).status_code == 200
         card = client.get("/api/survey/card").json()["card"]["round"]
         assert all(a["text"] for a in card["answers"])
-        assert post(action="buzz", team=1).status_code == 200
         assert post(action="reveal", rank=1).status_code == 200
         res = post(action="reveal", rank=1)
         assert res.status_code == 409 and "already up" in res.json()["message"]
@@ -527,6 +527,21 @@ def test_the_question_stays_off_the_tv_until_the_judge_shows_it(conn, party_id):
     survey.show_question(conn, party_id)
     survey.show_question(conn, party_id)                        # a second tap is harmless
     assert rnd(conn, party_id)["question"] == question
+
+
+def test_the_judge_gets_the_answers_once_the_question_is_read_out(conn, party_id):
+    def answers():
+        return [a["text"] for a in survey.card(conn, party_id)["round"]["answers"]]
+    started(conn, party_id)
+    assert not any(answers())
+    survey.show_question(conn, party_id)
+    assert all(answers())
+    survey.undo(conn, party_id)                                 # back to setup, and in again: hidden or not, never half
+    survey.start(conn, BANK, party_id)
+    survey.swap_question(conn, BANK, party_id)
+    assert not any(answers())
+    survey.buzz(conn, party_id, 1)                              # someone knew it halfway through
+    assert all(answers())
 
 
 def test_a_buzz_mid_question_leaves_it_hidden_until_shown_or_the_faceoff_is_won(conn, party_id):

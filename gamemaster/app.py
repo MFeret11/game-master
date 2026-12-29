@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 from pathlib import Path
+from urllib.parse import urlencode
 
 import segno
 from fastapi import FastAPI, Request, WebSocket
@@ -12,12 +13,13 @@ from fastapi.staticfiles import StaticFiles
 
 from . import live, night, problems
 from .night.routes import routes as night_routes
-from .pages import html_page, static_version
+from .pages import html_page
 from .paths import STATIC
 from .peril.routes import routes as peril_routes
 from .roulette.routes import routes as roulette_routes
 from .server import Server, error
 from .survey.routes import routes as survey_routes
+from .team_names import TEAM_COLORS
 
 
 # Everything that reads the database is `async def`, here and in every routes.py, so it runs on
@@ -27,7 +29,6 @@ from .survey.routes import routes as survey_routes
 
 def create_app(data_dir: str | Path | None = None, port: int | None = None) -> FastAPI:
     server = Server(data_dir, port)
-    version = static_version()   # read once: an update means a restart
     app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=server.running)
     app.state.server = server    # for the tests
     for routes in (night_routes, peril_routes, survey_routes, roulette_routes):
@@ -35,7 +36,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     app.include_router(problems.routes(server.problems))
 
     def page(name: str) -> Response:
-        return html_page(name, version)
+        return html_page(name, server.app_version)
 
     # What the TV shows. Opening a game there also turns the judge's phone to it.
 
@@ -76,8 +77,17 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         return RedirectResponse("/judge")
 
     @app.get("/buzz", include_in_schema=False)
-    def buzz_page():
+    async def buzz_page(request: Request):
+        if server.on_tv == "survey" and "game" not in request.query_params:   # typed in: the buzzer of the game that's on
+            return RedirectResponse(f"/buzz?{urlencode({**request.query_params, 'game': 'survey'})}")
         return page("buzz/buzz.html")
+
+    # A team's own address, /red, for typing: its buzzer with the team already picked.
+    for number, color in enumerate(TEAM_COLORS, start=1):
+        async def team_page(team: int = number):
+            return RedirectResponse(f"/buzz?team={team}")
+        for path in (f"/{color.lower()}", f"/{color}"):     # phones like to start with a capital
+            app.add_api_route(path, team_page, include_in_schema=False)
 
     # Addresses to scan, and quitting.
 
@@ -92,7 +102,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
 
     @app.get("/api/info")
     async def info(request: Request):
-        base = server.base_url()
+        base = server.typed_url()
         return {"join_url": f"{base}/", "buzz_url": f"{base}/buzz", "judge_url": f"{base}/judge",
                 "survey_buzz_url": f"{base}/buzz?game=survey", "can_quit": server.can_quit(request)}
 

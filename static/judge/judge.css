@@ -11,13 +11,18 @@ html:has(.judge-page) { background: var(--bg); }
 .host button { cursor: pointer; }
 .host-scores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .host-score { background: var(--text); color: var(--ink); border-radius: 8px; border-left: 6px solid var(--team); padding: 4px 6px; min-width: 0; }
-.host-score span { display: block; font-size: 12px; font-weight: 800; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.host-score span { display: block; font-size: 12px; font-weight: 800; line-height: 1.15; overflow: hidden; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }   /* a reminder: the whole name is on the TV */
 .host-score b { font-size: 17px; font-variant-numeric: tabular-nums; }
 .host-score.lit { box-shadow: 0 0 0 3px var(--team); }
-/* What to do now. In the color of the team it's about. */
+/* A team's name can be one very long word: it breaks rather than stretch the page. */
+.host-scores span, .host-top, .host-row span, .host-team, .host-btn, .host-undo small, .host-read { overflow-wrap: anywhere; }
+.host-score b { white-space: nowrap; }
+.host-scores:has(> :nth-child(5)) b { font-size: 13px; }      /* five or six teams: room for −$1,200 */
+/* What to do now: a heading, in the color of the team it's about. No box: only buttons get one. */
 .host-cue {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  padding: 10px 14px; border-radius: 12px; background: var(--team, var(--gold)); color: var(--team-ink, var(--ink)); font-size: 21px; font-weight: 900; line-height: 1.15;
+  margin: 0 4px; padding: 4px 0 8px; border-bottom: 3px solid var(--team, var(--gold)); color: var(--team, var(--gold)); font-size: 24px; font-weight: 900; line-height: 1.15;
 }
 .host-top { display: flex; flex-direction: column; gap: 6px; }
 /* A line to say to the room, if the judge wants it. */
@@ -37,9 +42,11 @@ html:has(.judge-page) { background: var(--bg); }
 .host-column > div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
 .host-column button { height: 56px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--gold); font-size: 18px; font-weight: 800; padding: 0; }
 .host-column button:disabled { background: transparent; border-style: dashed; }
-.host-column .on, .host-answers .on { background: var(--gold); color: var(--ink); }
-.host-answers .on b, .host-answers .on i { color: var(--ink); }
-/* Household Quarrel's answers: tap the one they said. */
+/* Pressed and held: it fills up while the finger is down (holding.js). */
+[data-hold] { position: relative; z-index: 0; overflow: hidden; -webkit-touch-callout: none; }
+.held::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; opacity: .4; transform-origin: left; animation: host-hold .5s linear var(--held, 0ms) both; }   /* HOLD_MS */
+@keyframes host-hold { from { transform: scaleX(0); } }
+/* Household Quarrel's answers: hold the one they said. */
 .host-answers { display: flex; flex-direction: column; gap: 5px; flex: 1 0 auto; }
 .host-answers button {
   display: flex; align-items: center; gap: 10px; flex: 1 0 36px; max-height: 52px; padding: 4px 12px; text-align: left; line-height: 1.1; border-radius: 10px;
@@ -52,16 +59,25 @@ html:has(.judge-page) { background: var(--bg); }
 .host-answers .up { opacity: .4; text-decoration: line-through; }
 .host-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(30%, 1fr)); gap: 8px; }
 .host-teams:has(> :nth-child(4):last-child) { grid-template-columns: 1fr 1fr; }   /* four teams: two and two */
-.host-team { min-height: 48px; border-radius: 10px; border: 2px solid var(--team); background: transparent; color: var(--team); font-weight: 800; font-size: 17px; overflow-wrap: anywhere; }
-.host-team.on { background: var(--team); color: var(--team-ink); }
+.host-team { min-height: 68px; padding: 6px 10px; border-radius: 14px; border: 0; background: var(--team); color: var(--team-ink); font-weight: 900; font-size: 20px; line-height: 1.1; overflow-wrap: anywhere; }
+.host-team.on { outline: 4px solid var(--text); outline-offset: -4px; }
+.host-team.long { font-size: 16px; }
+.host-team.longest { font-size: 13px; }
+.host-undo b, .host-more { flex: none; }
+/* At the bottom of the middle, in thumb reach. */
+.host-aside { margin-top: auto; display: grid; flex: none; }
+.host-first { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .host-team:disabled { opacity: .3; text-decoration: line-through; }
-.host-row { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--surface); }
+.host-row { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 6px 0 12px; border-radius: 10px; background: var(--surface); }
 .host-row span { flex: 1; font-weight: 700; min-width: 0; }
+.host-row span.long { font-size: 15px; }
+.host-row span.longest { font-size: 13px; line-height: 1.2; padding: 4px 0; }
 .host-row span + span { flex: none; color: var(--muted); padding-right: 8px; }
 .host-row button, .host-add, .host-choice button {
   min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); font-weight: 700; font-size: 15px;
 }
 .host-dot { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--team); color: var(--team-ink); font-size: 14px; }
+.host-body > .host-add { flex: none; min-height: 52px; font-size: 16px; }
 .host-choice { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; }
 .host-choice button { min-height: 48px; font-size: 16px; }
 .host-choice .on { border: 2px solid var(--gold); color: var(--gold); }
@@ -85,7 +101,7 @@ html:has(.judge-page) { background: var(--bg); }
 .host-extra button { border: 0; background: transparent; color: var(--muted); font-size: 16px; font-weight: 700; padding: 4px 10px; }
 .host-extra .host-undo { display: flex; align-items: center; gap: 8px; text-align: left; border: 1px solid var(--line); border-radius: 10px; color: var(--text); padding: 6px 12px; }
 .host-undo small { font-size: 14px; font-weight: 600; }
-.host.stepping .host-actions { animation: host-step var(--hold, .35s) ease-in both; }
+.host.stepping .host-actions { animation: host-step .6s ease-in both; }
 @keyframes host-step { from { opacity: .25; } }
 .host-flash { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: 150px; padding: 14px; border-radius: 12px; background: var(--text); color: var(--bg); font-weight: 800; text-align: center; }
 .judge-page .ask-box { width: min(92vw, 460px); max-width: none; padding: 20px 16px; }

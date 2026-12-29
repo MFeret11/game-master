@@ -12,6 +12,7 @@ Not part of `pytest` (it needs Chromium).
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import sys
 import tempfile
@@ -22,7 +23,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, running, wait_for  # noqa: E402
 
-LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
 CLUES = ROOT / "data" / "clues.db"
 
 
@@ -36,6 +36,7 @@ def main() -> int:
         server = Server(free_port(), work / "data")
         with running(server, chromium, work) as browser:
             play(browser, server.base, shots)
+            update(browser, server)
     print("\nAll good.")
     return 0
 
@@ -77,16 +78,19 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
     judge.tap("Start the game")
     judge.wait_text("Read it out loud")
     question = state(base)["round"]["question"]
-    words = [a["text"] for a in state(base)["round"]["answers"]]
-    assert all(w.casefold() in judge.text().casefold() for w in words), "the judge should see every answer"
+    assert not any(a["text"] for a in state(base)["round"]["answers"]), "the judge has the answers before the question is read out"
     # The TV has neither the question nor the answers yet.
     tv.wait_text("Listen for the question")
     assert question.casefold() not in tv.text().casefold(), "the question is on the TV before the judge shows it"
     tiles = tv.js("[...document.querySelectorAll('.sv-tile')].map((t) => t.innerText).join(' | ')") or ""
     assert tiles.strip(" |"), "the board's tiles should be on the TV"
-    assert not any(w.upper() in tiles.upper() for w in words), "an answer is on the TV before it's up"
     shoot(judge, "2-read")
     judge.tap("Show it on the TV")
+    wait_for(lambda: all(a["text"] for a in state(base)["round"]["answers"]), "the judge to get the answers")
+    words = [a["text"] for a in state(base)["round"]["answers"]]
+    wait_for(lambda: all(w.casefold() in judge.text().casefold() for w in words), "the judge to see every answer")
+    assert not any(w.upper() in tv.text().upper() for w in words), "an answer is on the TV before it's up"
+    shoot(judge, "2b-waiting")
     tv.wait_text(question)
     judge.wait_text("Waiting for a buzz")
     ok("the question waits for the judge's tap")
@@ -101,22 +105,26 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
     shoot(judge, "3-buzzed")
 
     def answer():
-        """Tap the first answer that isn't up yet, then the button that puts it up."""
+        """Hold the first answer that isn't up yet."""
         wait_for(lambda: judge.js("!!document.querySelector('.host-answers button:not(:disabled)')"), "answers to open")
         time.sleep(STEP_PAUSE)
         up = sum(a["up"] for a in state(base)["round"]["answers"])
-        judge.js("document.querySelector('.host-answers button:not(:disabled)').click()")
-        time.sleep(0.2)
-        assert sum(a["up"] for a in state(base)["round"]["answers"]) == up, "one tap showed the room an answer"
-        judge.tap("Show #")
+        first = "document.querySelector('.host-answers button:not(:disabled)')"
+        judge.hold(first, 0.1)
+        judge.wait_text("Keep holding")
+        time.sleep(0.6)
+        assert sum(a["up"] for a in state(base)["round"]["answers"]) == up, "a quick tap showed the room an answer"
+        judge.hold(first)
+        wait_for(lambda: sum(a["up"] for a in state(base)["round"]["answers"]) > up, "the answer to go up")
 
-    judge.js("document.querySelectorAll('.host-answers button')[2].click()")   # a slip: picked, then changed
-    shoot(judge, "3b-picked")
+    slip = "document.querySelectorAll('.host-answers button')[2]"
+    judge.js(f"{slip}.style.setProperty('--held', '0ms'); {slip}.classList.add('held')")   # as it looks when held
+    shoot(judge, "3b-holding")
+    judge.js(f"{slip}.classList.remove('held')")
     answer()
     tv.wait_text(words[0].upper(), "Red wins the face-off!")   # the #1 answer wins it on the spot
     judge.wait_text("Play or pass?")
     shoot(judge, "4-choose")
-    time.sleep(LONG_HOLD)
     judge.tap("Play")
     tv.wait_text("Red playing")
     shoot(judge, "5-play")
@@ -126,22 +134,20 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
     judge.tap("↶ Undo")                                        # one too many: take it back, then again
     wait_for(lambda: state(base)["round"]["strikes"] == 2, "the strike to be undone")
     judge.tap("✗ Strike")
-    tv.wait_text("Blue: steal it!")
-    shoot(judge, "6-steal")
-    judge.js("document.querySelector('.host-btn.bad').click()")   # one tap too many after the third strike
+    judge.wait_text("Blue can steal")
+    judge.js("document.querySelector('.host-btn.bad').click()")   # one tap too many, right after the third strike
     time.sleep(0.3)
     assert state(base)["round"]["phase"] == "steal", "an extra tap on Strike ended the round"
-    time.sleep(LONG_HOLD)
+    tv.wait_text("Blue: steal it!")
+    shoot(judge, "6-steal")
     judge.tap("✗ Missed")
     tv.wait_text("Red keeps it")
-    time.sleep(LONG_HOLD)
     judge.tap("Show the rest")
     tv.wait_text(words[-1].upper())
     shoot(judge, "7-over")
     ok("a round: answer up, Red plays, three strikes, an undo, steal missed, rest shown")
 
     for number in (2, 3):                                      # Blue clears the board
-        time.sleep(LONG_HOLD)
         judge.tap("Next round")
         judge.wait_text(f"Round {number} of 3")
         if number == 2:
@@ -152,10 +158,8 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
             tv.wait_text("Blue: your turn")
         else:
             judge.tap("Blue", exact=True)
-        time.sleep(LONG_HOLD)
         answer()
         judge.wait_text("Play or pass?")
-        time.sleep(LONG_HOLD)
         tv.wait_text(state(base)["round"]["question"])          # shown by now, even if the judge forgot
         judge.tap("Play")
         judge.wait_text("Blue plays")
@@ -166,7 +170,6 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
             answer()
             wait_for(lambda: sum(a["up"] for a in state(base)["round"]["answers"]) == up, f"answer {up} up")
     tv.wait_text("Triple points")
-    time.sleep(LONG_HOLD)
     judge.tap("Final scores")
     tv.wait_text("Household Quarrel champions", "Blue")
     ok("three rounds (face-offs: a miss, then the other side's answer wins), last one triple, final scores")
@@ -195,6 +198,23 @@ def play(browser: Browser, base: str, shots: Path | None) -> None:
     ok("play again, then Peril on the TV: the judge's phone followed")
     for page, name in ((tv, "TV"), (judge, "judge's phone"), (phone, "phone buzzer")):
         assert not page.errors(), f"JavaScript errors on the {name}: {page.errors()}"
+
+
+def update(browser: Browser, server: Server) -> None:
+    """Game Master is updated and opened again while the judge's phone stays on: its page loads itself again."""
+    judge = Page(browser, f"{server.base}/judge", 390, 780, mobile=True)
+    judge.wait_text("Set up the game" if CLUES.exists() else "How hard should it be?")
+    judge.js("window.__loaded = 'before'")
+    server.stop()
+    server.start()
+    wait_for(lambda: judge.js("!document.querySelector('#banner.on, .offline #banner')"), "the phone to be back")
+    time.sleep(6)                                              # the longest a phone waits between tries
+    assert judge.js("window.__loaded") == "before", "the page loaded again with nothing new"
+    server.stop()
+    os.utime(ROOT / "static" / "judge" / "judge.js")           # what an update looks like
+    server.start()
+    wait_for(lambda: judge.js("document.readyState === 'complete' && !window.__loaded"), "the page to load itself again")
+    ok("after an update, the judge's page loaded itself again; after a plain restart it didn't")
 
 
 if __name__ == "__main__":

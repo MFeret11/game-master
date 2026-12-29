@@ -110,7 +110,7 @@ async def serve(ws: WebSocket, server: Server) -> None:
     screen = Screen(ws, ws.query_params.get("page", "?"))
     hub.screens.add(screen)
     hub.problems.note(f"{screen.page} connected", ws)
-    await hub.send(screen, {"type": "hello"})
+    await hub.send(screen, {"type": "hello", "app": server.app_version})
     await hub.send(screen, {"type": "state", "state": server.state()})
     if server.pads and not server.away:
         await hub.send(screen, server.pads.snapshot())
@@ -118,7 +118,9 @@ async def serve(ws: WebSocket, server: Server) -> None:
     try:
         while True:
             message = json.loads(await ws.receive_text())
-            screen.heard = time.monotonic()
+            quiet, screen.heard = time.monotonic() - screen.heard, time.monotonic()
+            if quiet > QUIET_SECONDS and (screen.judge or screen.buzzer):
+                await hub.broadcast_phones()   # it's back: say so now, not at the next sweep
             await _heard(message, screen, server)
     except (WebSocketDisconnect, json.JSONDecodeError, RuntimeError) as err:
         why = f"code {err.code}" if isinstance(err, WebSocketDisconnect) else repr(err)

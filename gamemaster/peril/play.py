@@ -65,17 +65,23 @@ def open_clue(conn, party_id: int, clue_id: int) -> None:
 
 
 def open_buzzers(conn, party_id: int) -> None:
-    """The judge has read the clue out: the teams can buzz. Again later: more time to think."""
+    """The judge has read the clue out: it goes up, and the teams can buzz. Again later: more time to
+    think. On a Double Trouble there's nobody to buzz, and its team's clock starts."""
     game = open_game(conn, party_id, "board")
-    if game["clue_phase"] != "open":
+    double_trouble = phase_of(game) == "reading" and game["dd_wager"] is not None
+    if game["clue_phase"] != "open" and not double_trouble:
         raise ActionError("The buzzers can't open right now.", "wrong_step")
     with transaction(conn):
+        if double_trouble:
+            conn.execute("UPDATE peril_game SET buzzed_at = ? WHERE id = ?", (clock.now(), game["id"]))
+            log_event(conn, party_id, "peril_open", "Double Trouble: the clock is running")
+            return
         conn.execute("UPDATE peril_game SET buzzers_opened_at = ? WHERE id = ?", (clock.now(), game["id"]))
         log_event(conn, party_id, "peril_open", "Buzzers open")
 
 
 def double_trouble_wager(conn, party_id: int, team: int, wager: int) -> None:
-    """Pick the team that plays the Double Trouble and its wager. Then the clue shows."""
+    """Pick the team that plays the Double Trouble and its wager. Then the judge reads the clue out."""
     game = open_game(conn, party_id, "board")
     if game["clue_phase"] != "wager":
         raise ActionError("There's no Double Trouble waiting for a wager.", "wrong_step")
@@ -85,9 +91,9 @@ def double_trouble_wager(conn, party_id: int, team: int, wager: int) -> None:
         raise ActionError(f"{name} can wager ${DD_MIN_WAGER} to ${most:,}.", "bad_wager", most=most)
     with transaction(conn):
         conn.execute(
-            "UPDATE peril_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = ?, dd_wager = ?"
+            "UPDATE peril_game SET clue_phase = 'buzzed', buzzed_team = ?, buzzed_at = NULL, dd_wager = ?"
             " WHERE id = ?",
-            (team, clock.now(), wager, game["id"]),
+            (team, wager, game["id"]),
         )
         log_event(conn, party_id, "peril_dd_wager", f"Double Trouble: {name} wagers ${wager:,}")
 
@@ -119,7 +125,7 @@ def buzz(conn, party_id: int, team: int, by_judge: bool = False) -> bool:
 def judge(conn, party_id: int, right: bool) -> None:
     """The team that buzzed is right or wrong. Wrong opens a steal for the teams that haven't missed."""
     game = open_game(conn, party_id, "board")
-    if game["clue_phase"] != "buzzed":
+    if phase_of(game) != "buzzed":
         raise ActionError("Nobody has buzzed.", "wrong_step")
     team = game["buzzed_team"]
     double_trouble = game["dd_wager"] is not None
@@ -156,8 +162,7 @@ def reveal(conn, party_id: int) -> None:
 def skip(conn, party_id: int) -> None:
     """A dud clue (it needs a picture, say): close the square for no points, before anyone has answered."""
     game = open_game(conn, party_id, "board")
-    double_trouble = game["clue_phase"] == "buzzed" and game["dd_wager"] is not None
-    if phase_of(game) != "reading" and not double_trouble:
+    if phase_of(game) != "reading":
         raise ActionError("A clue can only be skipped before the buzzers open.", "wrong_step")
     with transaction(conn):
         finish_clue(conn, game["id"], game["clue_id"])

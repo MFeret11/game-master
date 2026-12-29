@@ -6,7 +6,8 @@ plus a group's own data/survey.yaml if there is one (see load_questions).
 A game is a few rounds, one question each:
 
     face-off   one player from each team at the front; the judge reads the
-               question out, then puts it on the TV (show_question). The first
+               question out, then puts it on the TV (show_question), which also
+               shows the judge the answers. The first
                to buzz answers, even mid-question. The #1 answer wins the face-off on
                the spot; anything else, and the other player answers: the
                higher answer on the board wins. Both miss, and the next pair

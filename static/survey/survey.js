@@ -9,7 +9,7 @@
 //
 // Keys:  1, 2 = that team buzzes
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
 import { sounds } from "/static/shared/sounds.js";
 import { gameLogo, winnerScreen } from "/static/gameshow/brand.js";
 import * as fx from "/static/gameshow/fx.js";
@@ -28,6 +28,7 @@ let flipping = new Set();   // ranks that just went up, so their tiles flip over
 
 // Drawing ----------------------------------------------------------------------
 
+const LONG_STATUS = 40;   // letters: a longer line under the board is set smaller, so it stays under it
 const teamName = (team) => game.teams.find((t) => t.team === team)?.name ?? "";
 const teamClass = (team) => `team-${team}`;
 const other = (team) => 3 - team;
@@ -42,7 +43,7 @@ function drawScores() {
     gameLogo("Household", "Quarrel!"),
     ...game.teams.map((t) =>
       h("div", { class: `jp-score ${teamClass(t.team)}${lit === t.team ? " lit" : ""}` },
-        h("div", { class: "jp-score-name" }, t.name),
+        h("div", { class: `jp-score-name${nameSize(t.name)}` }, t.name),
         h("div", { class: "jp-score-value" }, t.score.toLocaleString()))),
   );
 }
@@ -83,7 +84,7 @@ function drawSetup() {
         judgeCard(),
         h("div", { class: "jp-names" }, ...game.teams.map((t) =>
           h("div", { class: `jp-name-box ${teamClass(t.team)}` },
-            h("span", { class: "jp-team-number" }, t.team), h("b", {}, t.name), phoneBadge(t.team)))))));
+            h("span", { class: "jp-team-number" }, t.team), h("b", { class: nameSize(t.name) }, t.name), phoneBadge(t.team)))))));
 }
 
 function tile(a) {
@@ -113,7 +114,7 @@ function emptyTiles(count) {
 /** @param {import("/static/shared/types").Round} r */
 function roundStatus(r) {
   const status = (team, big, hint) =>
-    h("div", { class: team ? `jp-status buzzed ${teamClass(team)}` : "jp-status open" }, big, h("small", {}, hint));
+    h("div", { class: `${team ? `jp-status buzzed ${teamClass(team)}` : "jp-status open"}${big.length > LONG_STATUS ? " long" : ""}` }, big, h("small", {}, hint));
   const other_ = (team) => teamName(other(team));
   if (r.phase === "faceoff" && r.sudden_death) {
     if (!r.answering) return status(null, "Sudden death!", "One player from each team. First to buzz answers, and only the #1 answer wins the game.");

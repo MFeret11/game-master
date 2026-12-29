@@ -11,17 +11,18 @@
 //   Undo  ·  More      Undo says what it will take back; More has the rare things
 //
 // The judge is performing, not staring at a phone, so slips are expected:
-//   - Anything the room can't un-see (an answer, a square) takes two taps in two
-//     different places: pick it, then the button at the bottom.
-//   - Wrong is always on the left and right on the right, and nothing moves as you pick.
-//   - A tap right after a step doesn't count, for longer where it would do harm (hold).
+//   - Buttons take one tap, and Undo takes it back. What Undo can't take back is the room
+//     seeing an answer, so those buttons are pressed and held (holding.js).
+//   - Wrong is always on the left and right on the right, and nothing moves as you tap.
+//   - A tap right after a step doesn't count.
 //   - Undo takes back anything, one step at a time; Fix a score covers old mistakes.
 //
 // judge_peril.js and judge_survey.js decide what each step shows. The answers aren't
 // in the state every screen gets: this page asks for them (GET /api/<game>/card)
 // each time something changes.
 
-import { Live, h } from "/static/shared/live.js";
+import { Live, h, nameSize } from "/static/shared/live.js";
+import { hold, letGo, onTooShort, showHeld } from "/static/judge/holding.js";
 import { ask, closeDialog } from "/static/shared/ask.js";
 import { keepAwake } from "/static/shared/awake.js";
 import * as peril from "/static/judge/judge_peril.js";
@@ -41,23 +42,21 @@ let busy = false;
 let drawnKey = "";
 let shownStep = "";
 let stepAt = 0;
-let hold = 0;         // how long after a step the big buttons take no taps
 let stateAt = 0;      // when the state arrived: countdowns run from here
 let clock = null;     // { deadline, up } while a countdown is on screen
 let replaced = false; // someone chose Change judge: this phone lets go until it's told to host again
 let fixing = null;    // { team, amount } while fixing a score by hand
 
-// A double tap must not count twice: the next step's button is often right where the
-// last one was. After a step the buttons fade in and take taps once they're solid.
-const STEP_PAUSE_MS = 350;
-export const LONG_HOLD_MS = 1100;   // where a second tap would skip something the room should see
+// One tap too many must not count for the next step: its button is often right where the last
+// one was. After a step the buttons fade in and take taps once they're solid.
+const STEP_PAUSE_MS = 600;
 
+const justMoved = () => performance.now() - stepAt < STEP_PAUSE_MS;
 const current = () => GAMES[state?.on_tv] || null;
 const game = () => state?.[state.on_tv] || null;
 
 async function act(action, extra = {}) {
-  const pause = action === "undo" ? STEP_PAUSE_MS : hold;   // a slip can be taken back right away
-  if (busy || performance.now() - stepAt < pause) return false;
+  if (busy || justMoved()) return false;
   busy = true;
   try {
     const res = await post(`/api/${state.on_tv}`, { action, ...extra }, { patient: action === "new" });
@@ -71,6 +70,12 @@ async function act(action, extra = {}) {
     busy = false;
   }
 }
+
+// What a button needs to move the game: a tap, or a hold if it shows the room an answer.
+// id: the button's own on this screen, since drawing makes new ones.
+const ready = () => !busy && !justMoved();
+const tap = (run) => ({ onclick: () => { if (ready()) run(); } });
+const holdFor = (id, run) => hold(id, ready, run);
 
 let flashTimer = 0;
 function flash(text) {
@@ -98,9 +103,8 @@ async function loadCard() {
 
 // What the two games' screens are built from.
 const kit = {
-  act, sure, flash,
+  act, sure, flash, tap, hold: holdFor,
   redraw: () => draw(true),
-  LONG_HOLD_MS,
   // Seconds left of a countdown the server sent with the state.
   left: (seconds) => seconds - (Date.now() - stateAt) / 1000,
   // Holds the place of a button until there's something to press, so nothing moves.
@@ -108,12 +112,20 @@ const kit = {
   amount: amountPicker,
   // A big button. kind: "" (gold, the next step), "good", "bad" or "ghost".
   button: (label, onClick, kind = "", small = null) =>
-    h("button", { class: `host-btn ${kind}`, onclick: onClick }, label, small ? h("small", {}, small) : null),
+    h("button", { class: `host-btn ${kind}`, ...tap(onClick) }, label, small ? h("small", {}, small) : null),
+  // The same, for what shows the room an answer. small says to hold it.
+  holdButton: (label, onHold, kind = "", small = "press and hold") =>
+    h("button", { class: `host-btn ${kind}`, ...holdFor(label, onHold) }, label, h("small", {}, small)),
+  // The other thing the judge can do now: a quieter big button, just above the main ones.
+  aside: (label, onClick, small = null) => h("div", { class: "host-aside" }, kit.button(label, onClick, "ghost", small)),
+  // For when a buzzer lets them down: who was first?
+  whoWasFirst: (teams, onPick, options) => h("div", { class: "host-first" },
+    h("p", { class: "host-note" }, "Buzzer didn't work? Tap who was first:"), kit.teams(teams, onPick, options)),
   // Team buttons side by side. off: teams that can't be picked now.
   teams: (teams, onPick, { picked = null, off = [] } = {}) =>
     h("div", { class: "host-teams" }, ...teams.map((t) =>
-      h("button", { class: `host-team team-${t.team}${picked === t.team ? " on" : ""}`, disabled: off.includes(t.team),
-        onclick: () => onPick(t.team) }, t.name))),
+      h("button", { class: `host-team${nameSize(t.name)} team-${t.team}${picked === t.team ? " on" : ""}`, disabled: off.includes(t.team),
+        ...tap(() => onPick(t.team)) }, t.name))),
   // A new game, asking about the teams first. question: "Start a new game?"
   async newGame(g, question, extra = {}) {
     const names = g.next_names;   // this game's, or the other game's if they were set later
@@ -182,7 +194,7 @@ function draw(force = false) {
   if (!force && key === drawnKey) return;
   drawnKey = key;
 
-  // { cue, say, team, seconds, body, actions, more, hold }: see the two games' screen().
+  // { cue, say, team, seconds, body, actions, more }: see the two games' screen().
   const s = !state ? { cue: "Connecting…" }
     : replaced ? { cue: "You're not the judge now", body: [note("The new judge scans the code on the TV.")], actions: [kit.button("Host again", hostAgain)] }
     : state.on_tv === "roulette" ? { cue: "Cabinet of Challenge", body: [note("This one runs from the controllers. Nothing to do here.")] }
@@ -201,11 +213,11 @@ function draw(force = false) {
   const step = JSON.stringify([state?.on_tv, s.cue, g?.id, g?.status, g?.clue?.id, g?.clue?.phase, g?.round?.number, g?.round?.phase, g?.round?.strikes, Boolean(fixing)]);
   const moved = step !== shownStep;
   if (moved) {
-    [shownStep, stepAt, hold] = [step, performance.now(), s.hold || STEP_PAUSE_MS];
-    app.style.setProperty("--hold", `${hold}ms`);
-    setTimeout(() => app.classList.remove("stepping"), hold);
+    [shownStep, stepAt] = [step, performance.now()];
+    letGo();
+    setTimeout(() => app.classList.remove("stepping"), STEP_PAUSE_MS);
   }
-  app.classList.toggle("stepping", performance.now() - stepAt < hold);
+  app.classList.toggle("stepping", justMoved());
 
   clock = s.seconds == null ? null : { deadline: stateAt + s.seconds * 1000, up: kit.left(s.seconds) <= 0 };
   app.replaceChildren(
@@ -219,8 +231,9 @@ function draw(force = false) {
     h("footer", { class: "host-foot" },
       h("div", { class: "host-actions" }, ...actions),
       h("div", { class: "host-extra" },
-        g?.undo && started && !fixing ? h("button", { class: "host-undo", onclick: () => act("undo") }, h("b", {}, "↶ Undo"), h("small", {}, g.undo)) : h("span", {}),
+        g?.undo && started && !fixing ? h("button", { class: "host-undo", ...tap(() => act("undo")) }, h("b", {}, "↶ Undo"), h("small", {}, g.undo)) : h("span", {}),
         more.length ? h("button", { class: "host-more", onclick: () => openMore(more) }, "More…") : null)));
+  showHeld();
   if (!moved) app.querySelector(".host-body").scrollTop = scroll;
   tick();
 }
@@ -282,6 +295,7 @@ const live = new Live({
   },
   onStatus: (status) => document.getElementById("banner").classList.toggle("show", status === "offline"),
 });
+onTooShort(() => flash("Keep holding: this one shows the room the answer."));
 draw(true);
 live.start();
 keepAwake(() => flash("This phone may fall asleep. In its settings, set the screen to stay on longer."));

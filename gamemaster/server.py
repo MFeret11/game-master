@@ -19,9 +19,11 @@ from .live import Hub
 from .music import Music
 from .netinfo import lan_ip, on_console
 from .night import games_list, our_games
+from .pages import static_version
 from .paths import DATA, GAMES
 from .peril import clues
 from .problems import Problems
+from .short_name import ShortName, wanted
 
 STARTER = GAMES / "starter.yaml"
 HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
@@ -34,6 +36,7 @@ class Server:
         self.conn = connect(self.data_dir / "gamemaster.db")
         self.problems = Problems(self.data_dir)
         self.hub = Hub(self.problems)
+        self.app_version = static_version()   # read once: an update means a restart
         self.on_tv: str | None = None   # "night", "peril", "survey" or "roulette": the page the TV opened last
         self.away = False               # a game picked in the Cabinet has the TV, and the page waits behind it
         # On a games console (batocera/launch.sh) this file closes the browser and the server once it
@@ -43,6 +46,8 @@ class Server:
         # (gamepads.py), and turns the party's playlist up and down (music.py).
         self.pads = Gamepads(self._send_pads) if os.environ.get("GM_GAMEPADS") == "1" else None
         self.music = Music() if os.environ.get("GM_MUSIC") == "1" else None
+        # And it can go by a name that's easier to type than its address (short_name.py).
+        self.short_name = ShortName(name) if (name := wanted()) else None
 
         # The Household Quarrel questions, read once (a bad file stops the server with the reason).
         self.questions = survey.load_questions(self.data_dir)
@@ -56,6 +61,8 @@ class Server:
         """What goes on for as long as the server is up."""
         if self.pads:
             self.pads.start()
+        if self.short_name:
+            self.short_name.start()
         sweeping = asyncio.create_task(self.hub.sweep())
         # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
         warming = asyncio.create_task(self.clue_db()) if clues.is_ready(self.data_dir) else None
@@ -69,6 +76,8 @@ class Server:
             await self.pads.stop()
         if self.music:
             await self.music.stop()
+        if self.short_name:
+            await self.short_name.stop()
         self.problems.close()
 
     async def _send_pads(self, message: dict) -> None:
@@ -113,6 +122,10 @@ class Server:
         await self.changed()
 
     # Addresses, and who's asking -------------------------------------------------------
+
+    def typed_url(self) -> str:
+        """The address to show people, short if there is a short one. The codes to scan use base_url: it works on every phone."""
+        return (self.short_name and self.short_name.url) or self.base_url()
 
     def base_url(self) -> str:
         return (os.environ.get("GM_PUBLIC_URL") or f"http://{lan_ip()}:{self.port}").rstrip("/")

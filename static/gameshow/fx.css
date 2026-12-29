@@ -16,6 +16,10 @@
   animation: fx-slam .5s cubic-bezier(.2, 1.6, .4, 1) both;
 }
 .fx-sub, .fx-amount { position: relative; font-family: var(--display); font-weight: 800; font-size: 6vh; text-transform: uppercase; }
+/* A long team name, smaller: it can take a few lines. */
+.fx-word.long, .fx-word .long { font-size: 11vh; line-height: 1; }
+.fx-word.longest, .fx-word .longest { font-size: 8vh; line-height: 1; }
+.fx-amount.longest { font-size: 4.4vh; max-width: 86vw; }
 .fx-amount { animation: fx-rise .4s .25s ease-out both; }
 .fx-slab {
   position: absolute; inset: 22vh -10vw; background: var(--team); transform: skewY(-5deg);
@@ -71,6 +75,9 @@
 .gm-winner .jp-big-title > div { color: var(--team); }
 .gm-winner .jp-big-title { font-size: 11vh; text-shadow: .04em .05em 0 rgba(0, 0, 0, .5); }
 .gm-winner .jp-big-title.tie { font-size: 9vh; line-height: 1.15; }
+.gm-winner .jp-big-title .long { font-size: 7.4vh; }
+.gm-winner .jp-big-title .longest { font-size: 5.2vh; }
+.gm-winner .jp-big-title.tie .longest { font-size: 3.8vh; }
 .fx-champion .fx-sub { color: #fff; }
 
 .fx-confetti { position: absolute; inset: 0; width: 100%; height: 100%; }

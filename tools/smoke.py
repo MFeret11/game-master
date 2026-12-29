@@ -24,7 +24,7 @@ from pathlib import Path
 from websockets.sync.client import connect
 
 ROOT = Path(__file__).resolve().parent.parent
-STEP_PAUSE = 0.45   # the judge's and the tablet's buttons ignore taps just after a step (STEP_PAUSE_MS in their pages)
+STEP_PAUSE = 0.65   # the judge's and the tablet's buttons ignore taps just after a step (STEP_PAUSE_MS in their pages)
 
 # Collects JavaScript errors on every page: see Page.errors().
 CATCH_ERRORS = ("window.__errors = [];"
@@ -230,14 +230,24 @@ class Page:
         self.js(f"((el) => {{ el.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true }})); el.click(); }})({element})")
 
     def tap(self, label: str, exact: bool = False) -> None:
-        """Click the first enabled button whose text starts with (or is) label, once it's there."""
+        """Click the first enabled button whose text starts with (or is) label, once it's there.
+        One of the judge's that shows the room an answer is held."""
         test = "t === l" if exact else "t.startsWith(l)"
         find = (f"(() => {{ const l = {json.dumps(label)}; return [...document.querySelectorAll('button')]"
                 f".find((b) => {{ const t = b.innerText.trim(); return !b.disabled && {test}; }}); }})()")
         wait_for(lambda: self.js(f"Boolean({find})"), f"button {label!r}")
         wait_for(lambda: self.js("!document.querySelector('.fx-layer .fx')"), "the takeover to end")
         time.sleep(STEP_PAUSE)
-        self.click(find)
+        if self.js(f"Boolean({find}?.dataset.hold)"):
+            self.hold(find)
+        else:
+            self.click(find)
+
+    def hold(self, element: str, seconds: float = 0.7) -> None:
+        """Press and hold what a JavaScript expression finds (the judge's holding.js wants half a second)."""
+        self.js(f"void {element}.dispatchEvent(new PointerEvent('pointerdown', {{ bubbles: true }}))")
+        time.sleep(seconds)
+        self.js("void document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))")
 
     def key(self, key: str, hold: float = 0) -> None:
         """Press a key, and let go after hold seconds."""

@@ -7,6 +7,8 @@
 // - Pings every 10 s; a connection that stays silent for 25 s is treated as
 //   dead and replaced, which catches Wi-Fi switches the browser misses.
 // - Ignores snapshots older than the one on screen.
+// - Loads the page again if the game was updated while it was open: a phone keeps its page
+//   for hours, and only reconnects when Game Master is closed and opened.
 
 const PING_MS = 10000;
 const STALE_MS = 12000;     // on waking: a ping and its answer should have come by now
@@ -23,6 +25,7 @@ export class Live {
     this.timer = null;
     this.heartbeat = null;
     this.lastHeard = 0;
+    this.app = null;       // which version of the game this page came with
   }
 
   start() {
@@ -76,6 +79,10 @@ export class Live {
       this.lastHeard = Date.now();
       const msg = JSON.parse(e.data);
       if (msg.type === "pong") return;
+      if (msg.type === "hello") {
+        this.app ??= msg.app;
+        if (this.app !== msg.app) return location.reload();
+      }
       if (msg.type === "state") {
         if (msg.state.version < this.version) return;
         this.version = msg.state.version;
@@ -98,6 +105,9 @@ export class Live {
     this.ws.send(JSON.stringify({ type: "ping" }));
   }
 }
+
+/** The class for a team's name wherever it's drawn big: longer ones are set smaller (up to NAME_MAX in team_names.py). */
+export const nameSize = (/** @type {string} */ name) => (name.length > 32 ? " longest" : name.length > 16 ? " long" : "");
 
 // Tiny DOM helper. Text always goes in as text, never as HTML, because names
 // come from players' phones.

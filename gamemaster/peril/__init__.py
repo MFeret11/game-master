@@ -8,8 +8,9 @@ The judge runs all of it from a phone (/judge): a person who hosts and doesn't
 play. The TV only shows the game, and the teams' controllers (or phones) buzz.
 
 How a clue goes (the phases the screens see):
-    reading   the clue is on the TV and the judge reads it out; no buzzing yet
-    open      the judge opened the buzzers: they're live for BUZZ_SECONDS
+    reading   the judge reads the clue out from the phone; it isn't on the TV yet, the
+              judge doesn't see the response, and there's no buzzing
+    open      the judge opened the buzzers: the clue goes up, and they're live for BUZZ_SECONDS
     buzzed    one team rang in first and gives ONE answer out loud, with
               ANSWER_SECONDS on the clock (shown only: the judge decides).
               Right: the value, and the response goes up. Wrong: they lose it,
@@ -18,8 +19,9 @@ How a clue goes (the phases the screens see):
     revealed  the response is on the TV; the judge goes back to the board
 
 A Double Trouble starts at "wager" instead: the clue stays hidden while the judge
-picks the team that plays it and enters their wager. Then it goes straight to
-"buzzed" for that team (no buzzers, no steal), and right or wrong is worth the wager.
+picks the team that plays it and enters their wager. Then it's read out like any clue,
+and goes straight to "buzzed" for that team (no buzzers, no steal). Right or wrong is
+worth the wager.
 
 undo() always steps back exactly one thing the judge did (see undo_step in undo.py).
 

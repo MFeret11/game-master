@@ -82,6 +82,7 @@ const SHOWS = {
     tv.show = { up: shown };             // the ones tapped by hand are up already
     draw();
     await wait(400);
+    if (mine !== run) return;            // skipped already
     while (tv.show.up < captains.length) {
       if (!await tumble(playerNames(), 2000, mine)) return;
       tv.show.up++;
@@ -161,6 +162,7 @@ const SHOWS = {
     tv.show = { up: 0 };
     draw();
     await wait(900);
+    if (mine !== run) return;            // skipped already
     while (tv.show.up < finalists.length) {
       if (!await tumble(playerNames(), each, mine)) return;
       tv.show.up++;

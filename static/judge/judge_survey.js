@@ -1,7 +1,8 @@
 // What the judge's phone shows at each step of Household Quarrel (see judge.js for
 // the layout, gamemaster/survey for the steps).
 
-import { h } from "/static/shared/live.js";
+import { h, nameSize } from "/static/shared/live.js";
+import { HOLD_TIP } from "/static/judge/holding.js";
 
 export const points = (n) => n.toLocaleString();
 export const FIX_STEP = 5;
@@ -15,7 +16,6 @@ const rulesFor = (game) => [
   `The last two rounds are worth double, then ${game.finale === 4 ? "quadruple" : "triple"}.`,
 ];
 
-let picked = null;         // the answer tapped, not on the TV yet: { key, rank }
 let explaining = false;    // setup is done: the rules are on the phone, ready to read out
 
 /** @param {import("/static/shared/types").Survey} game */
@@ -46,6 +46,7 @@ function rules(game, { act, button, redraw }) {
   return {
     cue: "Tell them how it works",
     body: [h("ol", { class: "host-rules" }, ...rulesFor(game).map((line) => h("li", {}, line))),
+      h("p", { class: "host-note" }, HOLD_TIP),
       h("button", { class: "host-add", onclick: () => { explaining = false; redraw(); } }, "Back to setup")],
     actions: [button("Start the game", () => act("start"))],
   };
@@ -58,7 +59,7 @@ function setup(game, { act, button, rename, redraw }) {
     body: [
       h("h2", {}, "Teams"),
       ...game.teams.map((t) => h("div", { class: `host-row team-${t.team}` }, h("b", { class: "host-dot" }, t.team),
-        h("span", {}, t.name), h("button", { onclick: () => rename(t) }, "Rename"))),
+        h("span", { class: nameSize(t.name) }, t.name), h("button", { onclick: () => rename(t) }, "Rename"))),
       h("h2", {}, "Rounds"),
       h("div", { class: "host-choice" }, ...game.round_choices.map((n) =>
         h("button", { class: n === game.rounds ? "on" : "", onclick: () => n !== game.rounds && act("rounds", { rounds: n }) }, n))),
@@ -68,33 +69,30 @@ function setup(game, { act, button, rename, redraw }) {
 }
 
 /** @param {import("/static/shared/types").Survey} game  @param {import("/static/shared/types").Round} r */
-function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_MS }, name) {
+function round(game, r, last, { act, aside, button, hold, holdButton, waiting, whoWasFirst }, name) {
   const other = (team) => 3 - team;
   const worth = { 2: "double", 3: "triple", 4: "quadruple" }[r.multiplier];
   const label = `${r.sudden_death ? "Sudden death" : `Round ${r.number} of ${r.of}`}${worth ? ` · ${worth} points` : ""}`;
-  // Answers can be tapped while someone is answering, and after the round (shown for no points).
+  // Answers can be put up while someone is answering, and after the round (shown for no points).
   const answering = (r.phase === "faceoff" && r.answering) || ["play", "steal", "over"].includes(r.phase);
-  // Two taps, so a slip never shows the room the wrong answer: pick it here, put it up below.
-  // The pick is for this moment only: who's answering, and what's already up.
-  const key = JSON.stringify([game.id, r.number, r.phase, r.answering, r.strikes, r.answers.map((a) => a.up)]);
-  const choice = picked?.key === key ? r.answers.find((a) => a.rank === picked.rank) : null;
   const answers = h("div", { class: "host-answers" }, ...r.answers.map((a) =>
-    h("button", { class: a.up ? "up" : a === choice ? "on" : "", disabled: a.up || !answering,
-      onclick: () => { picked = { key, rank: a.rank }; redraw(); } },
+    h("button", { class: a.up ? "up" : "", disabled: a.up || !answering, ...hold(`answer ${a.rank}`, () => act("reveal", { rank: a.rank })) },
       h("b", {}, a.rank), h("span", {}, a.text), h("i", {}, a.points))));
   const question = h("div", { class: "host-read" }, h("small", {}, label), r.question);
   const body = [question, answers];
-  const putUp = choice ? button(`Show #${choice.rank}`, () => act("reveal", { rank: choice.rank }), "good", choice.text) : waiting("Tap what they said");
+  const putUp = waiting("Hold what they said");
   const miss = (text, small) => button(`✗ ${text}`, () => act("strike"), "bad", small);
 
   if (r.phase === "faceoff" && !r.answering) {
+    const reading = r.answers.some((a) => !a.text);   // the answers come once it has been read out
+    const first = whoWasFirst(game.teams, (team) => act("buzz", { team }));
     return {
       cue: r.question_shown ? "Waiting for a buzz" : "Face-off! Read it out loud",
       say: r.question_shown ? "Buzz in!"
         : `One player from each team, buzzers ready.${r.sudden_death ? " Only the number one answer wins!" : worth ? ` This round is worth ${worth}!` : ""}`,
-      body: [question, h("p", { class: "host-note" }, "Buzzer didn't work? Tap who was first:"),
-        teams(game.teams, (team) => act("buzz", { team })), answers],
-      actions: [r.question_shown ? waiting("Teams tap their phones") : button("Show it on the TV", () => act("show_question"))],
+      body: [question, reading ? h("p", { class: "host-note" }, "The room can't see it yet. The answers show here when you're done reading.") : answers,
+        r.question_shown ? null : first],
+      actions: [r.question_shown ? first : button("Show it on the TV", () => act("show_question"), "", "and the answers here")],
     };
   }
   if (r.phase === "faceoff") {
@@ -103,13 +101,13 @@ function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_M
       : !r.second_answer ? `${team} buzzed in`
       : r.to_beat ? `${team}: can they beat #${r.to_beat}?` : `${team}: any answer up there wins`;
     const say = r.second_answer ? `${team}, what do you say?` : `${team}, your answer?`;
-    return { cue, say, team: r.answering, hold: r.second_answer ? LONG_HOLD_MS : 0,
-      body: r.question_shown ? body : [question, h("button", { class: "host-add", onclick: () => act("show_question") }, "Show the question on the TV"), answers],
+    return { cue, say, team: r.answering,
+      body: r.question_shown ? body : [question, aside("Show the question on the TV", () => act("show_question")), answers],
       actions: [miss(r.sudden_death ? "Not #1" : "Not up there"), putUp] };
   }
   if (r.phase === "choose") {
     const win = r.faceoff_winner;
-    return { cue: `${name(win)} won it. Play or pass?`, team: win, body, hold: LONG_HOLD_MS,
+    return { cue: `${name(win)} won it. Play or pass?`, team: win, body,
       say: `${name(win)}, play the board, or pass it to ${name(other(win))}?`,
       actions: [button("Pass", () => act("control", { team: other(win) }), "ghost", `${name(other(win))} plays`),
         button("Play", () => act("control", { team: win }), "", `${name(win)} plays`)] };
@@ -124,12 +122,11 @@ function round(game, r, last, { act, button, teams, waiting, redraw, LONG_HOLD_M
     const thief = other(r.control);
     return { cue: `${name(thief)} can steal: one guess`, team: thief, body,
       say: `${name(thief)}, talk it over. One guess for ${r.pot} points.`,
-      hold: LONG_HOLD_MS,   // this button is right where the third strike was
       actions: [miss("Missed", `${name(r.control)} keeps ${r.pot}`), putUp] };
   }
   const hidden = r.answers.some((a) => !a.up);
   const next = button(last ? "Final scores" : "Next round", () => act("next"), hidden ? "ghost" : "");
-  return { cue: `${name(r.winner)} ${r.stolen ? "stole" : "won"} ${r.pot} points`, team: r.winner, body, hold: LONG_HOLD_MS,
+  return { cue: `${name(r.winner)} ${r.stolen ? "stole" : "won"} ${r.pot} points`, team: r.winner, body,
     say: hidden ? "Let's see what else was up there." : null,
-    actions: [next, !hidden ? null : choice ? putUp : button("Show the rest", () => act("reveal_rest"))] };
+    actions: [next, !hidden ? null : holdButton("Show the rest", () => act("reveal_rest"))] };
 }
