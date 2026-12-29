@@ -1,9 +1,12 @@
 // The whole picture: the cabinet, with the reels or the winner card in its screen, and the
 // button help printed along its front.
+//
+// The cabinet itself is thousands of shapes (every star behind it is one), so it's drawn once.
+// After that a button only changes what's in its screen.
 
 import { h } from "/static/shared/live.js";
 import { cabinet, HELP } from "/static/roulette/cabinet.js";
-import { showHighlighted, winnerCard } from "/static/roulette/card.js";
+import { showHighlighted, startingCard, winnerCard } from "/static/roulette/card.js";
 import { freshNote } from "/static/roulette/popups.js";
 import { paintReel } from "/static/roulette/reels.js";
 import { activeReel, machine, versions } from "/static/roulette/state.js";
@@ -12,13 +15,18 @@ const main = document.getElementById("main"), help = document.getElementById("he
 help.style.setProperty("--help-x", String(HELP[0]));   // the cabinet's front strip: its middle, not the TV's
 help.style.setProperty("--help-w", String(HELP[2]));
 
+const drawing = cabinet(h), glass = drawing.querySelector(".rl-cab-screen");
+const notes = h("div");            // over the cabinet: starting fresh
+
 // leaving: B was pressed once on the first reel, and once more leaves.
 export function draw(leaving = false) {
   if (!machine.categories.length) return drawEmpty();
+  if (!drawing.isConnected) main.replaceChildren(drawing, notes);
   const card = machine.winner !== null;
-  const drawing = cabinet(h);
-  drawing.querySelector(".rl-cab-screen").append(card ? winnerCard() : h("div", { class: "rl-reels" }, ...[0, 1, 2].map(reelBox)));
-  main.replaceChildren(drawing, ...(card || machine.spinning ? [] : freshNote()));
+  document.body.classList.toggle("starting", machine.starting);
+  glass.replaceChildren(machine.starting ? startingCard() : card ? winnerCard()
+    : h("div", { class: "rl-reels" }, ...[0, 1, 2].map(reelBox)));
+  notes.replaceChildren(...(card || machine.spinning ? [] : freshNote()));
   if (card) showHighlighted();
   else machine.reels.forEach((_, k) => paintReel(k));
   drawHelp(leaving);
@@ -51,7 +59,7 @@ export function say(words) {
 function drawHelp(leaving) {
   const { reels, active, canPlay } = machine;
   const toCategories = reels[1] && active !== 1 ? "   Y Categories" : "";
-  if (machine.spinning) return say("");
+  if (machine.spinning || machine.starting) return say("");
   if (machine.winner !== null) {
     const choose = versions().length > 1 ? "↑↓ Choose   X Random   " : "";
     return say(`${choose}${canPlay ? "A Play now   " : ""}B Back to the reel${toCategories}`);

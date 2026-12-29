@@ -3,36 +3,21 @@
 from __future__ import annotations
 
 import io
-import re
 from pathlib import Path
 
 import segno
 from fastapi import FastAPI, Request, WebSocket
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import live, night
 from .night.routes import routes as night_routes
+from .pages import html_page, static_version
 from .paths import STATIC
 from .peril.routes import routes as peril_routes
 from .roulette.routes import routes as roulette_routes
 from .server import Server, error
 from .survey.routes import routes as survey_routes
-
-
-def static_version() -> str:
-    """Changes whenever any file in static/ changes (an update to the app)."""
-    newest = max(f.stat().st_mtime_ns for f in STATIC.rglob("*") if f.is_file())
-    return format(newest, "x")
-
-
-def html_page(name: str, version: str) -> HTMLResponse:
-    """A page, with ?v=version on its stylesheet and script, so a phone that kept
-    last version's copies has to fetch the new ones (a normal reload doesn't
-    re-check them)."""
-    html = (STATIC / name).read_text(encoding="utf-8")
-    html = re.sub(r'((?:href|src)="/static/[^"?]+\.(?:css|js))"', rf'\1?v={version}"', html)
-    return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 
 # Everything that reads the database is `async def`, here and in every routes.py, so it runs on
@@ -48,7 +33,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     for routes in (night_routes, peril_routes, survey_routes, roulette_routes):
         app.include_router(routes(server))
 
-    def page(name: str) -> HTMLResponse:
+    def page(name: str) -> Response:
         return html_page(name, version)
 
     # What the TV shows. Opening a game there also turns the judge's phone to it.

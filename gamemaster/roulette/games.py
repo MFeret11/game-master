@@ -44,6 +44,8 @@ from pathlib import Path
 
 import yaml
 
+from .. import yaml_file
+
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 SKIP_NAMES = {"gamelist.xml", "images", "videos", "manuals"}
 HOWTO_FILE = "howto.yaml"
@@ -197,7 +199,7 @@ def _howto(folder: Path) -> dict[str, dict]:
     if not path.is_file():
         return {}
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = yaml_file.read(path) or {}
     except (OSError, yaml.YAMLError):
         return {}
     return {str(k): v for k, v in raw.items() if isinstance(v, dict)} if isinstance(raw, dict) else {}

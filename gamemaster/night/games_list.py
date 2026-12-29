@@ -14,9 +14,9 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from .. import yaml_file
 from ..party import ActionError
 from .draw import KINDS
 
@@ -71,7 +71,7 @@ def own_or_starter(data_dir: Path, starter: Path) -> Path:
 
 def read_file(path: str | Path) -> list[dict]:
     """The games in a file, as plain dicts. Raises ValueError with readable messages."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or []
+    raw = yaml_file.read(path) or []
     if not isinstance(raw, list):
         raise ValueError(f"{path}: expected a list of games")
     games, problems, seen = [], [], set()

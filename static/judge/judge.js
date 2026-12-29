@@ -27,6 +27,7 @@ import { keepAwake } from "/static/shared/awake.js";
 import * as peril from "/static/judge/judge_peril.js";
 import * as survey from "/static/judge/judge_survey.js";
 import { fromNight } from "/static/shared/from_night.js";
+import { post } from "/static/shared/post.js";
 
 const app = document.getElementById("app");
 const GAMES = { peril, survey };
@@ -59,11 +60,7 @@ async function act(action, extra = {}) {
   if (busy || performance.now() - stepAt < pause) return false;
   busy = true;
   try {
-    const res = await fetch(`/api/${state.on_tv}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...extra }),
-    });
+    const res = await post(`/api/${state.on_tv}`, { action, ...extra }, { patient: action === "new" });
     if (!res.ok) flash((await res.json().catch(() => ({}))).message || "That didn't work.");
     else navigator.vibrate?.(30);
     return res.ok;

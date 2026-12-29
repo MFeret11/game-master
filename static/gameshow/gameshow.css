@@ -7,7 +7,6 @@
   padding: 4.6vh 3vw 3vh; font-size: 2.2vh;
   background: radial-gradient(130% 95% at 50% 0%, #1b2a44 0%, var(--bg) 55%, #0a111d 100%);
 }
-.jp::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
 
 /* All the score signs are as tall as the tallest, so a two-line name doesn't make one stick out. */
 .jp-scores { display: grid; grid-template-columns: auto repeat(var(--teams, 2), minmax(0, 1fr)); align-items: stretch; gap: 2vw; }

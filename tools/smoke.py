@@ -163,14 +163,20 @@ class Page:
     def __init__(self, browser: Browser, url: str, width: int = 390, height: int = 844, mobile: bool = True,
                  fake_pads: bool = False):
         self.b = browser
-        context = browser.call("Target.createBrowserContext")["browserContextId"]
-        target = browser.call("Target.createTarget", url="about:blank", browserContextId=context)["targetId"]
-        self.session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        self.context = browser.call("Target.createBrowserContext")["browserContextId"]
+        self.target = browser.call("Target.createTarget", url="about:blank", browserContextId=self.context)["targetId"]
+        self.session = browser.call("Target.attachToTarget", targetId=self.target, flatten=True)["sessionId"]
         self.resize(width, height, mobile)
         browser.call("Page.enable", self.session)
         for script in (CATCH_ERRORS, *([FAKE_PADS] if fake_pads else [])):
             browser.call("Page.addScriptToEvaluateOnNewDocument", self.session, source=script)
         self.goto(url)
+
+    def close(self) -> None:
+        """Close this screen and throw away its storage. Each open one holds a tab's worth of memory,
+        and the Pi shares its memory with Home Assistant: close a screen as soon as you're done with it."""
+        self.b.call("Target.closeTarget", targetId=self.target)
+        self.b.call("Target.disposeBrowserContext", browserContextId=self.context)
 
     def resize(self, width: int, height: int, mobile: bool = False) -> None:
         self.b.call("Emulation.setDeviceMetricsOverride", self.session, width=width, height=height,

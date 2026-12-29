@@ -1,5 +1,7 @@
 // What the TV is showing: the night as the server last sent it, and how far the show has got.
 
+import { post } from "/static/shared/post.js";
+
 export const tv = {
   /** @type {import("/static/shared/types").Night} */
   night: null,
@@ -27,7 +29,5 @@ export const secondWave = () => tv.night.crews[1] || [];
 export const places = (match) => match.sides[0].flatMap((_, k) => match.sides.map((_, s) => [s, k]));
 
 /** Say something to the server, on the step this screen is at. */
-export const act = (action, args = {}) => fetch("/api/night", {
-  method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ action, at: tv.night.at, ...args }),
-}).catch(() => {});   // no server: the next state sorts it out
+export const act = (action, args = {}) =>
+  post("/api/night", { action, at: tv.night.at, ...args }).catch(() => {});   // no server: the next state sorts it out

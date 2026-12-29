@@ -17,7 +17,9 @@
   padding: 5.2vh 2.6vw 2.6vh; font-size: 2.8vh; line-height: 1.25;
   background: radial-gradient(130% 95% at 50% 0, #1b2a44 0, var(--bg) 55%, #0a111d 100%);
 }
-.nt::before { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; background: var(--string-lights); pointer-events: none; }
+/* A new step of the night slides up into place, so everyone sees that something changed. */
+.nt.new-step > :not(header) { animation: nt-step .2s ease-out; }
+@keyframes nt-step { from { opacity: 0; transform: translateY(1.6vh); } }
 
 .nt-top { display: flex; align-items: center; gap: 2vw; min-height: 6.4vh; }
 .nt-mark {
@@ -115,7 +117,7 @@
 .nt-flash.show { animation: nt-band 3.6s ease; }
 @keyframes nt-band { 0%, 100% { transform: translateY(110%); visibility: visible; } 10%, 88% { transform: none; visibility: visible; } }
 @media (prefers-reduced-motion: reduce) {
-  .landed { animation: none; }
+  .landed, .nt.new-step > :not(header) { animation: none; }
   @keyframes nt-band { 0%, 100% { visibility: visible; } }
 }
 
@@ -127,6 +129,7 @@
 .rm p { margin: 0 0 14px; color: var(--muted); }
 .rm .rm-line { margin-top: 20px; }
 .rm button { cursor: pointer; touch-action: manipulation; }
+.rm button:active { transform: scale(.97); filter: brightness(1.2); }
 .rm button:disabled { opacity: .4; cursor: default; }
 .rm :focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }
 

@@ -18,9 +18,13 @@ import { tv } from "/static/night/tv_state.js";
 const root = document.getElementById("tv");
 const flash = document.getElementById("flash");
 
+let newStep = false;             // the night has moved on since the last drawing
+
 function draw() {
   if (!tv.night || (isShow(tv.night.phase) && !tv.show)) return;   // a reveal draws itself once it starts
   root.replaceChildren(...SCREENS[tv.night.phase]());
+  root.classList.toggle("new-step", newStep);
+  newStep = false;
   tv.just = "";
 }
 
@@ -35,6 +39,7 @@ function update(now) {
   tv.night = now;
   setClocks();
   if (moved) {
+    newStep = true;
     stopShow();
     stopSong();
   }

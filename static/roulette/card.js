@@ -5,6 +5,8 @@
 // Halo...) lists its games on the left instead, and its year, console and challenge go under a
 // smaller screenshot. It shows the highlighted game's art, year and console. A series with one
 // game (Hockey; Power Stone in a four-player format) names that game, with no list.
+//
+// Once the game is on its way, startingCard() has the screen until the game's window covers it.
 
 import { controllerCount } from "/static/shared/controllers.js";
 import { h } from "/static/shared/live.js";
@@ -35,6 +37,20 @@ const CONSOLE_BUTTONS = {
 
 export function winnerCard() {
   return h("div", { class: "rl-screen", style: colors() }, h("div", { class: "rl-winner-card" }, ...contents()));
+}
+
+// A few seconds pass before the game's own window is up, so this has to look alive: the sign's
+// bulbs run round (roulette.css, body.starting) and a light sweeps along under the name. It's
+// also the last thing everyone sees before the game: how it's played, and how to quit.
+export function startingCard() {
+  const game = chosen(), rule = game.rule || won().rule;
+  return h("div", { class: "rl-screen", style: colors() }, h("div", { class: "rl-winner-card rl-starting" },
+    h("p", { class: "rl-sub" }, "Starting"),
+    h("h2", { class: game.name.length > LONG_TITLE ? "long" : "" }, ...wholeWords(game.name)),
+    h("div", { class: "rl-sweep" }),
+    rule ? h("p", { class: "rl-rule" }, rule) : null,
+    buttonsLine(),
+    h("p", { class: "rl-quit" }, QUIT_TEXT)));
 }
 
 function colors() {
@@ -92,8 +108,8 @@ function art() {
   const game = chosen(), shot = game.image || won().image;
   if (!shot) return null;
   return h("div", { class: "rl-art-frame" },
-    h("img", { class: "rl-shot", src: shot, alt: "" }),
-    game.box ? h("img", { class: "rl-box", src: game.box, alt: "" }) : null);
+    h("img", { class: "rl-shot", src: shot, alt: "", decoding: "sync" }),   // preloaded: up with the card, not a moment later
+    game.box ? h("img", { class: "rl-box", src: game.box, alt: "", decoding: "sync" }) : null);
 }
 
 // The buttons, for people who don't play much: the game's own line, where they trip people up
@@ -137,11 +153,11 @@ export function showPads() {
   line.classList.toggle("ready", padsReady());
 }
 
-// Fetch a series' art and console logos as its card opens, so moving through
-// its games doesn't flash while each picture loads for the first time.
+// Fetch a game's pictures before its card opens, and those of a series' games, so nothing
+// pops in late.
 export function preloadCard(game) {
-  for (const v of game.versions || []) {
-    for (const src of [v.image, v.box, v.logo]) if (src) new Image().src = src;
+  for (const g of [game, ...(game.versions || [])]) {
+    for (const src of [g.image, g.box, g.logo]) if (src) new Image().src = src;
   }
 }
 

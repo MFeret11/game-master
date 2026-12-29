@@ -28,12 +28,17 @@ class PlayBody(BaseModel):
 def routes(server: Server) -> APIRouter:
     router, data_dir = APIRouter(prefix="/api/roulette"), server.data_dir
 
-    def load_games() -> list[games.Category]:
-        return games.load(os.environ.get("GM_CHALLENGES"))
+    # The list the page was last sent. Its pictures and picks are places in that list, so they
+    # must come from the same one, and reading the folder again for each picture is slow.
+    on_the_page: list[games.Category] = []
+
+    def read_games() -> list[games.Category]:
+        on_the_page[:] = games.load(os.environ.get("GM_CHALLENGES"))
+        return on_the_page
 
     @router.get("")
     def categories(request: Request):
-        found = load_games()
+        found = read_games()
         played.settle_play(data_dir, found)   # the last game handed off: did it start?
         return {"categories": games.as_json(found, played.load_played(data_dir)),
                 "last_category": played.last_category(data_dir),
@@ -41,7 +46,7 @@ def routes(server: Server) -> APIRouter:
 
     def find(category: int, game: int | None, version: int | None):
         """A category, a game in it, or one of a series' games; None if there isn't one."""
-        cats = load_games()
+        cats = on_the_page or read_games()
         try:
             item = cats[category] if game is None else cats[category].games[game]
             return item if version is None else item.versions[version]
@@ -78,12 +83,14 @@ def routes(server: Server) -> APIRouter:
         chain = os.environ.get("GM_CHAIN")
         if not chain or not server.can_quit(request):
             return error("no_play", "Games start only from the console.", 403)
-        cats = load_games()
+        cats = on_the_page or read_games()
         try:
             category = cats[body.category]
             game = category.games[body.game]
             picked = game.versions[body.version] if game.versions else game
         except (IndexError, TypeError):   # TypeError: a series with no version picked
+            picked = None
+        if picked is None or not picked.path.exists():
             return error("no_game", "That game is gone.", 404)
         # The last game may still be shutting down, out of sight, and this one can only start after it.
         waiting = os.environ.get("GM_WAITING_FILE")

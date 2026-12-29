@@ -2,6 +2,7 @@
 // this screen, sending a tap, and the pieces the tabs are built from.
 
 import { h } from "/static/shared/live.js";
+import { post } from "/static/shared/post.js";
 
 const STEP_PAUSE_MS = 350;       // a double tap must not land on the next step's button
 const TOAST_MS = 3500;
@@ -51,10 +52,7 @@ export async function act(action, args = {}) {
   if (busy || performance.now() - stepAt < STEP_PAUSE_MS) return false;
   busy = true;
   try {
-    const answer = await fetch("/api/night", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, at: tablet.night?.at, ...args }),
-    });
+    const answer = await post("/api/night", { action, at: tablet.night?.at, ...args });
     if (answer.ok) return true;
     const { error, message } = await answer.json().catch(() => ({}));
     if (error !== "moved_on") toast(message || "That didn't work. Try again.");

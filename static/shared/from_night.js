@@ -3,6 +3,7 @@
 // the console's menu, without a night, they're on their own as always.
 
 import { MUSIC, setMusic } from "/static/shared/playlist.js";
+import { post } from "/static/shared/post.js";
 
 export const NIGHT_TITLE_MS = 2500;   // the title screen steps aside by itself: nobody is at the TV to press a button
 export const fromNight = new URLSearchParams(location.search).has("night");
@@ -16,6 +17,4 @@ export function followNight(state, page, live) {
 }
 
 // Leave the game from its own screen, without a winner.
-export const backToNight = () => fetch("/api/night", {
-  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "close_game" }),
-}).catch(() => {});
+export const backToNight = () => post("/api/night", { action: "close_game" }).catch(() => {});

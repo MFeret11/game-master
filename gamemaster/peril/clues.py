@@ -39,7 +39,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-import yaml
+from .. import yaml_file
 
 # Pinned to a release tag, so the file never changes under us.
 SOURCE_URL = (
@@ -157,7 +157,7 @@ def open_clues(data_dir: Path) -> sqlite3.Connection:
 
 def _add_easy(conn: sqlite3.Connection, path: Path) -> None:
     """The easy list: its categories join the others, and their keys go in the "easy" table."""
-    easy = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else {}
+    easy = yaml_file.read(path) if path.exists() else {}
     conn.execute("CREATE TEMP TABLE easy (key TEXT PRIMARY KEY)")
     for category in easy.get("categories", []):
         if len(category["clues"]) != CLUES_PER_CATEGORY:

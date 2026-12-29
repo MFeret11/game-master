@@ -2,7 +2,8 @@
    The look is a boardwalk at the shore in December: a cold night sky, warm
    bulbs, painted signs in cream and red. No fonts from the web, because the party
    has no internet: they all ship in static/fonts (SIL Open Font License), and the
-   menu art (tools/make_art.py) draws with the same files. One job each:
+   menu art (tools/make_art.py) draws with the same ones. The pages load the small copies
+   that tools/web_fonts.py makes. One job each:
      Shrikhand       the Game Master name, like a hand-painted sign
      Alfa Slab One   big numbers and the games' names: dollars, scores, the bank
      League Gothic   tall, narrow sign capitals: Peril categories, Quarrel answers
@@ -11,11 +12,11 @@
    The display faces come in one weight; declaring the whole weight range stops
    the browser from faking a bolder one. */
 
-@font-face { font-family: "Nunito Sans"; font-weight: 200 1000; src: url(/static/fonts/NunitoSans.ttf) format("truetype"); }
-@font-face { font-family: "Alfa Slab One"; font-weight: 100 900; src: url(/static/fonts/AlfaSlabOne.ttf) format("truetype"); }
-@font-face { font-family: "League Gothic"; font-weight: 100 900; src: url(/static/fonts/LeagueGothic.ttf) format("truetype"); }
-@font-face { font-family: "Shrikhand"; font-weight: 100 900; src: url(/static/fonts/Shrikhand.ttf) format("truetype"); }
-@font-face { font-family: "Oswald"; font-weight: 200 700; src: url(/static/fonts/Oswald.ttf) format("truetype"); }
+@font-face { font-family: "Nunito Sans"; font-weight: 200 1000; font-display: swap; src: url(/static/fonts/NunitoSans.woff2) format("woff2"); }
+@font-face { font-family: "Alfa Slab One"; font-weight: 100 900; src: url(/static/fonts/AlfaSlabOne.woff2) format("woff2"); }
+@font-face { font-family: "League Gothic"; font-weight: 100 900; src: url(/static/fonts/LeagueGothic.woff2) format("woff2"); }
+@font-face { font-family: "Shrikhand"; font-weight: 100 900; src: url(/static/fonts/Shrikhand.woff2) format("woff2"); }
+@font-face { font-family: "Oswald"; font-weight: 200 700; src: url(/static/fonts/Oswald.woff2) format("woff2"); }
 
 :root {
   --bg: #0e1726;          /* night: every screen sits on it */
@@ -42,7 +43,7 @@
   /* Board squares and tiles: deep water with a thin gold rim and a hard shadow under. */
   --cell-bg: linear-gradient(180deg, #1e2d46 0%, var(--cell) 45%, #121c2e 100%);
   --cell-bevel: inset 0 0 0 .22vh rgba(255, 196, 92, .32), 0 .55vh 0 var(--shadow);
-  /* A string of bulbs along the top of the TV screens (.jp::before, .nt::before). */
+  /* A string of bulbs: along the top of the TV screens (below), and on Household Quarrel's board. */
   --string-lights:
     radial-gradient(circle at 50% 55%, var(--bulb) 0 .38vh, rgba(255, 196, 92, .55) .55vh, rgba(255, 196, 92, 0) 1.3vh) 1.7vw 0 / 3.4vw 100% repeat-x,
     linear-gradient(var(--line), var(--line)) 0 55% / 100% 1px no-repeat;
@@ -61,6 +62,22 @@ body {
 }
 
 button, input { font: inherit; color: inherit; }
+
+/* A tap on its way to the server (post.js): it only shows when the Wi-Fi is slow. */
+button.sent { animation: sent .5s .15s ease-in-out infinite alternate; }
+@keyframes sent { to { opacity: .4; } }
+
+/* The top of every TV screen but the Cabinet's: the bulbs, and a brighter light that steps along
+   them. Some screens wait for people for minutes, and one where nothing moves looks stuck. */
+.jp::before, .nt::before, .jp::after, .nt::after { content: ""; position: absolute; inset: 0 0 auto; height: 2.8vh; pointer-events: none; }
+.jp::before, .nt::before { background: var(--string-lights); }
+.jp::after, .nt::after {
+  /* The light is on every fourth bulb, and they're 3.4vw apart. */
+  background: radial-gradient(circle at 50% 55%, #fff6dc 0 .5vh, rgba(255, 196, 92, .7) .8vh, rgba(255, 196, 92, 0) 1.9vh) 0 0 / 13.6vw 100% repeat-x;
+  animation: bulbs 3.2s steps(4) infinite;
+}
+@keyframes bulbs { to { background-position-x: 13.6vw; } }
+@media (prefers-reduced-motion: reduce) { .jp::after, .nt::after { display: none; } }
 
 /* Team colors, by team number. --team is the color, --team-ink is text on top of it. */
 .team-1 { --team: var(--sky); }

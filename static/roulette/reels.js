@@ -23,30 +23,45 @@ const TENSE_AT = 0.5;            // share of the spin after which the reels glow
 const HEARTBEAT_MS = 850;
 
 let sliding = null;              // up/down slide: its animation frame
+/** @type {WeakMap<Element, Map<number, HTMLElement>>} */
+const drawn = new WeakMap();     // a reel's box -> the names on it now, by their place along the strip
 
-// Reel k's rows around its pos, wrapping round like a real reel. Redrawn on
-// every frame of a spin: only ROWS + 2 small rows.
+// Reel k's rows around its pos, wrapping round like a real reel. This runs on every frame of a
+// spin, so a name keeps its element for as long as it's in the window, and only moves.
 export function paintReel(k = machine.active) {
   const box = document.querySelector(`.rl-reel[data-reel="${k}"] .rl-reel-rows`);
   const { kind, rows, pos } = machine.reels[k] || {};
   if (!box || !rows?.length) return;
+  if (!drawn.has(box)) drawn.set(box, new Map());
+  const names = drawn.get(box), gone = new Set(names.keys());
   const middle = Math.floor(ROWS / 2);
   // The curve fits more names in the window than a flat strip, so draw two extra each side.
   const first = Math.floor(pos) - middle - 2;
-  const out = [];
   for (let at = first; at <= first + ROWS + 3; at++) {
-    const row = rows[((at % rows.length) + rows.length) % rows.length];
     const off = at - pos;           // rows from the bar: 0 is in it
     const angle = off * CURVE;      // how far round the drum it is from the bar
     if (Math.abs(angle) >= Math.PI / 2) continue;   // round the back, out of sight
     const y = Math.sin(angle) / CURVE, squash = Math.cos(angle);   // in rows
-    out.push(h("div", {
-      class: `rl-row ${rowNote(kind, row)} ${Math.abs(off) < 0.5 ? "in-bar" : ""} ${row.name.length > LONG_NAME[kind] ? "long" : ""}`,
-      style: `top: calc(var(--row) * ${y + middle}); transform: scaleY(${squash}); opacity: ${0.3 + 0.7 * squash}; ${fitVars(row.name)}`,
-    }, h("b", {}, h("span", {}, row.name))));   // the b carries the payline's diamonds
+    gone.delete(at);
+    if (!names.has(at)) {
+      names.set(at, nameOn(kind, rows[((at % rows.length) + rows.length) % rows.length]));
+      box.insertBefore(names.get(at), names.get(at + 1) || null);   // in order down the reel
+    }
+    const el = names.get(at);
+    el.style.transform = `translateY(calc(var(--row) * ${y + middle})) scaleY(${squash})`;
+    el.style.opacity = String(0.3 + 0.7 * squash);
+    el.classList.toggle("in-bar", Math.abs(off) < 0.5);
   }
-  box.replaceChildren(...out);
+  for (const at of gone) {
+    names.get(at).remove();
+    names.delete(at);
+  }
 }
+
+// One name on a reel. The b carries the payline's diamonds.
+const nameOn = (kind, row) => h("div", {
+  class: `rl-row ${rowNote(kind, row)} ${row.name.length > LONG_NAME[kind] ? "long" : ""}`, style: fitVars(row.name),
+}, h("b", {}, h("span", {}, row.name)));
 
 // Why a reel won't stop on a row, for the styles: a played game, or a category that sits this one out.
 function rowNote(kind, row) {

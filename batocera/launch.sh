@@ -45,6 +45,8 @@ cleanup() {
 trap 'cleanup; exit 0' TERM INT HUP
 
 serving() { curl -s -m 2 "http://127.0.0.1:$PORT/api/info" >/dev/null 2>&1; }
+# Whether the server takes connections yet, answering or not (7 is curl's "refused").
+door_open() { curl -s -m 0.2 "http://127.0.0.1:$PORT/api/info" >/dev/null 2>&1; [ $? -ne 7 ]; }
 browser_open() { pgrep -f "[/]app/chromium/chrome" >/dev/null; }
 
 start_all() {
@@ -70,8 +72,10 @@ start_all() {
     bash "$APP/batocera/Spotify.sh" >/dev/null 2>&1 </dev/null &
   fi
 
+  # Not until it's ready: the browser takes longer to start, and its first page waits for the
+  # server if it has to (gamemaster/__main__.py). Side by side, the TV has a picture sooner.
   for _ in $(seq 1 300); do
-    serving && break
+    door_open && break
     sleep 0.1
   done
 

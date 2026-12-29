@@ -8,6 +8,7 @@
 // face-off is buzzed (one player from each team at the front).
 
 import { Live, h } from "/static/shared/live.js";
+import { post } from "/static/shared/post.js";
 import { keepAwake } from "/static/shared/awake.js";
 
 const app = document.getElementById("app");
@@ -121,11 +122,7 @@ async function rename() {
   const name = prompt("Team name", nameOf(team));
   if (name == null || name.trim() === nameOf(team)) return;
   try {
-    const res = await fetch(`/api/${GAME}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "rename_team", team, name }),
-    });
+    const res = await post(`/api/${GAME}`, { action: "rename_team", team, name });
     if (!res.ok) alert((await res.json().catch(() => ({}))).message || "That name didn't work.");
   } catch {
     alert("Can't reach the server.");

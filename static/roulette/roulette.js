@@ -33,6 +33,7 @@
 import { controllerCount, setServerPads } from "/static/shared/controllers.js";
 import { Live } from "/static/shared/live.js";
 import { backToNight, followNight, fromNight } from "/static/shared/from_night.js";
+import { post } from "/static/shared/post.js";
 import { sounds } from "/static/shared/sounds.js";
 import { listen } from "/static/roulette/buttons.js";
 import { pullStick } from "/static/roulette/cabinet.js";
@@ -53,6 +54,7 @@ const WIN_MS = 800;              // the winner's moment (bulbs chase, letters li
 const SETTLE_MS = 500;           // after a reel stops or the card comes up, A does nothing this long (see settle)
 const QUIT_AGAIN_MS = 3000;      // B twice within this quits
 const SHUTTING_DOWN_TRIES = 60;  // four a second: how long to wait for the last game to be gone
+const NOT_STARTED_MS = 5000;     // how long it says so when a game didn't start
 const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
 
 let quitArmed = 0;               // time of the first B on the format reel
@@ -107,8 +109,9 @@ function pull() {
   say("");
   setTimeout(() => {                    // the arm reaches bottom: the reel lets go
     stopSlide();
-    say("Hold A to spin faster");       // not draw(): that would cut the arm's swing short
+    say("Hold A to spin faster");
     const row = drawRow(reel);
+    if (reel.kind === "game") preloadCard(reel.rows[row]);
     spinTo(row, () => { machine.spinning = false; land(row, true); });
   }, LEVER_MS * LEVER_SPIN_AT);
 }
@@ -218,15 +221,12 @@ async function play() {
   if (machine.winner === null || machine.starting) return;
   machine.starting = true;
   const game = won(), one = chosen();
-  say("");
-  toast(`Starting ${one.name}…`, 20000);
+  draw();                             // the starting card, until the game's window covers it
   sounds.lockIn();
   try {
     if (fromNight) await backToNight();   // after the game, the console comes back to the night's board
-    const ask = () => fetch("/api/roulette/play", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ category: game.cat, game: game.index, version: one === game ? null : one.index, format: machine.format }),
-    });
+    const ask = () => post("/api/roulette/play",
+      { category: game.cat, game: game.index, version: one === game ? null : one.index, format: machine.format });
     let answer = await ask();
     // A quick pick, with the last game still shutting down behind the machine: it's next.
     for (let tries = 0; answer.status === 409 && tries < SHUTTING_DOWN_TRIES; tries++) {
@@ -235,17 +235,22 @@ async function play() {
     }
     if (!answer.ok) throw new Error((await answer.json()).message);
   } catch (err) {
-    machine.starting = false;
-    toast(err.message || "Couldn't start it.");
-    draw();
+    notStarted(err.message || "Couldn't start it.");
   }
+}
+
+// Back to the game's card, with the buttons working again.
+function notStarted(why) {
+  machine.starting = false;
+  toast(why, NOT_STARTED_MS);
+  draw();
 }
 
 // Starting fresh, and leaving ------------------------------------------------------------------
 
 async function startFresh() {
   try {
-    const answer = await fetch("/api/roulette/reset", { method: "POST" });
+    const answer = await post("/api/roulette/reset");
     if (!answer.ok) throw new Error((await answer.json()).message);
     sounds.lockIn();
     toast("Fresh start: every game is back in the machine.");
@@ -268,14 +273,14 @@ function backOrQuit() {
   sounds.back();
   draw(true);
   // Take "Press B again" away once it runs out, but only if the machine is still
-  // waiting: redrawing a card would replay its entrance, and a spin would lose its arm swing.
+  // waiting: redrawing a card would replay its entrance.
   setTimeout(() => { if (machine.winner === null && !busy()) draw(); }, QUIT_AGAIN_MS + 100);
 }
 
 async function quit() {
   if (fromNight) return backToNight();
   toast("Closing Game Master…", 10000);
-  await fetch("/api/quit", { method: "POST" }).catch(() => {});
+  await post("/api/quit").catch(() => {});
 }
 
 // What a button does, by what's on the screen ----------------------------------------------------
@@ -328,7 +333,11 @@ const live = new Live({
   onMessage: (msg) => {
     // Our game has the TV now: start over behind it, so the machine is ready the moment it ends.
     if (msg.type === "get_ready") location.reload();
-    if (msg.type === "here") wake();   // back on the TV: not dimmed, however long the game was
+    if (msg.type === "here") {         // back on the TV
+      wake();                          // not dimmed, however long the game was
+      // Still starting? Then the game never came up: this page starts over behind one that does.
+      if (machine.starting) notStarted(`${chosen().name} didn't start. Try it again, or pick another.`);
+    }
     if (msg.type === "state" && !machine.starting) followNight(msg.state, "roulette", live);
     if (msg.type === "pads") setServerPads(msg.pads);
   },

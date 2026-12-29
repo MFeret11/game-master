@@ -156,20 +156,27 @@ class Cabinet:
         assert self.quit_file.read_text() == "hand-off", "the launcher would close instead of stepping aside"
         return json.loads(note.read_text())
 
-    def play_and_come_back(self) -> None:
-        """What gm-chain and launch.sh do around a game (batocera/)."""
-        def tell(what: str) -> None:
-            urllib.request.urlopen(urllib.request.Request(f"{self.server.base}/api/roulette/{what}", b"", method="POST"))
+    def tell(self, what: str) -> None:
+        """What gm-chain and launch.sh say to the server."""
+        urllib.request.urlopen(urllib.request.Request(f"{self.server.base}/api/roulette/{what}", b"", method="POST"))
 
+    def never_starts(self) -> None:
+        """What they do when the game's window never came up."""
+        self.quit_file.unlink()
+        (self.server.data / "playing.json").unlink()
+        self.tell("back?here=true")
+
+    def play_and_come_back(self) -> None:
+        """What they do around a game (batocera/)."""
         self.no_errors()
         self.quit_file.unlink()
         (self.server.data / "started").touch()
         self.tv.js("window.__before = true")
-        tell("back?here=false")                       # the page starts over, behind the game
+        self.tell("back?here=false")                       # the page starts over, behind the game
         wait_for(lambda: self.tv.js("!window.__before"), "the page to start over")
         self.tv.wait_text("Pull the arm")
         self.add_controller(0)
-        tell("back?here=true")
+        self.tell("back?here=true")
 
 
 def play(cabinet: Cabinet) -> None:
@@ -240,6 +247,18 @@ def play(cabinet: Cabinet) -> None:
     assert (now["category"], now["game"], now["format"]) == ("Racing", "Kart Cup", "1v1"), now
     assert c.played() == [], "crossed off before the game started"
     ok("a card with too few controllers waits, then starts the game by itself")
+
+    tv.wait_text("Starting", "Kart Cup", "To quit")
+    c.shoot("5-starting")
+    c.never_starts()
+    tv.wait_text("Kart Cup didn't start", "Play now")
+    front = "getComputedStyle(document.querySelector('%s')).zIndex"
+    assert int(tv.js(front % "#toast")) > int(tv.js(front % ".rl-cab")), "the message is behind the cabinet"
+    c.shoot("5-not-started")
+    time.sleep(SETTLE)
+    c.press(A)
+    c.handed_off()
+    ok("a game that doesn't start says so, and the buttons still work")
 
     c.play_and_come_back()
     assert c.played() == ["Kart Cup"]

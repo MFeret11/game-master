@@ -11,9 +11,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import yaml
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from .. import yaml_file
 from ..paths import GAMES
 from .round import ROUND_CHOICES
 
@@ -41,7 +41,7 @@ class Question(BaseModel, extra="forbid"):
 
 def load_bank(path: str | Path, enough: int = max(ROUND_CHOICES) + 1) -> list[Question]:
     """Read and check a question file. Raises ValueError saying what's wrong."""
-    raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or []
+    raw = yaml_file.read(path) or []
     if not isinstance(raw, list):
         raise ValueError(f"{path}: should be a list of questions")
     bank, seen = [], set()

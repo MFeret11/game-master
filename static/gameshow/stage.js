@@ -15,6 +15,7 @@ import { Live } from "/static/shared/live.js";
 import { dialogOpen } from "/static/shared/ask.js";
 import { setServerPads } from "/static/shared/controllers.js";
 import { backToNight, followNight, fromNight, NIGHT_TITLE_MS } from "/static/shared/from_night.js";
+import { post } from "/static/shared/post.js";
 import { setupGamepads, closeLobby, gameStarts, pickTeams, refreshPicker, rememberTeams } from "/static/gameshow/gamepad.js";
 import { judgeCard, judgeOn, phonesChanged, playersCard } from "/static/gameshow/phones.js";
 import { dismissTitle, showTitle } from "/static/gameshow/title.js";
@@ -31,12 +32,7 @@ const playing = () => Boolean(game) && show.playing(game);
 /** The TV only sends what the controllers do; the rest is the judge's. Says whether it worked. */
 export async function act(action, args = {}) {
   try {
-    const answer = await fetch(`/api/${show.name}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action, ...args }),
-    });
-    return answer.ok;
+    return (await post(`/api/${show.name}`, { action, ...args }, { patient: action === "new" })).ok;
   } catch {
     toast("Can't reach the server.");
     return false;
@@ -130,6 +126,6 @@ const controllers = () => ({
   onQuit: async () => {
     if (fromNight) return backToNight();
     toast("Closing Game Master…", 10000);
-    await fetch("/api/quit", { method: "POST" }).catch(() => {});
+    await post("/api/quit").catch(() => {});
   },
 });
