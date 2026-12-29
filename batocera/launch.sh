@@ -72,8 +72,8 @@ start_all() {
     bash "$APP/batocera/Spotify.sh" >/dev/null 2>&1 </dev/null &
   fi
 
-  # Not until it's ready: the browser takes longer to start, and its first page waits for the
-  # server if it has to (gamemaster/__main__.py). Side by side, the TV has a picture sooner.
+  # Open the browser as soon as the server takes connections, before it can answer: the first
+  # page just waits for it (gamemaster/__main__.py). Starting side by side, the TV has a picture sooner.
   for _ in $(seq 1 300); do
     door_open && break
     sleep 0.1

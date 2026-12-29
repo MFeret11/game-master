@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
+from smoke import Browser, Page, Server, free_port, ok, options, running, wait_for  # noqa: E402
 from smoke_pads import LOOK_SECONDS, SELECT, FakeInput, pad_server  # noqa: E402
 from smoke_pads import A as PAD_A, X as PAD_X  # noqa: E402
 
@@ -348,13 +348,8 @@ def main() -> int:
         settings = {"GM_CHALLENGES": str(make_games(tmp / "challenges")), "GM_CHAIN": "/bin/true", "GM_QUIT_FILE": str(quit_file)}
         fake = FakeInput(tmp) if server_pads else None
         server = pad_server(free_port(), tmp / "data", fake, settings) if fake else Server(free_port(), tmp / "data", settings)
-        server.start()
-        browser = Browser(chromium, free_port(), tmp)
-        try:
+        with running(server, chromium, tmp) as browser:
             play(Cabinet(browser, server, quit_file, fake, shots))
-        finally:
-            browser.close()
-            server.stop()
     print("\nAll good.")
     return 0
 

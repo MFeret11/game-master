@@ -68,7 +68,7 @@ The clues are real quiz-show clues from a public dataset ([jwolle1/jeopardy_clue
 uv run python -m gamemaster.peril
 ```
 
-Categories never repeat from one board to the next. Even the show's first round is hard for a party, so **Easier** draws from a hand-picked easy list, `data/peril-easy.yaml` (the format is in `gamemaster/clues.py`); without that file it uses first-round categories. Categories full of dates before 1980 are only used once the others run out. To play only categories someone has read through, list their keys in `data/peril-approved.txt` (see `gamemaster/clues.py`): boards draw from those first.
+Categories never repeat from one board to the next. Even the show's first round is hard for a party, so **Easier** draws from a hand-picked easy list, `data/peril-easy.yaml` (the format is in `gamemaster/peril/clues.py`); without that file it uses first-round categories. Categories full of dates before 1980 are only used once the others run out. To play only categories someone has read through, list their keys in `data/peril-approved.txt` (see `gamemaster/peril/clues.py`): boards draw from those first.
 
 ## Playing Household Quarrel
 
@@ -168,9 +168,9 @@ The server (`gamemaster/`) and the pages (`static/`) have the same folders: one 
 | Household Quarrel | `gamemaster/survey/` | `static/survey/` | `survey`, its first name |
 | Cabinet of Challenge | `gamemaster/roulette/` | `static/roulette/` | `roulette`, its first name |
 
-- **`gamemaster/`** itself: `app.py` puts the web server together, `server.py` holds what every part shares, `live.py` is the WebSocket. Each game's web addresses are in its `routes.py`.
+- **`gamemaster/`** itself: `app.py` puts the web server together, `server.py` holds what every part shares, `live.py` is the WebSocket, `pages.py` gets a page ready to send. Each game's web addresses are in its `routes.py`.
 - **`static/gameshow/`** is what Peril and Household Quarrel have in common on the TV: the title screen, scores, takeovers, controllers, codes to scan. **`static/judge/`** and **`static/buzz/`** are the phones that go with them.
-- **`static/shared/`** is for every page: the connection, sounds, controllers, colors and fonts (`base.css`).
+- **`static/shared/`** is for every page: the connection, sending a tap (`post.js`), sounds, controllers, colors and fonts (`base.css`).
 - **`batocera/`** is the console's side, and **`tools/`** has the browser tests and the scripts that draw the art.
 
 How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks it up, a function changes the game in one transaction, and the server sends every screen the new state, which the game's `view.py` put together. The screens draw it.

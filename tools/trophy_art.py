@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import io
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cabinet_art import fit  # noqa: E402
-from smoke import ROOT, Browser, Page, Server, free_port  # noqa: E402
+from smoke import ROOT, Browser, Page, app_and_browser  # noqa: E402
 
 SYSTEM = ROOT / "batocera" / "art" / "system"
 # The trophy's own units (see TROPHY): handles to x = +-23, rim at y = -40, base to y = 26,
@@ -65,16 +64,8 @@ def render(browser: Browser, url: str) -> Image.Image:
 
 
 def main() -> int:
-    tmp = Path(tempfile.mkdtemp())
-    (tmp / "data").mkdir()
-    server = Server(free_port(), tmp / "data")
-    server.start()
-    browser = Browser("chromium", free_port(), tmp)
-    try:
+    with app_and_browser() as (server, browser):
         cup = render(browser, f"{server.base}/static/shared/base.css")   # any page there, for /static
-    finally:
-        browser.close()
-        server.stop()
     cup = cup.crop(cup.getbbox())
     # The sizes the one4all4one theme's system art uses (as Ports' art does).
     fit(cup, 431, 800).save(SYSTEM / "character.png", optimize=True)

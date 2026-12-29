@@ -31,8 +31,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import urllib.request  # noqa: E402
 
-from smoke_pads import A, B, DOWN, LEFT, RIGHT, START, UP, X, FakeInput, pad_server  # noqa: E402
-from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
+from smoke_pads import A, B, DOWN, RIGHT, START, X, FakeInput, pad_server  # noqa: E402
+from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, running, wait_for  # noqa: E402
 
 
 LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
@@ -54,14 +54,9 @@ def main() -> int:
                 shutil.copy(ROOT / "data" / extra, tmp / "data" / extra)
         fake = FakeInput(tmp) if server_pads else None
         server = pad_server(free_port(), tmp / "data", fake) if fake else Server(free_port(), tmp / "data")
-        server.start()
-        browser = Browser(chromium, free_port(), tmp)
-        try:
+        with running(server, chromium, tmp) as browser:
             print("Controllers: " + ("through the server's input reader (like the console)" if fake else "in the browser"))
             run(browser, server.base, fake, shots)
-        finally:
-            browser.close()
-            server.stop()
     print("\nAll good.")
     return 0
 
@@ -154,8 +149,9 @@ def run(browser: Browser, base: str, fake: FakeInput | None, shots: Path | None)
 
     def cue(words):
         """The judge's phone says this now, and its main button is on screen."""
-        wait_for(lambda: words.casefold() in (judge.js("document.querySelector('.host-cue')?.innerText") or "").casefold(),
-                 f"the judge's phone to say {words!r} (it says {judge.js("document.querySelector('.host-cue')?.innerText")!r})")
+        cue = "document.querySelector('.host-cue')?.innerText"
+        wait_for(lambda: words.casefold() in (judge.js(cue) or "").casefold(),
+                 f"the judge's phone to say {words!r} (it says {judge.js(cue)!r})")
         bottom = judge.js("Math.max(...[...document.querySelectorAll('.host-btn')].map((b) => b.getBoundingClientRect().bottom), 0)")
         assert bottom <= 780, f"a main button is off the phone's screen ({bottom})"
 

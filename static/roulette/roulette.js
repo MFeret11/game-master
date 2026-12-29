@@ -35,6 +35,7 @@ import { Live } from "/static/shared/live.js";
 import { backToNight, followNight, fromNight } from "/static/shared/from_night.js";
 import { post } from "/static/shared/post.js";
 import { sounds } from "/static/shared/sounds.js";
+import { toast } from "/static/shared/toast.js";
 import { listen } from "/static/roulette/buttons.js";
 import { pullStick } from "/static/roulette/cabinet.js";
 import { preloadCard, refillCard, showPads, shuffleVersions } from "/static/roulette/card.js";
@@ -44,7 +45,7 @@ import { closePadCheck, drawPadCheck, freshDone, holdAnyway, holdFresh, holdingF
 import { slideReel, spinTo, stopSlide } from "/static/roulette/reels.js";
 import { restWhenIdle, wake } from "/static/roulette/rest.js";
 import { categoryReel, drawRow, formatReel, gameReel, suiting } from "/static/roulette/rules.js";
-import { draw, say, toast } from "/static/roulette/screen.js";
+import { draw, say } from "/static/roulette/screen.js";
 import { activeReel, chosen, inBar, machine, versions, won } from "/static/roulette/state.js";
 
 const RESPINS = 2;               // spins again allowed on each reel (refilled when the reel refills)

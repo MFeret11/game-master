@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 import sys
-import tempfile
 import time
 import urllib.request
 from pathlib import Path
@@ -21,7 +20,7 @@ from pathlib import Path
 from websockets.sync.client import connect
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
+from smoke import Browser, Page, app_and_browser, ok, options, wait_for  # noqa: E402
 
 NAMES = ["Sam", "Jordan", "Alex", "Casey", "Morgan", "Taylor", "Riley", "Drew", "Quinn", "Avery", "Jamie", "Robin", "Kerry", "Alexandra"]
 
@@ -261,15 +260,8 @@ def call(base: str, what: str, body: dict) -> None:
 
 def main() -> int:
     shots, chromium = options(sys.argv[1:])
-    with tempfile.TemporaryDirectory(prefix="gm-night-", ignore_cleanup_errors=True) as tmp:
-        server = Server(free_port(), Path(tmp) / "data")
-        server.start()
-        browser = Browser(chromium, free_port(), Path(tmp))
-        try:
-            play(Party(browser, server.base, shots))
-        finally:
-            browser.close()
-            server.stop()
+    with app_and_browser(chromium) as (server, browser):
+        play(Party(browser, server.base, shots))
     print("\nAll good.")
     return 0
 

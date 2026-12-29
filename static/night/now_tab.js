@@ -4,7 +4,8 @@ import { h } from "/static/shared/live.js";
 import { ask } from "/static/shared/ask.js";
 import { nameForm } from "/static/night/people_tab.js";
 import { act, against, alt, button, clock, go, head, line, matchBox, name, names, open, pick, small, stepper, tablet,
-  teamClass, toast } from "/static/night/tablet.js";
+  teamClass } from "/static/night/tablet.js";
+import { toast } from "/static/shared/toast.js";
 
 export function nowTab() {
   const { night } = tablet;

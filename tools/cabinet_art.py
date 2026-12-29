@@ -15,14 +15,13 @@ from __future__ import annotations
 import io
 import math
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import ROOT, Browser, Page, Server, free_port  # noqa: E402
+from smoke import ROOT, Browser, Page, app_and_browser  # noqa: E402
 
 GAMES = ROOT / "batocera" / "art" / "games"
 WIDTH, HEIGHT = 1920, 1080
@@ -132,21 +131,13 @@ def fit(img: Image.Image, w: int, h: int) -> Image.Image:
 
 
 def main() -> int:
-    tmp = Path(tempfile.mkdtemp())
-    (tmp / "data").mkdir()
-    server = Server(free_port(), tmp / "data")
-    server.start()
-    browser = Browser("chromium", free_port(), tmp)
-    try:
+    with app_and_browser() as (server, browser):
         url = f"{server.base}/static/shared/base.css"   # any page there, for its /static links
         picture = render(browser, url, picture_html(), (WIDTH, HEIGHT), clear=False).convert("RGB")
         picture.save(GAMES / "roulette-image.png", optimize=True)
         picture.resize(THUMB, Image.LANCZOS).save(GAMES / "roulette-thumb.png", optimize=True)
         logo = render(browser, url, logo_html(), (1600, 800), clear=True)
         fit(logo.crop(logo.getbbox()), *LOGO_BOX).save(GAMES / "roulette-marquee.png", optimize=True)
-    finally:
-        browser.close()
-        server.stop()
     print("cabinet art written")
     return 0
 

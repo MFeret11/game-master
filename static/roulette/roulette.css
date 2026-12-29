@@ -329,7 +329,7 @@ body.celebrate .rl-reel.active .rl-bar { animation: rl-win-row .27s ease-in-out 
 @keyframes rl-sweep { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 @media (prefers-reduced-motion: reduce) { .rl-sweep::after { animation: none; width: 100%; } }
 
-/* A line over the picture (toast in screen.js): in front of the cabinet, or nobody would see it. */
+/* A line over the picture (shared/toast.js): in front of the cabinet, or nobody would see it. */
 body.rl .toast { z-index: 20; }
 
 /* The popups (popups.js) -------------------------------------------------------------------- */

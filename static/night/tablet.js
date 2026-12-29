@@ -3,9 +3,9 @@
 
 import { h } from "/static/shared/live.js";
 import { post } from "/static/shared/post.js";
+import { toast } from "/static/shared/toast.js";
 
 const STEP_PAUSE_MS = 350;       // a double tap must not land on the next step's button
-const TOAST_MS = 3500;
 
 export const tablet = {
   /** @type {import("/static/shared/types").Night} */
@@ -63,15 +63,6 @@ export async function act(action, args = {}) {
   } finally {
     busy = false;
   }
-}
-
-let toastTimer = null;
-export function toast(words) {
-  const box = document.getElementById("toast");
-  box.textContent = words;
-  box.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove("show"), TOAST_MS);
 }
 
 // Words -----------------------------------------------------------------------------------

@@ -14,9 +14,10 @@ import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from itertools import count
 from pathlib import Path
 
@@ -155,6 +156,29 @@ class Browser:
         finally:
             self.proc.terminate()
             self.proc.wait(10)
+
+
+@contextmanager
+def running(server: Server, chromium: str, folder: Path):
+    """The server, and a browser to look at it. Both stop at the end, also after an error."""
+    try:
+        server.start()
+        browser = Browser(chromium, free_port(), folder)
+        try:
+            yield browser
+        finally:
+            browser.close()
+    finally:
+        server.stop()
+
+
+@contextmanager
+def app_and_browser(chromium: str | None = None):
+    """A server with nothing in its data folder yet, and a browser: (server, browser)."""
+    with tempfile.TemporaryDirectory(prefix="gm-", ignore_cleanup_errors=True) as tmp:
+        server = Server(free_port(), Path(tmp) / "data")
+        with running(server, find_chromium(chromium), Path(tmp)) as browser:
+            yield server, browser
 
 
 class Page:

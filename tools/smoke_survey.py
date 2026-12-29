@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, wait_for  # noqa: E402
+from smoke import ROOT, STEP_PAUSE, Browser, Page, Server, free_port, ok, options, running, wait_for  # noqa: E402
 
 LONG_HOLD = 1.0      # some buttons take no taps for this long after a step (LONG_HOLD_MS in judge.js)
 CLUES = ROOT / "data" / "clues.db"
@@ -34,13 +34,8 @@ def main() -> int:
             (work / "data").mkdir()
             shutil.copy(CLUES, work / "data" / "clues.db")
         server = Server(free_port(), work / "data")
-        server.start()
-        browser = Browser(chromium, free_port(), work)
-        try:
+        with running(server, chromium, work) as browser:
             play(browser, server.base, shots)
-        finally:
-            browser.close()
-            server.stop()
     print("\nAll good.")
     return 0
 

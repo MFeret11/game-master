@@ -11,7 +11,7 @@ import { freshNote } from "/static/roulette/popups.js";
 import { paintReel } from "/static/roulette/reels.js";
 import { activeReel, machine, versions } from "/static/roulette/state.js";
 
-const main = document.getElementById("main"), help = document.getElementById("help"), toastBox = document.getElementById("toast");
+const main = document.getElementById("main"), help = document.getElementById("help");
 help.style.setProperty("--help-x", String(HELP[0]));   // the cabinet's front strip: its middle, not the TV's
 help.style.setProperty("--help-w", String(HELP[2]));
 
@@ -75,14 +75,4 @@ function drawHelp(leaving) {
   help.replaceChildren(h("span", { class: "rl-help-side" }, before),
     h("span", { class: "rl-help-pull" }, h("b", {}, "X"), pulled ? "Pull again" : "Pull the arm", pulled ? h("small", {}, `${left} left`) : null),
     h("span", { class: "rl-help-side" }, after));
-}
-
-// A line over the picture, for a moment ------------------------------------------------------
-
-let toastTimer = null;
-export function toast(words, ms = 2500) {
-  toastBox.textContent = words;
-  toastBox.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastBox.classList.remove("show"), ms);
 }

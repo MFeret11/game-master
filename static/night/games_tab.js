@@ -2,7 +2,8 @@
 
 import { h } from "/static/shared/live.js";
 import { newNight } from "/static/night/now_tab.js";
-import { act, alt, button, field, head, open, tablet, toast } from "/static/night/tablet.js";
+import { act, alt, button, field, head, open, tablet } from "/static/night/tablet.js";
+import { toast } from "/static/shared/toast.js";
 
 const KINDS = ["1v1", "2v2", "3v3", "2v2v2", "free-for-all"];   // as in gamemaster/night/draw.py
 

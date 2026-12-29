@@ -10,14 +10,12 @@ sound, with its peak and its loudness (RMS, the average level) printed beside it
 from __future__ import annotations
 
 import base64
-import shutil
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import Browser, Page, Server, free_port  # noqa: E402
+from smoke import Page, app_and_browser  # noqa: E402
 
 SONGS = ["start", "right", "rightToo", "champion"]
 # The everyday sounds (the sounds object in sounds.js) worth hearing on their own.
@@ -56,12 +54,7 @@ def main() -> int:
     import json
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "sounds-out")
     out.mkdir(parents=True, exist_ok=True)
-    tmp = Path(tempfile.mkdtemp())
-    (tmp / "data").mkdir()
-    server = Server(free_port(), tmp / "data")
-    server.start()
-    browser = Browser("chromium", free_port(), tmp)
-    try:
+    with app_and_browser() as (server, browser):
         page = Page(browser, f"{server.base}/static/buzz/buzz.html")
         time.sleep(1)
         for kind, names in (("jingle", SONGS), ("sound", SOUNDS)):
@@ -71,10 +64,6 @@ def main() -> int:
                 (out / file).write_bytes(wav(base64.b64decode(result["pcm"])))
                 print(f"{file:24} peak {result['peak']:.2f}  rms {result['rms']:.3f}"
                       + ("  (CLIPS)" if result["peak"] > 1 else ""))
-    finally:
-        browser.close()
-        server.stop()
-        shutil.rmtree(tmp, ignore_errors=True)
     return 0
 
 

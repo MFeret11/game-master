@@ -16,6 +16,7 @@ import { dialogOpen } from "/static/shared/ask.js";
 import { setServerPads } from "/static/shared/controllers.js";
 import { backToNight, followNight, fromNight, NIGHT_TITLE_MS } from "/static/shared/from_night.js";
 import { post } from "/static/shared/post.js";
+import { toast } from "/static/shared/toast.js";
 import { setupGamepads, closeLobby, gameStarts, pickTeams, refreshPicker, rememberTeams } from "/static/gameshow/gamepad.js";
 import { judgeCard, judgeOn, phonesChanged, playersCard } from "/static/gameshow/phones.js";
 import { dismissTitle, showTitle } from "/static/gameshow/title.js";
@@ -37,15 +38,6 @@ export async function act(action, args = {}) {
     toast("Can't reach the server.");
     return false;
   }
-}
-
-let toastTimer = null;
-export function toast(words, ms = 3500) {
-  const box = document.getElementById("toast");
-  box.textContent = words;
-  box.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => box.classList.remove("show"), ms);
 }
 
 export function putOn(what) {

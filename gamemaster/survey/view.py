@@ -7,6 +7,7 @@ from .round import ROUND_CHOICES, STRIKES_TO_STEAL, multiplier
 from .store import answers_of, current_game, current_round, moves_of, question_shown, scores, state_of, teams
 from .undo import undo_words
 
+
 def view(conn, party_id: int) -> dict | None:
     """What every screen draws. The question and each answer are only in it once they're up."""
     game = current_game(conn, party_id)

@@ -297,19 +297,6 @@ def slab(text: str, size: int, lean: float = 0, bend: int = 0) -> Image.Image:
     return extruded(m, gold, INK, max(4, size // 32), RED, (90, 14, 20), max(6, size // 14), 1, 1)
 
 
-def game_logo(*lines: tuple[str, int]) -> Image.Image:
-    """Lines (text, size) of slab letters, stacked and centered."""
-    parts = [slab(text, size) for text, size in lines]
-    gap = -int(lines[-1][1] * 0.08)
-    w = max(p.width for p in parts)
-    out = Image.new("RGBA", (w, sum(p.height for p in parts) + gap * (len(parts) - 1)), (0, 0, 0, 0))
-    y = 0
-    for p in parts:
-        out.alpha_composite(p, ((w - p.width) // 2, y))
-        y += p.height + gap
-    return out
-
-
 def peril_logo() -> Image.Image:
     """PERIL!, leaning forward like the famous quiz show's name."""
     return slab("PERIL!", 260, lean=PERIL_LEAN)
