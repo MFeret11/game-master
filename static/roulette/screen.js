@@ -16,15 +16,18 @@ help.style.setProperty("--help-x", String(HELP[0]));   // the cabinet's front st
 help.style.setProperty("--help-w", String(HELP[2]));
 
 const drawing = cabinet(h), glass = drawing.querySelector(".rl-cab-screen");
-const notes = h("div");            // over the cabinet: starting fresh
+const notes = h("div");            // over the cabinet: starting fresh, or a game on its way
 
 // leaving: B was pressed once on the first reel, and once more leaves.
 export function draw(leaving = false) {
   if (!machine.categories.length) return drawEmpty();
   if (!drawing.isConnected) main.replaceChildren(drawing, notes);
   const card = machine.winner !== null;
-  document.body.classList.toggle("starting", machine.starting);
-  glass.replaceChildren(machine.starting ? startingCard() : card ? winnerCard()
+  if (machine.starting) {              // over the card it was picked from, which stays as it is
+    if (!notes.querySelector(".rl-starting")) notes.replaceChildren(startingCard());
+    return;
+  }
+  glass.replaceChildren(card ? winnerCard()
     : h("div", { class: "rl-reels" }, ...[0, 1, 2].map(reelBox)));
   notes.replaceChildren(...(card || machine.spinning ? [] : freshNote()));
   if (card) showHighlighted();

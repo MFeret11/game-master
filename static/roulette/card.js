@@ -39,18 +39,30 @@ export function winnerCard() {
   return h("div", { class: "rl-screen", style: colors() }, h("div", { class: "rl-winner-card" }, ...contents()));
 }
 
-// A few seconds pass before the game's own window is up, so this has to look alive: the sign's
-// bulbs run round (roulette.css, body.starting) and a light sweeps along under the name. It's
-// also the last thing everyone sees before the game: how it's played, and how to quit.
+// A few seconds pass before the game's own window is up, and everyone is looking at the TV. So the
+// game takes over all of it: its picture, how it's won, who has a controller, and how to quit.
+// The box swells and a light sweeps along, so it never looks stuck.
 export function startingCard() {
-  const game = chosen(), rule = game.rule || won().rule;
-  return h("div", { class: "rl-screen", style: colors() }, h("div", { class: "rl-winner-card rl-starting" },
-    h("p", { class: "rl-sub" }, "Starting"),
-    h("h2", { class: game.name.length > LONG_TITLE ? "long" : "" }, ...wholeWords(game.name)),
-    h("div", { class: "rl-sweep" }),
-    rule ? h("p", { class: "rl-rule" }, rule) : null,
-    buttonsLine(),
-    h("p", { class: "rl-quit" }, QUIT_TEXT)));
+  const game = chosen(), shot = game.image || won().image, cover = game.box || shot, rule = game.rule || won().rule;
+  return h("div", { class: "rl-starting", style: colors() },
+    shot ? h("img", { class: "rl-starting-back", src: shot, alt: "", decoding: "sync" }) : null,
+    h("div", { class: "rl-starting-main" },
+      cover ? h("img", { class: "rl-starting-box", src: cover, alt: "", decoding: "sync" }) : null,
+      h("div", { class: "rl-starting-words" },
+        h("p", { class: "rl-sub" }, "Starting"),
+        h("h2", { class: game.name.length > LONG_TITLE ? "long" : "" }, ...wholeWords(game.name)),
+        h("div", { class: "rl-sweep" }),
+        rule ? h("p", { class: "rl-starting-rule" }, rule) : null,
+        buttonsLine(),
+        padLights())),
+    h("p", { class: "rl-quit" }, QUIT_TEXT));
+}
+
+// One light for each controller the game needs, or more if more are on.
+function padLights() {
+  const on = controllerCount(), lights = Math.max(on, padsNeeded());
+  return h("div", { class: "rl-pad-lights" },
+    ...Array.from({ length: lights }, (_, i) => h("span", { class: i < on ? "on" : "" }, String(i + 1))));
 }
 
 function colors() {
