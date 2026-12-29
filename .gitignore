@@ -18,3 +18,4 @@ __pycache__/
 
 # Tools fetched by tools/
 .cache/
+shots/

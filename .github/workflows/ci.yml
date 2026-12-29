@@ -18,6 +18,50 @@ jobs:
       - name: Install uv
         run: pip install uv
       - name: Run tests
-        run: uv run --locked python -m pytest -q
+        run: uv run --locked python -m pytest -q -n auto
+      - name: Look for mistakes in the Python
+        run: uv run --locked ruff check .
       - name: Check the types in the pages' JavaScript
         run: uv run --locked python tools/check_types.py
+
+  # Whole games played in a real browser, each kind on a machine of its own.
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        game:
+          - smoke_night.py
+          - check_tv_fits.py
+          - smoke_survey.py
+          - smoke_gamepad.py
+          - smoke_gamepad.py --server-pads
+          - smoke_cabinet.py
+          - smoke_cabinet.py --server-pads
+    name: play (${{ matrix.game }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install uv
+        run: pip install uv
+      - name: Keep the quiz-show clues between runs
+        id: clues
+        uses: actions/cache@v4
+        with:
+          path: data/clues.db
+          key: clues-${{ hashFiles('gamemaster/peril/clues.py') }}
+      - name: Download the clues
+        if: steps.clues.outputs.cache-hit != 'true'
+        run: uv run --locked python -m gamemaster.peril
+      - name: Play
+        run: uv run --locked python tools/${{ matrix.game }} --shots shots google-chrome
+      - name: Keep the pictures if something went wrong
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pictures-${{ strategy.job-index }}
+          path: shots
+          if-no-files-found: ignore

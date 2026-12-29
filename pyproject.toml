@@ -16,6 +16,8 @@ dependencies = [
 dev = [
     "pytest>=8.3",
     "httpx>=0.27",
+    "pytest-xdist>=3.6",
+    "ruff>=0.14",
 ]
 
 [tool.uv]
@@ -24,3 +26,12 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff.lint]
+select = ["F", "E9", "W", "B"]       # mistakes and leftovers, not taste
+ignore = ["B905"]                    # zip() of two lists that are the same length by design
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]             # a package's front door: names passed on from its files
+"tests/*" = ["F811", "B008"]         # a test asks for a fixture by its name
+"tools/*" = ["B023"]                 # wait_for calls its lambda right there, while the loop variable is still the same

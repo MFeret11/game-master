@@ -266,7 +266,7 @@ def test_the_winner_plays_or_passes(conn, party_id):
 
 def test_later_rounds_multiply_and_the_game_ends_after_the_last(conn, party_id):
     started(conn, party_id, rounds=3)
-    for n in range(3):
+    for _ in range(3):
         plays(conn, party_id, 1)                        # 40
         for _ in range(4):
             survey.strike(conn, party_id)

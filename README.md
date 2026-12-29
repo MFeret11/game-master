@@ -117,12 +117,16 @@ If macOS won't open `start.command` ("unidentified developer"), right-click it, 
 Game Master can also live on a [Batocera](https://batocera.org) retro console as its own **Game Master** system in the menu, played with game controllers instead of a keyboard and mouse.
 
 ```sh
-# from this folder, on any computer that can reach the console over SSH:
+# the first time, from this folder, on any computer that can reach the console over SSH:
 tar --exclude=.git --exclude=data --exclude=.venv -cf - . | \
   ssh root@<console> 'mkdir -p /tmp/gm-src && tar -C /tmp/gm-src -xf - && bash /tmp/gm-src/batocera/install.sh'
 ```
 
 The install script ([`batocera/install.sh`](batocera/install.sh)) copies the app to `/userdata/gamemaster`, makes a Python environment, downloads the clues, installs the Chromium Flatpak, and adds the system, the game and their artwork to the menu. Run it again to update; scores are kept.
+
+After that, [`tools/update_console.py`](tools/update_console.py) does an update in one go: it turns the console on, checks that nobody is playing, backs up, installs, opens every game to see that it works, and turns the console off again. If anything fails, the old version goes back. The top of the file says where to put the console's address.
+
+**If something goes wrong at the party**, `problems.log` in the data folder says which pages were opened, which phones connected and dropped, and any error on a page or in the server. A phone that isn't in it never reached the console: it's on another Wi-Fi, or using an old address. Read it with `tools/update_console.py --log`.
 
 - **Phones first:** after the title screen, the TV shows a code for the players and one for the judge, who runs the game from their phone.
 - **Controllers can buzz too:** press Start on one, pick a team (left/right, then A), and any face button buzzes. Start again opens the TV's menu: new game, change teams, change judge, sound, quit.
@@ -144,18 +148,22 @@ uv run python -m gamemaster.night check data/games.yaml
 ```sh
 uv sync                                   # install
 GM_PORT=8765 uv run python -m gamemaster  # run (the night at /tv, its tablet at /, Peril at /peril, buzzers at /buzz)
-uv run pytest                             # unit + API + WebSocket tests
+uv run pytest -n auto                     # unit + API + WebSocket tests, on every core
+uv run ruff check .                       # mistakes and leftovers in the Python
 uv run python tools/check_types.py        # type-checks the JavaScript (needs Node, not npm)
 uv run python tools/smoke_night.py        # a short party: TV, tablet and phone in headless Chromium
-uv run python tools/check_tv_fits.py     # nothing cut off on the TV, with the longest names and rules
+uv run python tools/check_tv_fits.py      # nothing cut off on the TV, with the longest names and rules
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/smoke_cabinet.py      # Cabinet of Challenge: reels, cards, starting a game (also takes --server-pads)
+uv run python tools/play_all.py           # all of these browser games at once (add --on-pc to use a faster computer)
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow --with numpy python tools/make_art.py   # the title screens and the other menu art
 uv run --with pillow python tools/cabinet_art.py   # Cabinet of Challenge's menu art
 uv run --with pillow python tools/night_art.py    # Game Night's menu art
 ```
+
+GitHub runs all of these checks on every push, the browser games included.
 
 ### Where things are
 
@@ -168,10 +176,10 @@ The server (`gamemaster/`) and the pages (`static/`) have the same folders: one 
 | Household Quarrel | `gamemaster/survey/` | `static/survey/` | `survey`, its first name |
 | Cabinet of Challenge | `gamemaster/roulette/` | `static/roulette/` | `roulette`, its first name |
 
-- **`gamemaster/`** itself: `app.py` puts the web server together, `server.py` holds what every part shares, `live.py` is the WebSocket, `pages.py` gets a page ready to send. Each game's web addresses are in its `routes.py`.
+- **`gamemaster/`** itself: `app.py` puts the web server together, `server.py` holds what every part shares, `live.py` is the WebSocket, `pages.py` gets a page ready to send, `problems.py` keeps the problem log. Each game's web addresses are in its `routes.py`.
 - **`static/gameshow/`** is what Peril and Household Quarrel have in common on the TV: the title screen, scores, takeovers, controllers, codes to scan. **`static/judge/`** and **`static/buzz/`** are the phones that go with them.
 - **`static/shared/`** is for every page: the connection, sending a tap (`post.js`), sounds, controllers, colors and fonts (`base.css`).
-- **`batocera/`** is the console's side, and **`tools/`** has the browser tests and the scripts that draw the art.
+- **`batocera/`** is the console's side, and **`tools/`** has the browser tests and the scripts that draw the art, and update the console.
 
 How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks it up, a function changes the game in one transaction, and the server sends every screen the new state, which the game's `view.py` put together. The screens draw it.
 
@@ -181,7 +189,7 @@ How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks 
 
 ## Privacy
 
-Everything about a real party (names, scores, your own game list) and the downloaded quiz-show clues live in `data/`, which is gitignored. Examples and tests use made-up names.
+Everything about a real party (names, scores, your own game list, the problem log with the phones' addresses) and the downloaded quiz-show clues live in `data/`, which is gitignored. Examples and tests use made-up names.
 
 ## License
 
