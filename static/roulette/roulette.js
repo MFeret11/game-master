@@ -59,6 +59,7 @@ const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format pick
 
 let quitArmed = 0;               // time of the first B on the format reel
 let settledAt = -Infinity;
+let listed = false;              // the server has sent the games: before that there's nothing to draw
 
 const busy = () => machine.spinning || machine.celebrating || machine.shuffling || machine.starting;
 
@@ -86,6 +87,7 @@ async function loadGames() {
   } catch {
     machine.categories = [];
   }
+  listed = true;
   machine.reels = [formatReel(localStorage.getItem(FORMAT_KEY))];
   machine.active = 0;
   machine.respins.format = RESPINS;
@@ -345,7 +347,7 @@ const live = new Live({
 
 listen(press, letGoOfSelect);
 restWhenIdle(() => busy() || holdingFresh());
-addEventListener("resize", () => { if (!machine.spinning) draw(); });
+addEventListener("resize", () => { if (listed && !machine.spinning) draw(); });   // the console's window does, as it opens
 live.start();
 loadGames();
 requestAnimationFrame(frame);
