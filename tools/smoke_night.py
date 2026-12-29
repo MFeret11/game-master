@@ -31,6 +31,8 @@ class Party:
         self.tv.wait_text("Who's here")
         self.tablet = Page(browser, f"{base}/", 810, 1080, mobile=True)
         self.phone = Page(browser, f"{base}/", 390, 844, mobile=True)
+        for page in (self.tablet, self.phone):         # nothing can be typed until they have opened
+            wait_for(lambda: page.js("Boolean(document.getElementById('newname'))"), "the box for a name")
 
     def night(self) -> dict:
         with connect(self.base.replace("http", "ws") + "/ws") as ws:
