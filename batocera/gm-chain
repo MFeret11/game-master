@@ -21,6 +21,8 @@ STARTED="$3"
 PORT="${GM_PORT:-8000}"
 WAITING=/tmp/gamemaster.waiting   # there while the page waits behind the game (launch.sh)
 QUIT_FILE=/tmp/gamemaster.quit    # as in launch.sh: closes a Game Master screen
+WINDOW_SECONDS=60                 # how long a game may take to show its window (a big one needs a while)
+STEADY_LOOKS=30                   # the window has been there for this many looks, 0.1 s apart: it's no loading window
 SETTLE_SECONDS=15                 # after a game starts, how long the menu may still flash up between its windows
 LOOK_SECONDS=0.25                 # how often to look whether the game's window has closed
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/var/run}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
@@ -73,6 +75,21 @@ wait_for() {   # wait_for SECONDS CHECK: until CHECK succeeds, with the menu cov
 
 # The game couldn't start: delete the server's note of it (PLAYING_FILE in gamemaster/roulette/played.py).
 forget() { [[ -z "$STARTED" ]] || rm -f "$(dirname "$STARTED")/playing.json"; }
+
+# The page says "Starting" until the game's window has the TV, and covers the menu until then.
+# Says whether there was a window at all.
+wait_for_window() {
+    local end=$(( SECONDS + WINDOW_SECONDS )) looks=0 seen=1
+    until over || (( looks >= STEADY_LOOKS || SECONDS >= end )); do
+        case "$(in_front)" in
+            emulationstation) show_page; looks=0 ;;
+            org.chromium.Chromium|"") looks=0 ;;
+            *) seen=0; (( ++looks )) ;;
+        esac
+        sleep 0.1
+    done
+    return $seen
+}
 
 # While the game runs: watch for its window to close. A game that only swaps one window for
 # another shows the menu for a moment too, so the page plays from the second look on, and
@@ -127,10 +144,13 @@ fi
 if wait_for 40 game_running; then
     unquiet
     [[ -n "$STARTED" ]] && touch "$STARTED"
-    page_plays false                   # it gets ready for the next game, behind this one
     [[ -n "$RETURN" ]] && ask_for "$RETURN"
     PID=$(launched | grep -vF -- "-rom ${RETURN:-none} " | awk '{print $1; exit}')
     over() { ! kill -0 "$PID" 2>/dev/null; }   # only asks whether it still runs, and costs a game nothing
+    if wait_for_window || ! over; then
+        page_plays false               # it gets ready for the next game, behind this one
+        over && sleep 0.5              # already closed again: let the page open before it's told it's back
+    fi
     wait_for "$SETTLE_SECONDS" over || { hide_page; watch_game; }
     show_page
     page_plays true
