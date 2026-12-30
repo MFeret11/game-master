@@ -24,7 +24,7 @@ def game(name, *play, judged=False, when="", opens=""):
 def test_everyone_plays_exactly_once_whatever_the_number(games, players):
     for seed in range(40):
         rng, people = Random(seed), list(range(100, 100 + players))
-        wave = draw.deal(people, games, [], [], late=False, rng=rng)
+        wave = draw.deal([people], games, [], late=False, rng=rng)
         assert sorted(draw.players_in(wave)) == people
         for m in wave:
             assert m["kind"] in m["game"]["play"]
@@ -36,7 +36,7 @@ def test_everyone_plays_exactly_once_whatever_the_number(games, players):
 
 def test_mostly_partners_and_small_teams(games):
     kinds = Counter(m["kind"] for seed in range(300)
-                    for m in draw.deal(list(range(10)), games, [], [], False, Random(seed)))
+                    for m in draw.deal([list(range(10))], games, [], False, Random(seed)))
     together = kinds["2v2"] + kinds["3v3"] + kinds["2v2v2"]
     assert together > sum(kinds.values()) / 2
     for seed in range(200):
@@ -84,10 +84,10 @@ def test_a_vetoed_game_does_not_come_straight_back():
 def test_people_who_met_are_kept_apart_when_possible(games):
     met = [f"{a}-{b}" for a in range(4) for b in range(a + 1, 4)]     # 0 to 3 have all met
     for seed in range(30):
-        wave = draw.deal(list(range(8)), games, [], met, False, Random(seed))
+        wave = draw.deal([list(range(8))], games, met, False, Random(seed))
         repeats = [p for m in wave for p in draw.pairs(m) if p in met]
         assert len(repeats) <= 6
-    clean = sum(not [p for m in draw.deal(list(range(12)), games, [], ["0-1"], False, Random(s)) for p in draw.pairs(m) if p == "0-1"]
+    clean = sum(not [p for m in draw.deal([list(range(12))], games, ["0-1"], False, Random(s)) for p in draw.pairs(m) if p == "0-1"]
                 for s in range(40))
     assert clean == 40
 
@@ -96,24 +96,27 @@ def wave_of(*matches):
     return [{"game": {"judged": j}, "sides": s, "judges": [], "votes": {}, "winner": None} for j, s in matches]
 
 
-def test_judges_are_free_and_take_turns():
-    wave = wave_of((True, [[0], [1]]), (True, [[2, 3], [4, 5]]))
-    for m in wave:
-        draw.seat_judges(m, wave, list(range(14)), {"6": 2, "7": 1}, Random(5))
-    judges = [j for m in wave for j in m["judges"]]
-    assert len(judges) == len(set(judges)) == 6 and not set(judges) & set(range(6))
-    assert 6 not in judges                                            # has judged the most, and others were free
+def test_votes_go_around_and_everyone_free_judges_something():
+    half = wave_of((True, [[0], [1]]), (False, [[2, 3], [4, 5]]))
+    draw.seat_judges(half, list(range(6, 13)), {6: 2, 7: 1, 8: 1, 9: 1}, Random(5))
+    assert set(half[0]["judges"]) == {10, 11, 12}                     # the ones who haven't voted yet
+    assert set(half[1]["judges"]) == {6, 7, 8, 9}
+    assert draw.panel_votes(half[0]) and not draw.panel_votes(half[1])
 
 
-def test_no_judges_when_too_few_are_free():
-    wave = wave_of((True, [[0], [1]]))
-    draw.seat_judges(wave[0], wave, [0, 1, 2, 3], {}, Random(1))
-    assert wave[0]["judges"] == []
+def test_too_few_for_a_panel_still_watch_but_dont_vote():
+    half = wave_of((True, [[0], [1]]))
+    draw.seat_judges(half, [2, 3], {}, Random(1))
+    assert set(half[0]["judges"]) == {2, 3} and not draw.panel_votes(half[0])
 
 
-def test_a_stand_in_is_free_and_never_judges_the_match():
-    wave = wave_of((True, [[0], [1]]), (False, [[2], [3]]))
-    wave[0]["judges"] = [4, 5, 6]
-    assert {draw.stand_in(wave[1], wave, list(range(8)), Random(s)) for s in range(30)} == {7}
-    assert draw.stand_in(wave[0], wave, list(range(7)), Random(1)) is None
-    assert draw.stand_in(wave[1], wave, list(range(7)), Random(1)) in (4, 5, 6)   # nobody else: a judge from another match
+def test_a_stand_in_is_whoever_is_missed_least():
+    half = wave_of((True, [[0], [1]]), (False, [[2], [3]]), (False, [[9], [10]]))
+    half[0]["judges"], half[2]["judges"] = [4, 5, 6], [11, 12]
+    ask = lambda match, awake, to_play=True: {draw.someone_else(half[match], half, awake, Random(s), to_play) for s in range(30)}
+    assert ask(1, list(range(13))) == {7, 8}                          # nothing to do
+    assert ask(1, [*range(7), 11, 12]) == {11, 12}                    # their match keeps a judge
+    assert ask(1, list(range(7))) == {4, 5, 6}                        # nobody else: off a panel
+    assert ask(1, list(range(7)), to_play=False) == {None}            # but not to judge something else
+    assert ask(0, list(range(7))) == {4, 5, 6}                        # its own judges, at the very last
+    assert ask(0, [0, 1, 2, 3]) == {None}

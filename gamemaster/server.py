@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import night, party, peril, survey, team_names
+from . import night, party, peril, survey, team_names, tunnel
 from .db import connect
 from .gamepads import Gamepads
 from .live import Hub
@@ -26,6 +26,7 @@ from .problems import Problems
 from .short_name import ShortName, wanted
 
 STARTER = GAMES / "starter.yaml"
+ALL_IN_SECONDS = 3.0      # the TV says "All votes are in" for this long, then who won
 HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
 
 
@@ -48,27 +49,36 @@ class Server:
         self.music = Music() if os.environ.get("GM_MUSIC") == "1" else None
         # And it can go by a name that's easier to type than its address (short_name.py).
         self.short_name = ShortName(name) if (name := wanted()) else None
+        # And guests' phones can come in over the internet (tunnel.py). Off unless it's asked for.
+        self.tunnel = tunnel.Tunnel(self._addresses_changed, self.problems.note) if tunnel.wanted() else None
 
         # The Household Quarrel questions, read once (a bad file stops the server with the reason).
         self.questions = survey.load_questions(self.data_dir)
         self.own_song = self.data_dir / "song.mp3"   # the group's "come sit down" song, if it has one
         self.games()                                 # checked now, for the same reason
+        self._counting: dict[int, asyncio.Task] = {}   # matches whose winner is about to be announced
         self._clue_db = None
         self._clue_lock = asyncio.Lock()
 
     @contextlib.asynccontextmanager
-    async def running(self, _app):
+    async def running(self, app):
         """What goes on for as long as the server is up."""
         if self.pads:
             self.pads.start()
         if self.short_name:
             self.short_name.start()
+        if self.tunnel:
+            self.tunnel.start(app)
         sweeping = asyncio.create_task(self.hub.sweep())
         # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
         warming = asyncio.create_task(self.clue_db()) if clues.is_ready(self.data_dir) else None
+        self._count_votes_soon()                     # it stopped just before a winner was announced
         self.problems.note(f"Game Master started, phones go to {self.base_url()}")
         yield
-        sweeping.cancel()
+        for task in (sweeping, *self._counting.values()):
+            task.cancel()
+        if self.tunnel:
+            await self.tunnel.stop()
         if warming:
             with contextlib.suppress(Exception):
                 await warming
@@ -113,7 +123,21 @@ class Server:
 
     async def changed(self) -> None:
         """Something changed: every screen redraws."""
+        self._count_votes_soon()
         await self.hub.broadcast({"type": "state", "state": self.state()})
+
+    def _count_votes_soon(self) -> None:
+        """Every vote is in: who won stays here for a moment, so no phone can tell before the TV does."""
+        for match in night.being_counted(self.conn, self.party_id()):
+            if match not in self._counting:
+                self._counting[match] = asyncio.create_task(self._count_votes(match))
+
+    async def _count_votes(self, match: int) -> None:
+        await asyncio.sleep(ALL_IN_SECONDS)
+        del self._counting[match]
+        with contextlib.suppress(party.ActionError):    # the last vote was taken back, or the night moved on
+            night.act(self.conn, self.party_id(), "count_votes", match=match)
+        await self.changed()
 
     async def put_on_tv(self, name: str) -> None:
         self.on_tv = name
@@ -126,6 +150,16 @@ class Server:
     def typed_url(self) -> str:
         """The address to show people, short if there is a short one. The codes to scan use base_url: it works on every phone."""
         return (self.short_name and self.short_name.url) or self.base_url()
+
+    async def _addresses_changed(self) -> None:
+        await self.hub.broadcast({"type": "addresses"})
+
+    def scan_url(self, to: str) -> str:
+        """The address in a code. Guests can come in over the internet, while that works; the judge has to be at home."""
+        pages = {"me": "/me", "buzz": "/buzz", "survey-buzz": "/buzz?game=survey", "judge": "/judge"}
+        to = to if to in pages else "me"
+        link = self.tunnel.link(to) if self.tunnel and to != "judge" else None
+        return link or self.base_url() + pages[to]
 
     def base_url(self) -> str:
         return (os.environ.get("GM_PUBLIC_URL") or f"http://{lan_ip()}:{self.port}").rstrip("/")

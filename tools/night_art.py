@@ -21,7 +21,7 @@ from smoke import Page, app_and_browser, options  # noqa: E402
 from smoke_night import NAMES  # noqa: E402
 
 OUT = Path(__file__).resolve().parent.parent / "batocera" / "art" / "games"
-MATCHES = 3        # as many as fill the screen nicely
+MATCHES = 4        # as many as fill the screen nicely
 SIGN = """<body style="margin:0;display:grid;place-items:center;height:300px;background:transparent">
 <b style="font:150px/1 'Alfa Slab One';color:#ffc45c;-webkit-text-stroke:3px #0e1726;text-shadow:7px 7px 0 #c8363d;white-space:nowrap;transform:scale(.82)">Game Night</b></body>"""
 
@@ -42,7 +42,7 @@ def main() -> None:
         tv.wait_text("Who's here")
         for name in [*NAMES, "Lee", "Noel", "Pat", "Shay"]:
             night("add_player", name=name)
-        for action in ("captains", "drawn", "draft_rest", "start"):
+        for action in ("plan", "captains", "drawn", "draft_rest", "start"):
             night(action)
         night("choose_group", name="Charades")
         night("side_won", side=0)
@@ -54,7 +54,7 @@ def main() -> None:
             night("names")
             night("drawn")
             time.sleep(1)
-            if tv.js("document.querySelectorAll('.nt-row').length") == MATCHES:
+            if tv.js("document.querySelectorAll('.nt-card').length") == MATCHES:
                 break
             night("undo")
             night("undo")

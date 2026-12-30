@@ -44,7 +44,7 @@ async function change(player) {
     { label: "Never mind", value: null },
     { label: "Change the name", value: "name" },
     ...moves,
-    ...(phase === "lobby" ? [{ label: "Remove", value: "remove", kind: "bad" }] : []),
+    ...(["lobby", "plan"].includes(phase) ? [{ label: "Remove", value: "remove", kind: "bad" }] : []),
   ]);
   if (what === null) return;
   if (what === "remove") return act("remove_player", { player });

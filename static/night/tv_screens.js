@@ -1,16 +1,17 @@
 // The TV's screens, one per phase of the night. They only draw what tv_state.js holds.
 
+import { codeFor } from "/static/shared/addresses.js";
 import { h, nameSize } from "/static/shared/live.js";
 import { clockText, inSong } from "/static/night/tv_clock.js";
-import { big, blank, bump, foot, plate, title, top, versus, withScores } from "/static/night/tv_pieces.js";
+import { big, blank, bump, fit, foot, panels, sign, strip, title, top, withScores } from "/static/night/tv_pieces.js";
 import { list, name, team, tv } from "/static/night/tv_state.js";
-import { spotlight, wave, waveName } from "/static/night/tv_wave.js";
+import { spotlight, wave } from "/static/night/tv_wave.js";
 
-const CROWD = 24;                // more names than this in the lobby are set smaller
 const NOTHING = "\u00a0";        // a line that keeps its height
+const WITH_SCORES = 72;          // vw: what's left beside the scores
 
 export const SCREENS = {
-  lobby, captains, draft, teams, call, group: groupDraw, group_play: groupGame,
+  lobby, plan, captains, draft, dealing: teams, teams, call, group: groupDraw, group_play: groupGame,
   games: wave, veto: wave, names: wave, ready: wave, play: () => (tv.night.spot ? spotlight() : wave()),
   rest, awards, finalists, final_pick: pickFinal, final_play: final, end,
 };
@@ -18,91 +19,120 @@ export const SCREENS = {
 // Before the first round ------------------------------------------------------------------
 
 function lobby() {
-  const { players, captains: chosen, teams: called } = tv.night;
-  const names = h("div", { class: `nt-names ${players.length > CROWD ? "many" : ""}` }, ...players.map((p, i) =>
-    h("span", { class: `${chosen.includes(i) ? "captain" : ""} ${bump(`p${i}`)}` }, p.name)));
+  const { players } = tv.night;
+  const size = fit(players.map((p) => p.name), 64, 68, { most: 13, gap: 3, line: 1.75 });
+  const names = h("div", { class: "nt-names", style: `font-size:${size.toFixed(2)}vh` }, ...players.map((p, i) => h("span", { class: bump(`p${i}`) }, p.name)));
   return [
     top("Who's here"),
-    h("section", { class: "nt-lobby" }, players.length ? names : big(h("p", {}, "Nobody yet. Be the first!")),
-      h("aside", { class: "nt-join" }, h("img", { src: "/qr.svg", alt: "QR code for this party's page" }), "Scan to join",
-        h("small", {}, tv.joinUrl.replace(/^https?:\/\/|\/$/g, "")))),
-    foot(`${players.length} here, ${called.length} teams. Add your name on the tablet, or scan the code.`),
+    h("section", { class: "nt-lobby" }, players.length ? names : big(title("Nobody yet", "long"), h("p", {}, "Be the first!")),
+      h("aside", { class: "nt-join" }, h("b", {}, "Scan to join"), h("img", { src: codeFor("me", tv.info), alt: "QR code for this party's page" }),
+        tv.info?.internet ? h("small", {}, "Cell data or any Wi-Fi") : null,
+        h("small", {}, (tv.info?.internet ? "At home: " : "") + (tv.info?.join_url ?? "").replace(/^https?:\/\/|\/$/g, "")))),
+    foot(`${players.length} here. Add your name on the tablet, or scan the code.`),
+  ];
+}
+
+// What the night will be like: a tile for every round.
+const PICKED = { captains: "picked by captains", random: "picked at random" };
+function plan() {
+  const { plan: rounds, kinds, teams: called, teams_by } = tv.night;
+  const words = kinds.length === 5 ? "Every kind of match" : `Only ${kinds.join(", ").replace(/, ([^,]*)$/, " and $1")}`;
+  return [
+    top("Tonight"),
+    h("section", { class: "nt-plan" },
+      h("div", { class: "nt-tiles", style: `--cols:${rounds.length > 10 ? Math.ceil(rounds.length / 2) : Math.max(rounds.length, 5)}` }, ...rounds.map((group, i) =>
+        h("div", { class: group ? "group" : "" }, h("b", {}, String(i + 1)), h("span", {}, group ? "Group game" : "Challenges")))),
+      h("p", {}, words), h("p", {}, `${called.length} teams, ${PICKED[teams_by]}`)),
+    foot("Then the final: the best of each team, for the trophy."),
   ];
 }
 
 function captains() {
-  const { up } = tv.show;
+  const { up } = tv.show, { teams: called } = tv.night;
   return [
     top("The captains"),
-    big(h("p", {}, "Leading the teams tonight"),
-      versus(tv.night.captains.map((player, t) => (t < up ? plate(name(player), t, bump(`c${t}`)) : blank(t === up))), "")),
+    big(h("p", {}, "Leading the teams tonight"), panels(tv.night.captains.map((player, t) =>
+      (t < up ? { words: name(player), team: t, under: called[t], extra: bump(`c${t}`) } : blank(t === up))), { tall: 0, most: 16 })),
     foot(),
   ];
 }
 
 function draft() {
   const { captains: chosen, picking, players } = tv.night;
-  const pool = players.filter((p) => p.team === null);
+  const pool = players.filter((p) => p.team === null).map((p) => p.name);
+  const size = fit(pool, 92, 17, { most: 8, gap: 3, line: 1.75 });
   return [
     top(`The draft · ${name(chosen[picking])}'s pick`),
-    everyTeam(picking),
-    h("div", { class: "nt-names nt-pool" }, ...pool.map((p) => h("span", {}, p.name))),
+    everyTeam(50, picking),
+    h("div", { class: "nt-names", style: `font-size:${size.toFixed(2)}vh` }, ...pool.map((words) => h("span", {}, words))),
   ];
 }
 
 function teams() {
-  return [top("Teams are set"), everyTeam(), foot(`${tv.night.rounds} rounds. Late to the party? Add your name on the tablet.`)];
+  if (tv.show) return [top("Who's with who?"), everyTeam(TEAM_VH), foot()];           // still being dealt
+  return [top("Teams are set"), everyTeam(TEAM_VH), foot(tv.night.captains.length ? "Captains are in gold. " : "", "Late to the party? Add your name on the tablet.")];
 }
 
-// Every team and who's in it; picking: the one whose turn it is.
-function everyTeam(picking = null) {
-  const { teams: called, players, captains: chosen } = tv.night;
-  const wide = called.length > 2, fits = wide ? 7 : 14;           // names on a team before they're set smaller
-  const members = (t) => [chosen[t], ...players.map((_, i) => i).filter((i) => players[i].team === t && i !== chosen[t])]
-    .filter((i) => i !== undefined && !players[i].home);
-  return h("section", { class: "nt-teams", style: `--teams:${called.length};--cols:${wide ? 1 : 2}` }, ...called.map((words, t) =>
-    h("div", { class: `nt-team t${t} ${picking === t ? "on" : ""} ${members(t).length > fits ? "many" : ""}` },
+// Every team and who's in it. tall: how much of the screen's height the names may take, in vh.
+// picking: the team whose turn it is.
+const TEAM_VH = 60, NAME_MOST_VH = 10, LINE = 1.16;
+function everyTeam(tall, picking = null) {
+  const { teams: called, players, captains: chosen, dealt } = tv.night;
+  const waiting = tv.show ? dealt.slice(tv.show.up) : [];                       // teams at random: not up yet
+  const everyone = called.map((_, t) => [chosen[t], ...players.map((_, i) => i).filter((i) => players[i].team === t && i !== chosen[t])]
+    .filter((i) => i !== undefined && !players[i].home));
+  // Everyone's place is there from the start, so nothing shrinks as the teams fill up.
+  const most = Math.max(...everyone.map((them) => them.length), Math.ceil(players.length / called.length));
+  const across = called.length === 2 && most > 7 ? 2 : 1, rows = Math.ceil(most / across);
+  const each = ((94 - (called.length - 1) * 1.6) / called.length - 3) / across;
+  const size = Math.min(tall / rows / LINE, ...players.map((p) => fit([p.name], each, 99, { most: NAME_MOST_VH })));
+  return h("section", { class: "nt-teams", style: `--teams:${called.length};--cols:${across};--rows:${rows};--n:${size.toFixed(2)}vh` }, ...called.map((words, t) =>
+    h("div", { class: `nt-team t${t} ${picking === t ? "on" : ""}` },
       h("h2", { class: nameSize(words) }, words),
-      h("div", {}, ...members(t).map((i) =>
-        h("span", { class: bump(`p${i}`) }, name(i), i === chosen[t] ? h("small", {}, " captain") : null))))));
+      h("div", {}, ...everyone[t].filter((i) => !waiting.includes(i)).map((i) =>
+        h("span", { class: `${i === chosen[t] ? "captain" : ""} ${bump(`p${i}`)}` }, name(i))),
+      waiting[0] !== undefined && players[waiting[0]].team === t ? h("span", { "data-tumble": true }, "?") : null))));
 }
 
 // A round ---------------------------------------------------------------------------------
 
 function call() {
-  const { group_round, roller } = tv.night;
+  const { group_round, roller, players, round } = tv.night, judging = players.filter((p) => !p.out && !p.home).length >= 4;
   return [
-    top(group_round ? "Group game" : `Challenges · ${waveName()}`),
-    big(h("p", {}, group_round ? "Everybody plays this one" : "Everybody gets one"), title(`${name(roller)}, come roll`)),
-    foot(),
+    top(group_round ? "Group game" : "Challenges"),
+    big(panels([{ words: name(roller), team: team(roller) }], { all: 80, most: 26, tall: 0 }), title("Come roll!", "long"),
+      h("p", {}, group_round ? "Everybody plays this one" : judging ? "Everybody plays one and judges one" : "Everybody plays")),
+    strip(round),
   ];
 }
 
 function groupDraw() {
-  return [top("Group game"), big(h("h1", { class: "long", "data-tumble": true }, "?"), h("p", {}, NOTHING)), foot()];
+  return [top("Group game"), big(sign("?", { over: "Everybody plays", under: NOTHING, tumbling: tv.night.group_games.map((g) => g.name), wide: 80 })), strip(tv.night.round)];
 }
 
 function groupGame() {
   const { pick: game, sides, teams: called } = tv.night;
   const mixed = sides.length < called.length;                     // a game for two sides, with three or four teams
-  const halves = () => h("div", { class: "nt-halves" }, ...sides.map((s) => h("div", {}, h("b", {}, s.name), s.players.map(name).join(", "))));
   return [
     top("Group game"),
-    withScores(big(title(game.name, "landed"), h("p", {}, game.rule),
-      mixed && called.length === 3 ? halves() : versus(sides.map((s) => plate(s.name, s.team))))),
+    withScores(big(sign(game.name, { under: game.rule, extra: "landed", wide: WITH_SCORES - 6 }),
+      panels(sides.map((s) => ({ words: s.name, team: s.team, names: s.players.map(name) })), { all: WITH_SCORES, most: 7, word: "vs" }))),
     foot(mixed ? "This one needs two sides, so the teams mix. " : "", "Everyone on the winning side gets a point."),
   ];
 }
 
 function rest() {
+  const { round, last_round, next_is_group, captains: chosen } = tv.night;
   const count = h("div", { class: "nt-count", "data-clock": "night" }, clockText("night"));
   if (inSong()) {
-    return [top(""), big(title("Come sit down"), count, h("p", {}, `${list(tv.night.captains)}, round up your teams`)), foot()];
+    return [h("div", { class: "nt-song" }, h("h1", {}, "Come sit down"), count,
+      h("p", {}, chosen.length ? `${list(chosen)}, round up your teams` : "Round up your teammates"))];
   }
-  const next = tv.night.last_round ? "awards, and the final" : tv.night.next_is_group ? "a group game" : "challenges";
+  const next = last_round ? "The awards, and the final" : next_is_group ? "A group game" : "Challenges";
   return [
     top("Break"),
-    withScores(big(h("p", {}, "Back in"), count, h("p", {}, `Next: ${next}`))),
+    withScores(big(h("p", {}, "Back in"), count, h("div", { class: `nt-next ${last_round || next_is_group ? "group" : ""}` }, h("small", {}, "Next"), next),
+      strip(round + 1))),
     foot("When the song plays, come back. Just got here? Add your name on the tablet."),
   ];
 }
@@ -111,41 +141,45 @@ function rest() {
 
 function awards() {
   const award = tv.night.awards[tv.show.award], { up } = tv.show;
-  const winners = () => (award.team === null ? award.players.map((player) => plate(name(player), team(player), "landed"))
-    : [plate(tv.night.teams[award.team], award.team, "landed")]);
+  const winners = () => (award.team === null ? award.players.map((player) => ({ words: name(player), team: team(player), extra: "landed" }))
+    : [{ words: tv.night.teams[award.team], team: award.team, extra: "landed" }]);
   return [
     top("Awards"),
-    big(h("p", {}, "The award for"), title(award.name, "long"), versus(up ? winners() : [blank(true)], ""),
-      h("p", {}, up ? award.why : NOTHING)),
+    big(sign(award.name, { over: "The award for", under: up ? award.why : NOTHING, wide: 80, most: 14 }),
+      panels(up ? winners() : [blank(true)], { all: 80, most: 14, tall: 0 })),
     foot(),
   ];
 }
 
-const finalistPlates = () => tv.night.finalists.map((player) => plate(name(player), team(player)));
+const finalistPanels = () => tv.night.finalists.map((player) => ({ words: name(player), team: team(player) }));
+const FINAL = { tall: 0, most: 17, word: "vs" };
 
 function finalists() {
   const { up } = tv.show;
   return [
     top("The final"),
-    big(h("p", {}, "The best of each team"), versus(tv.night.finalists.map((player, i) =>
-      (i < up ? plate(name(player), team(player), bump(`f${i}`)) : blank(i === up))), "")),
+    big(h("p", {}, "The best of each team"), panels(finalistPanels().map((panel, i) =>
+      (i < up ? { ...panel, extra: bump(`f${i}`) } : blank(i === up))), FINAL)),
     foot(),
   ];
 }
 
 function pickFinal() {
-  return [top("The final"), big(versus(finalistPlates(), ""), title("What are they playing?"), h("p", {}, "The room decides. Shout it out.")), foot()];
+  return [top("The final"), big(panels(finalistPanels(), FINAL), title("What are they playing?"), h("p", {}, "The room decides. Shout it out.")), foot()];
 }
 
 function final() {
   const { pick: game } = tv.night;
-  return [top("The final"), big(title(game.name, "landed"), h("p", {}, game.rule), versus(finalistPlates())), foot("Winner takes the trophy.")];
+  return [top("The final"), big(sign(game.name, { over: "For the trophy", under: game.rule, extra: "landed", wide: 80 }), panels(finalistPanels(), { ...FINAL, most: 13 })),
+    foot("Winner takes the trophy.")];
 }
 
 function end() {
+  const { champion } = tv.night;
   return [
     top(""),
-    withScores(big(h("img", { class: "nt-trophy", src: "/static/trophy.png", alt: "" }), h("p", {}, "Game Master"), title(name(tv.night.champion)))),
+    withScores(h("section", { class: "nt-big nt-crown" }, h("img", { class: "nt-trophy", src: "/static/trophy.png", alt: "" }), h("p", {}, "Game Master"),
+      panels([{ words: name(champion), team: team(champion) }], { all: 60, most: 20, tall: 0 }))),
     foot(),
   ];
 }

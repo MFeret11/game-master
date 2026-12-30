@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gamemaster import live
+from gamemaster import server
 from gamemaster.app import create_app
 from gamemaster.netinfo import lan_ip
 
@@ -78,7 +79,7 @@ def test_endpoints_that_read_the_database_run_on_the_event_loop(tmp_path):
     party mid-game). Only endpoints that never touch the database may be plain."""
     import inspect
 
-    plain_ok = {"/", "/api/night/song", "/judge", "/card", "/buzz", "/api/quit", "/api/peril/clues",
+    plain_ok = {"/", "/me", "/api/night/song", "/judge", "/card", "/buzz", "/api/quit", "/api/peril/clues",
                 "/api/roulette", "/api/roulette/image/{category}",
                 "/api/roulette/image/{category}/{game}", "/api/roulette/image/{category}/{game}/{version}",
                 "/api/roulette/box/{category}/{game}", "/api/roulette/box/{category}/{game}/{version}",
@@ -194,6 +195,7 @@ def to_group_game(client, name, teams=2):
     client.get("/tv")
     for i in range(12):
         tap(client, "add_player", name=f"Player {i}")
+    tap(client, "plan")
     tap(client, "count_teams", count=teams)
     for action in ("captains", "drawn", "draft_rest"):
         tap(client, action)
@@ -214,10 +216,47 @@ def test_the_tv_starts_a_night_and_every_screen_sees_a_tap(client):
     assert len(state(client)["night"]["players"]) == 1
 
 
+def my_phone(client, action, status=200, **args):
+    res = client.post("/api/night/me", json={"action": action, **args})
+    assert res.status_code == status, res.text
+    return res.json()
+
+
+def test_a_phone_keeps_its_player_when_the_list_changes(client):
+    assert my_phone(client, "join", 409, name="Sam")["error"] == "no_night"
+    client.get("/tv")
+    tap(client, "add_player", name="Jordan")
+    sam = my_phone(client, "join", name="Sam")["id"]
+    assert "already here" in my_phone(client, "join", 409, name="sam")["message"]
+    tap(client, "remove_player", player=0)                 # Sam is first in the list now
+    tap(client, "add_player", name="Alex")
+    my_phone(client, "rename", id=sam, name="Sammy")
+    my_phone(client, "home", id=sam)
+    my_phone(client, "home", id=sam)                       # tapped twice: still home
+    my_phone(client, "skip", id=sam)
+    players = {p["name"]: p for p in state(client)["night"]["players"]}
+    assert set(players) == {"Sammy", "Alex"} and players["Sammy"]["id"] == sam
+    assert players["Sammy"]["home"] and players["Sammy"]["skip"] and not players["Alex"]["home"]
+    my_phone(client, "home", id=sam, on=False)
+    assert not state(client)["night"]["players"][0]["home"]
+
+
+def test_a_phone_can_only_speak_for_its_own_player(client):
+    client.get("/tv")
+    assert my_phone(client, "skip", 409, id="someone")["error"] == "no_player"
+    assert client.post("/api/night/me", json={"action": "undo"}).status_code == 422
+    assert client.post("/api/night/me", json={"action": "plan"}).status_code == 422
+
+
+def test_guests_scan_their_own_page_not_the_tablets(client):
+    assert client.get("/api/info").json()["join_url"].endswith("/me")
+    assert "/static/night/me.js" in client.get("/me").text
+
+
 def test_a_stale_tap_is_refused_with_words_a_phone_can_show(client):
     client.get("/tv")
     assert tap(client, "add_player", 409, name="")["message"] == "Type your name first."
-    assert tap(client, "captains", 409, at=99)["error"] == "moved_on"
+    assert tap(client, "plan", 409, at=99)["error"] == "moved_on"
 
 
 def test_the_night_survives_a_restart(tmp_path):
@@ -285,3 +324,40 @@ def test_the_song_is_the_groups_own_if_there_is_one(tmp_path):
         (tmp_path / "song.mp3").write_bytes(b"ID3 not really")
         assert c.get("/api/night/song").headers["content-type"] == "audio/mpeg"
         assert state(c)["night"]["own_song"] and state(c)["night"]["song"] > 10
+
+
+def test_a_judges_phone_votes_and_the_winner_waits_for_the_tv(tmp_path, monkeypatch):
+    (tmp_path / "games.yaml").write_text(JUDGED)
+    monkeypatch.setattr(server, "ALL_IN_SECONDS", 0.3)
+    with TestClient(create_app(data_dir=tmp_path, port=8765)) as client:
+        client.get("/tv")
+        ids = [my_phone(client, "join", name=f"Player {i}")["id"] for i in range(8)]
+        for action, args in (("plan", {}), ("cadence", {"name": "only"}), ("deal_teams", {}), ("drawn", {}), ("start", {}), ("roll", {}),
+                             ("drawn", {}), ("names", {}), ("drawn", {}), ("clock", {})):
+            tap(client, action, **args)
+        now = state(client)["night"]
+        i, m = next((i, m) for i, m in enumerate(now["matches"]) if m["panel"] and m["wave"] == 0)
+        ballot = {"at": now["at"], "match": i, "side": 1}
+        assert my_phone(client, "vote", 409, id=ids[m["sides"][0][0]], **ballot)["error"] == "not_judge"
+        with client.websocket_connect("/ws") as tv:
+            read_until(tv, "state")
+            for count, judge in enumerate(m["judges"], start=1):
+                my_phone(client, "vote", id=ids[judge], **ballot)
+                seen = read_until(tv, "state")["state"]["night"]
+                assert len(seen["matches"][i]["voted"]) == count and seen["matches"][i]["winner"] is None
+                assert all(p["points"] in (0, None) for p in seen["players"]) and "won" not in str(seen["said"])
+            told = read_until(tv, "state")["state"]["night"]           # nobody tapped anything
+            assert told["matches"][i]["winner"] == 1 and "won" in told["said"]["text"]
+
+
+JUDGED = """
+- {name: Flip, rule: Flip it., group: true, opener: true}
+- {name: Story, rule: Tell one., play: [1v1, 2v2], judged: true}
+- {name: Dance, rule: Do one., play: [1v1, 2v2], judged: true}
+- {name: Song, rule: Sing one., play: [1v1, 2v2], judged: true}
+- {name: Poem, rule: Say one., play: [1v1, 2v2], judged: true}
+- {name: Joke, rule: Tell two., play: [1v1, 2v2], judged: true}
+- {name: Race, rule: Run., play: [1v1, 2v2]}
+- {name: Toss, rule: Throw., play: [1v1, 2v2]}
+- {name: Stack, rule: Pile., play: [1v1, 2v2]}
+"""

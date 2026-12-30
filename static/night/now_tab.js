@@ -3,7 +3,7 @@
 import { h } from "/static/shared/live.js";
 import { ask } from "/static/shared/ask.js";
 import { nameForm } from "/static/night/people_tab.js";
-import { act, against, alt, button, clock, go, head, line, matchBox, name, names, open, pick, small, stepper, tablet,
+import { act, against, alt, button, clock, go, head, line, list, matchBox, name, names, open, pick, small, stepper, tablet,
   teamClass } from "/static/night/tablet.js";
 import { toast } from "/static/shared/toast.js";
 
@@ -28,24 +28,63 @@ const eyesOnTheTv = () => [
   alt("Skip to the result", () => act("drawn")),
 ];
 
-const PANELS = { lobby, draft, teams, call, group_play: groupGame, veto, ready, play, rest, final_pick: pickFinal, final_play: final, end };
+const PANELS = { lobby, plan, draft, teams, call, group_play: groupGame, veto, ready, play, rest, final_pick: pickFinal, final_play: final, end };
 
 // Before the first round ------------------------------------------------------------------
 
 function lobby() {
-  const { captains, teams, players } = tablet.night;
-  const start = captains.length === teams.length ? "Start the draft" : captains.length ? "Draw the other captains" : "Draw captains";
+  const { players } = tablet.night;
   return [
     ...head("Who's here?", "Type a name, or scan the code on the TV and do it on your phone."),
     nameForm(),
-    stepper(`${players.length} players, how many teams?`, ...[2, 3, 4].map((count) =>
-      button(String(count), () => act("count_teams", { count }), { "aria-pressed": String(teams.length === count) }))),
-    go(start, () => act("captains")),
-    players.length ? line("Or tap your captains:") : null,
-    pick(...players.map((p, player) =>
-      button(p.name, () => act("captain", { player }), { class: captains.includes(player) ? "on" : "" }))),
+    players.length ? h("div", { class: "rm-names" }, players.map((p) => p.name).join(", ")) : null,
+    go("That's everyone", () => act("plan")),
+    line("Someone late can still join, any time. Your own games go in under Games."),
   ];
 }
+
+const chip = (words, on, onclick) => button(words, onclick, { "aria-pressed": String(on) });
+const chips = (...buttons) => h("div", { class: "rm-chips big" }, ...buttons);
+
+const CADENCES = { turns: "Take turns", challenges: "More challenges", groups: "More group games", only: "Only challenges" };
+const KIND_WORDS = { "1v1": "1v1", "2v2": "2v2", "3v3": "3v3", "2v2v2": "2v2v2", "free-for-all": "Free-for-all" };
+
+function plan() {
+  const { plan: rounds, cadence, kinds, challenges, players, teams, teams_by, captains } = tablet.night;
+  const random = teams_by === "random";
+  const start = random ? "Deal the teams" : captains.length === teams.length ? "Start the draft"
+    : captains.length ? "Draw the other captains" : "Draw captains";
+  const kindNames = /** @type {import("/static/shared/types").Kind[]} */ (Object.keys(KIND_WORDS));
+  return [
+    ...head("Plan the night", "It's ready to go as it is. Change what you like."),
+    h("h2", {}, "Rounds"),
+    howManyRounds(),
+    chips(...Object.entries(CADENCES).map(([name, words]) => chip(words, cadence === name, () => act("cadence", { name })))),
+    h("div", { class: "rm-rounds" }, ...rounds.map((group, i) =>
+      h("button", { type: "button", class: group ? "group" : "", onclick: () => act("flip_round", { count: i + 1 }) },
+        h("b", {}, String(i + 1)), group ? "Group" : "Challenges"))),
+    line("Tap a round to change just that one."),
+    h("h2", {}, "Challenges"),
+    chips(...kindNames.map((name) =>
+      chip(`${KIND_WORDS[name]} · ${gamesFor(challenges, name)}`, kinds.includes(name), () => act("kind", { name })))),
+    line("Tap a kind to leave it out. If the numbers don't work out, one match may still be another kind."),
+    h("h2", {}, "Teams"),
+    stepper(`${players.length} players, how many teams?`, ...[2, 3, 4].map((count) =>
+      button(String(count), () => act("count_teams", { count }), { "aria-pressed": String(teams.length === count) }))),
+    line("How should they be picked?"),
+    chips(chip("Captains pick", !random, () => act("teams_by", { name: "captains" })),
+      chip("At random", random, () => act("teams_by", { name: "random" }))),
+    random ? null : line("Tap your captains, or let the TV draw them:"),
+    random ? null : pick(...players.map((p, player) =>
+      button(p.name, () => act("captain", { player }), { class: captains.includes(player) ? "on" : "" }))),
+    go(start, () => act(random ? "deal_teams" : "captains")),
+  ];
+}
+
+const gamesFor = (games, kind) => {
+  const count = games.filter((g) => g.play.includes(kind)).length;
+  return count === 1 ? "1 game" : `${count} games`;
+};
 
 function draft() {
   const { captains, picking, players } = tablet.night;
@@ -146,22 +185,24 @@ function gameOn() {
   return [...head("It's a tie", everyone), pick(...sides.map((s, side) => button(s.name, () => act("side_won", { side })))), leave];
 }
 
-// A wave of challenges ---------------------------------------------------------------------
+// A round of challenges --------------------------------------------------------------------
 
 function veto() {
-  const { matches, vetoed } = tablet.night;
+  const { vetoed } = tablet.night;
   return [
-    ...head(vetoed ? "Veto used" : "Throw one out?", "One veto a wave, before anyone knows who's playing."),
-    ...matches.map((m, match) => matchBox(m, m.game.rule,
+    ...head(vetoed ? "Veto used" : "Throw one out?", "One veto a round, before anyone knows who's playing."),
+    ...halves((m, match) => matchBox(m, m.game.rule,
       vetoed ? null : small(button("Throw it out", () => act("veto", { match }))))),
     go("Bring out the names", () => act("names")),
   ];
 }
 
 function ready() {
+  const { wave } = tablet.night;
   return [
-    ...head("Everyone good?", "A re-roll needs everyone in the match to want it. Same players, new game."),
-    ...tablet.night.matches.map((m, match) => matchBox(m, against(m), small(
+    ...head(wave ? "Trade places!" : "Everyone good?",
+      wave ? "Whoever judged plays now, and the other way around." : "A re-roll needs everyone in the match to want it. Same players, new game."),
+    ...onNow().map(([m, match]) => matchBox(m, against(m), judgedBy(m), small(
       button(m.rerolled ? "Re-rolled" : "We all hate it", () => act("reroll", { match }), { disabled: m.rerolled }),
       someoneMissing(match)))),
     go("Start the clock", () => act("clock")),
@@ -169,9 +210,9 @@ function ready() {
 }
 
 function play() {
-  const { matches, spot, wave, crews } = tablet.night;
+  const { matches, spot, wave } = tablet.night;
   if (spot) return spotlight();
-  const unfinished = matches.some((m) => m.winner === null);
+  const unfinished = onNow().some(([m]) => m.winner === null);
   const moveOn = async () => {
     if (unfinished && !await ask("Some matches have no winner yet. Move on anyway?", [
       { label: "Wait", value: false }, { label: "Move on", value: true }])) return;
@@ -179,14 +220,26 @@ function play() {
   };
   return [
     ...head(unfinished ? "Who won?" : "That's everyone"),
-    ...matches.map((m, match) => (m.winner !== null
+    ...onNow().map(([m, match]) => (m.winner !== null
       ? matchBox(m, `${names(m.sides[m.winner])} won`)
       : matchBox(m, howToDecide(m), decide(m, match), small(
         m.game.opens ? button("Open it on the TV", () => act("open", { match })) : button("Give it the TV", () => act("spotlight", { match })),
         someoneMissing(match))))),
-    go(wave === 0 && crews[1]?.length ? "On to the second wave" : "Take a break", moveOn),
+    go(wave === 0 && matches.some((m) => m.wave === 1) ? "Trade places" : "Take a break", moveOn),
   ];
 }
+
+/** The matches of the half that's on, each with its number in the round. @returns {[any, number][]} */
+const onNow = () => tablet.night.matches.map((m, match) => /** @type {[any, number]} */ ([m, match])).filter(([m]) => m.wave === tablet.night.wave);
+
+// Every match of the round, under a heading for each half.
+function halves(draw) {
+  const { matches } = tablet.night, two = matches.some((m) => m.wave === 1);
+  return matches.flatMap((m, match) => [
+    two && m.wave !== matches[match - 1]?.wave ? h("h2", {}, m.wave ? "Second half" : "First half") : null, draw(m, match)]);
+}
+
+const judgedBy = (m) => (m.judges.length ? h("small", {}, `Judges: ${list(m.judges)}`) : null);
 
 // One match has the whole TV.
 function spotlight() {
@@ -204,11 +257,13 @@ function spotlight() {
 }
 
 // Who won: a tap on the winner, or on a judge's name to vote.
-const howToDecide = (m) => (m.judges.length ? "Judges, tap your name to vote"
+const howToDecide = (m) => (m.panel && m.voted.length === m.judges.length ? "All votes are in"
+  : m.panel ? "Judges vote on their own phone, or tap their name here"
+  : m.judges.length ? `Ask ${list(m.judges)}, then tap the winner`
   : m.game.judged ? "The room decides. Tap the winner" : "Tap the winner");
 
 function decide(m, match) {
-  if (!m.judges.length) return pick(...m.sides.map((players, side) => button(names(players), () => act("won", { match, side }))));
+  if (!m.panel) return pick(...m.sides.map((players, side) => button(names(players), () => act("won", { match, side }))));
   return pick(...m.judges.map((player) => {
     const voted = m.voted.includes(player);
     return button(voted ? `${name(player)} voted` : name(player), () => open(() => { tablet.voter = { match, player }; }), { disabled: voted });
@@ -222,7 +277,7 @@ function vote() {
     if (await act("vote", { match, player, side })) toast("Voted. Pass it on!");
   };
   return [
-    ...head(`${name(player)}, who won?`, `${m.game.name}. Nobody sees your vote, and the TV only says who won.`),
+    ...head(`${name(player)}, who won?`, `${m.game.name}. Your vote stays secret: the TV only says who won.`),
     pick(...m.sides.map((players, side) => button(names(players), () => cast(side)))),
     alt("Not me, go back", () => open(() => { tablet.voter = null; })),
   ];
@@ -239,6 +294,8 @@ function whoIsMissing() {
   return [
     ...head("Who's missing?", `${m.game.name}. Tap them, and the TV draws a stand-in, who gets the point if they win.`),
     pick(...m.sides.flat().map((player) => button(name(player), () => standIn(player)))),
+    m.judges.length ? line("Or is it a judge?") : null,
+    pick(...m.judges.map((player) => button(name(player), () => standIn(player)))),
     alt("They're here, go back", () => open(() => { tablet.missing = null; })),
   ];
 }

@@ -155,6 +155,7 @@ def night(check: Check) -> None:
     check.judge.goto(f"{check.base}/")
     for i in range(12):
         act("add_player", name=f"Wilhelmina{i:02}")
+    act("plan")
     act("count_teams", count=4)
     act("captains")
     act("drawn")
@@ -162,7 +163,17 @@ def night(check: Check) -> None:
     for team in range(4):
         act("name_team", team=team, name=NAMES[team])
     check.tv.wait_text("Teams are set")
+    check.phone.goto(f"{check.base}/me")                 # a guest on the team with the longest name
+    check.phone.wait_text("Who are you?")
+    check.phone.tap("Wilhelmina02")
+    check.phone.wait_text("You're on")
     check.look("night-1-teams")
+    act("start")
+    act("choose_group", name="Charades")
+    check.tv.wait_text("Charades")
+    check.look("night-2-group", wait=0.8)
+    act("side_won", side=1)
+    check.look("night-3-break", wait=4)               # once the winner's band has gone
 
 
 PARTS = {"peril2": lambda check: peril(check, 2), "peril3": lambda check: peril(check, 3), "peril6": lambda check: peril(check, 6),

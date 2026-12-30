@@ -10,12 +10,17 @@ export type Kind = "1v1" | "2v2" | "3v3" | "2v2v2" | "free-for-all";
 export interface Night {
   id: number;
   at: number;                                // the step of the night: every tap sends it back
-  phase: "lobby" | "captains" | "draft" | "teams" | "call" | "group" | "group_play" | "games" | "veto" | "names"
+  phase: "lobby" | "plan" | "captains" | "dealing" | "draft" | "teams" | "call" | "group" | "group_play" | "games" | "veto" | "names"
     | "ready" | "play" | "rest" | "awards" | "finalists" | "final_pick" | "final_play" | "end";
   drawing: boolean;                          // the TV is putting on a show: nothing to tap but Skip
   round: number;
   rounds: number;
-  wave: number;
+  wave: number;                              // the half of the round that's on: 0 or 1
+  plan: boolean[];                           // every round tonight: is it a group game?
+  cadence: "turns" | "challenges" | "groups" | "only";
+  kinds: Kind[];                             // the kinds of match that can be drawn
+  teams_by: "captains" | "random";
+  dealt: number[];                           // teams at random: the players, in the order they come up
   group_round: boolean | null;
   next_is_group: boolean;
   last_round: boolean;
@@ -25,7 +30,6 @@ export interface Night {
   shown: number;                             // captains who were tapped by hand
   picking: number | null;                    // the team whose pick it is
   roller: number | null;
-  crews: Side[];
   pick: Game | null;                         // the group game, or the final's
   sides: GroupSide[];
   matches: Match[];
@@ -48,6 +52,7 @@ export interface Night {
 }
 
 export interface Player {
+  id: string;                                // how a guest's phone knows who it is
   name: string;
   team: number | null;
   points: number | null;                     // null while the scores are hidden
@@ -66,10 +71,12 @@ export interface Game {
 }
 
 export interface Match {
+  wave: number;                              // the half it's in
   game: Game;
   kind: Kind;
   sides: Side[];
   judges: number[];
+  panel: boolean;                            // its judges vote; if not, someone taps the winner
   voted: number[];
   winner: number | null;
   rerolled: boolean;
@@ -215,4 +222,4 @@ export type Message =
   | { type: "pads"; pads: Pad[] }
   | { type: "phones"; judges: number; changing_judge: boolean; peril: PhoneCounts; survey: PhoneCounts }
   | { type: "hello"; app: string }
-  | { type: "pong" | "judge_changed" | "get_ready" | "here" };
+  | { type: "pong" | "addresses" | "judge_changed" | "get_ready" | "here" };

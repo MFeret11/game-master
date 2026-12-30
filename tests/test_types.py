@@ -66,16 +66,21 @@ def test_the_night_is_what_the_pages_are_told(tmp_path, monkeypatch, teams):
         check(view, "Night")
 
     monkeypatch.setattr(n, "tap", tap_and_check)
+    n.to_plan()
+    n.tap("deal_teams")
+    n.tap("drawn")
+    n.tap("undo")
     n.to_teams()
     n.tap("rounds", count=2)
     n.tap("start")
     n.play_group()
     n.end_break()
-    while n.now["phase"] == "call":
-        n.to_wave()
-        n.tap("stand_in", match=0, player=n.now["matches"][0]["sides"][0][0])
+    n.to_round()
+    while n.now["phase"] == "ready":
+        i, m = n.on()[0]
+        n.tap("stand_in", match=i, player=m["sides"][0][0])
         n.tap("clock")
-        n.tap("spotlight", match=0)
+        n.tap("spotlight", match=i)
         n.settle()
         n.tap("next_wave")
     n.end_break()
@@ -83,7 +88,7 @@ def test_the_night_is_what_the_pages_are_told(tmp_path, monkeypatch, teams):
         n.tap("drawn")
     n.tap("final_draw")
     n.tap("crown", player=n.now["finalists"][0])
-    assert {"draft", "group_play", "names", "play", "rest", "awards", "final_pick", "end"} <= seen
+    assert {"plan", "dealing", "draft", "group_play", "names", "play", "rest", "awards", "final_pick", "end"} <= seen
 
 
 def state(client):

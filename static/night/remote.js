@@ -1,7 +1,7 @@
-// The tablet by the TV, and any phone: everything there is to tap (SPEC §4).
+// The tablet by the TV: everything there is to tap (SPEC §4). Guests' phones have their own page (me.js).
 //
 // Three tabs: Now (now_tab.js, what the night needs next), People (people_tab.js) and Games
-// (games_tab.js). Every device shows the same, so nobody needs one of their own. tablet.js has
+// (games_tab.js). Every device that opens it shows the same. tablet.js has
 // what the tabs share; this file draws the page and keeps it up to date.
 
 import { Live, h } from "/static/shared/live.js";
@@ -9,7 +9,7 @@ import { keepAwake } from "/static/shared/awake.js";
 import { gamesTab } from "/static/night/games_tab.js";
 import { nowTab } from "/static/night/now_tab.js";
 import { peopleTab } from "/static/night/people_tab.js";
-import { button, closeAll, head, newStep, onRedraw, tablet } from "/static/night/tablet.js";
+import { MY_ID, alt, button, closeAll, head, newStep, onRedraw, tablet } from "/static/night/tablet.js";
 
 const BACK_TO_NOW_MS = 60000;    // left alone, the tablet is ready for the next person
 const TABS = { now: { label: "Now", panel: nowTab }, people: { label: "People", panel: peopleTab }, games: { label: "Games", panel: gamesTab } };
@@ -20,8 +20,9 @@ function draw() {
   if (!tablet.night) return app.replaceChildren(...head("Game Master", "Open the night on the TV, and this fills in by itself."));
   const typed = whatsTyped();
   const tabs = Object.entries(TABS).map(([key, { label }]) =>
-    button(label, () => { tablet.tab = /** @type {any} */ (key); draw(); scrollTo(0, 0); }, { "aria-pressed": String(tablet.tab === key) }));
-  app.replaceChildren(h("nav", { class: "rm-tabs" }, ...tabs), ...TABS[tablet.tab].panel().filter(Boolean));
+    button(label, () => { tablet.tab = /** @type {any} */ (key); tablet.ballots = null; draw(); scrollTo(0, 0); }, { "aria-pressed": String(tablet.tab === key) }));
+  app.replaceChildren(h("nav", { class: "rm-tabs" }, ...tabs), ...TABS[tablet.tab].panel().filter(Boolean),
+    ...(localStorage.getItem(MY_ID) ? [alt("Back to my own page", () => { location.href = "/me"; })] : []));     // the host's phone
   typed.putBack();
 }
 

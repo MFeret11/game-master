@@ -25,6 +25,7 @@ if TYPE_CHECKING:
 
 QUIET_SECONDS = 25.0    # a phone page pings every 10 s: quiet for this long, and it's asleep or gone
 SWEEP_SECONDS = 5.0     # how often to look for phones that went quiet
+GUESTS = ("ping", "sync", "buzz", "buzzer")   # all that a phone from the internet can say (front_door.py)
 SEND_SECONDS = 2.0      # a screen that takes longer than this to take a message has gone
 
 
@@ -135,6 +136,8 @@ async def serve(ws: WebSocket, server: Server) -> None:
 async def _heard(message: dict, screen: Screen, server: Server) -> None:
     """One message from a screen."""
     hub, kind = server.hub, message.get("type")
+    if screen.ws.scope.get("outside") and kind not in GUESTS:
+        return
     if kind == "ping":
         await hub.send(screen, {"type": "pong"})
     elif kind == "sync":

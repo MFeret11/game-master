@@ -1,5 +1,6 @@
 // The Games tab: what's left in the hat, and putting in one more.
 
+import { ask } from "/static/shared/ask.js";
 import { h } from "/static/shared/live.js";
 import { newNight } from "/static/night/now_tab.js";
 import { act, alt, button, field, head, open, tablet } from "/static/night/tablet.js";
@@ -10,6 +11,7 @@ const KINDS = ["1v1", "2v2", "3v3", "2v2v2", "free-for-all"];   // as in gamemas
 const adding = { kinds: ["1v1"], judged: false, group: false };   // the new game's form, kept while it's filled in
 
 export function gamesTab() {
+  if (tablet.ballots) return ballotsPage();
   const { challenges, group_games } = tablet.night;
   const row = (g, words) => h("div", { class: g.used ? "off" : "" },
     h("span", { class: "game" }, g.name), h("small", {}, g.used ? "played" : words));
@@ -19,9 +21,31 @@ export function gamesTab() {
     h("div", { class: "rm-list" },
       ...challenges.map((g) => row(g, g.play.join(", "))),
       ...group_games.map((g) => row(g, "whole room"))),
+    alt("How the judges voted", lookUpVotes),
     alt("Start a new night", newNight),
   ];
 }
+
+// Votes are secret, but kept: this is for settling an argument, so it takes two taps to see them.
+async function lookUpVotes() {
+  if (!await ask("This shows who voted for whom. Only to settle an argument?", [
+    { label: "Keep it secret", value: false }, { label: "Show the votes", value: true }])) return;
+  try {
+    const { ballots } = await (await fetch("/api/night/ballots", { cache: "no-store" })).json();
+    open(() => { tablet.ballots = ballots; });
+    scrollTo(0, 0);
+  } catch {
+    toast("Can't reach the TV. Is this on the same Wi-Fi?");
+  }
+}
+
+const ballotsPage = () => [
+  ...head("How the judges voted", tablet.ballots.length ? "The latest match first." : "No votes yet tonight."),
+  alt("Hide the votes", () => open(() => { tablet.ballots = null; })),
+  ...tablet.ballots.map((b) => h("div", { class: "rm-match" },
+    h("strong", {}, b.name), h("small", {}, `Round ${b.round}. ${b.winner ? `${b.winner} won` : "A tie, so the room decided"}.`),
+    ...b.votes.map((v) => h("div", {}, h("b", {}, v.judge), ` voted for ${v.side}`)))),
+];
 
 function form() {
   const add = async (e) => {

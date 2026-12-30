@@ -17,7 +17,7 @@ from .document import DRAWING, current, from_saved
 UNDO_MAX = 50
 
 # Where the night goes once the TV has finished a show.
-AFTER_DRAWING = {"captains": "draft", "group": "group_play", "games": "veto", "names": "ready",
+AFTER_DRAWING = {"captains": "draft", "dealing": "teams", "group": "group_play", "games": "veto", "names": "ready",
                  "awards": "finalists", "finalists": "final_pick"}
 
 
@@ -26,9 +26,7 @@ def show_over(night):
     was = night["phase"]
     if was == "captains":
         return setup.start_draft(night)
-    if was == "names":                    # now it's known who is free to judge
-        for match in night["matches"]:
-            matches.seat_judges(night, match)
+    if was == "names":
         night["met"] = sorted({*night["met"], *(pair for m in night["matches"] for pair in draw.pairs(m))})
     night["phase"] = AFTER_DRAWING[was]
 
@@ -55,13 +53,19 @@ ACTIONS = {
     "name_team": (None, setup.name_team, "a team's name"),
     "add_game": (None, games_list.add_game, "a new game"),
     # before the first round
-    "remove_player": (("lobby",), people.remove_player, "a player removed"),
-    "count_teams": (("lobby",), setup.count_teams, "the number of teams"),
-    "captain": (("lobby",), setup.tap_captain, "a captain"),
-    "captains": (("lobby",), setup.draw_captains, "the captains"),
+    "remove_player": (("lobby", "plan"), people.remove_player, "a player removed"),
+    "plan": (("lobby",), setup.everyone_is_here, "the list of players"),
+    "cadence": (("plan",), setup.set_cadence, "the order of the rounds"),
+    "flip_round": (("plan",), setup.flip_round, "a change to a round"),
+    "kind": (("plan",), setup.flip_kind, "the kinds of match"),
+    "teams_by": (("plan",), setup.teams_by, "how teams are picked"),
+    "count_teams": (("plan",), setup.count_teams, "the number of teams"),
+    "captain": (("plan",), setup.tap_captain, "a captain"),
+    "captains": (("plan",), setup.draw_captains, "the captains"),
+    "deal_teams": (("plan",), setup.deal_teams, "the teams"),
     "draft": (("draft",), setup.draft_player, "a pick"),
     "draft_rest": (("draft",), setup.draft_rest, "the rest of the draft"),
-    "rounds": (("teams", "rest"), setup.set_rounds, "the number of rounds"),
+    "rounds": (("plan", "teams", "rest"), setup.set_rounds, "the number of rounds"),
     "start": (("teams",), rounds.next_round, "the start"),
     # a round, and the break after it
     "roll": (("call",), rounds.roll, "the roll"),
@@ -72,7 +76,7 @@ ACTIONS = {
     "more_time": (("rest",), rounds.more_time, "five more minutes"),
     "call_back": (("rest",), rounds.call_back, "the call back"),
     "rest_over": (("rest",), rounds.rest_over, "the end of the break"),
-    # a wave of challenges
+    # a round of challenges
     "veto": (("veto",), matches.veto, "the veto"),
     "names": (("veto",), matches.names_up, "the names"),
     "reroll": (("ready",), matches.reroll, "the re-roll"),
@@ -80,7 +84,8 @@ ACTIONS = {
     "clock": (("ready",), matches.start_clock, "the clock"),
     "won": (("play",), matches.won, "a winner"),
     "vote": (("play",), matches.vote, "the last vote"),
-    "next_wave": (("play",), rounds.next_wave, "the end of the wave"),
+    "count_votes": (("play",), matches.count_votes, None),     # part of the last vote: Undo takes both back
+    "next_wave": (("play",), rounds.next_wave, "the end of this half"),
     # what has the TV
     "spotlight": (("play",), spotlight.give_tv, None),
     "another": (("play",), spotlight.another, None),

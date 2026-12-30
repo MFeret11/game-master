@@ -7,6 +7,8 @@ import { toast } from "/static/shared/toast.js";
 
 const STEP_PAUSE_MS = 350;       // a double tap must not land on the next step's button
 
+export const MY_ID = "gm-my-id";   // in localStorage: the player whose phone this is (me.js)
+
 export const tablet = {
   /** @type {import("/static/shared/types").Night} */
   night: null,
@@ -16,6 +18,8 @@ export const tablet = {
   voter: null,             // the judge who tapped their name
   /** @type {number | null} */
   missing: null,           // the match someone is missing from
+  /** @type {{ round: number, name: string, winner: string | null, votes: { judge: string, side: string }[] }[] | null} */
+  ballots: null,           // who voted for whom, while someone is looking it up
   choosing: false,         // picking the group game by hand
   /** @type {string | null} */
   secret: null,            // the answer, or word to act out, that only this screen shows
@@ -23,6 +27,7 @@ export const tablet = {
 
 /** Back to the plain Now tab. */
 export function closeAll() {
+  tablet.ballots = null;
   tablet.voter = tablet.missing = null;
   tablet.choosing = false;
 }
@@ -69,6 +74,7 @@ export async function act(action, args = {}) {
 
 export const name = (player) => tablet.night.players[player].name;
 export const names = (players) => players.map(name).join(" & ");
+export const list = (players) => players.map(name).join(", ").replace(/, ([^,]*)$/, " and $1");
 export const against = (match) => match.sides.map(names).join(" vs ");
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds) % 60).padStart(2, "0")}`;
 

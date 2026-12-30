@@ -14,7 +14,7 @@ import { MUSIC, setMusic, musicAgain } from "/static/shared/playlist.js";
 import { setClocks, songOn, startClocks, stopSong } from "/static/night/tv_clock.js";
 import { SCREENS } from "/static/night/tv_screens.js";
 import { isShow, onDraw, spinAgain, startShow, stopShow } from "/static/night/tv_show.js";
-import { tv } from "/static/night/tv_state.js";
+import { allVoted, tv } from "/static/night/tv_state.js";
 
 const root = document.getElementById("tv");
 const flash = document.getElementById("flash");
@@ -65,12 +65,18 @@ function react(before, now, moved) {
     announce(now.said.text);
     if (now.phase === "rest") sounds.rightAnswer(true);        // a group game: the whole room was in it
   }
+  if (!moved) {
+    const newly = (is) => now.matches.some((m, i) => is(m) && before.matches[i] && !is(before.matches[i]));
+    if (newly(allVoted)) sounds.rumble();
+    if (newly((m) => m.panel && m.winner !== null)) sounds.chosen(.05);
+    now.matches.forEach((m, i) => { if (m.voted.length !== before.matches[i]?.voted.length) tv.just = `j${i}`; });
+  }
   if (waveDone(now) && !waveDone(before)) sounds.right();
   if (moved && ["play", "final_play"].includes(now.phase)) sounds.gameStart();
   if (moved && now.phase === "end") sounds.champion();
 }
 
-const waveDone = (night) => night.phase === "play" && night.matches.every((m) => m.winner !== null);
+const waveDone = (night) => night.phase === "play" && night.matches.every((m) => m.wave !== night.wave || m.winner !== null);
 
 function announce(words) {
   flash.textContent = words;
@@ -90,4 +96,8 @@ const live = new Live({
 onDraw(draw);
 startClocks(() => { setLevel(); draw(); });
 live.start();
-addresses((info) => { if (tv.joinUrl !== info.join_url) { tv.joinUrl = info.join_url; draw(); } });
+addresses((info) => {
+  const same = tv.info?.join_url === info.join_url && tv.info.codes === info.codes;
+  tv.info = info;
+  if (!same) draw();
+});

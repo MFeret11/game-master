@@ -65,8 +65,12 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # What people hold in their hands.
 
     @app.get("/", include_in_schema=False)
-    def remote_page():   # the tablet by the TV, and any phone
+    def remote_page():   # the tablet by the TV, which runs the night
         return page("night/remote.html")
+
+    @app.get("/me", include_in_schema=False)
+    def my_page():   # a guest's own phone
+        return page("night/me.html")
 
     @app.get("/judge", include_in_schema=False)
     def judge_page():
@@ -92,19 +96,19 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # Addresses to scan, and quitting.
 
     @app.get("/qr.svg", include_in_schema=False)
-    async def qr_code(to: str = "join"):
+    async def qr_code(to: str = "me"):
         # Made locally, no web service.
-        base = server.base_url()
-        url = {"buzz": f"{base}/buzz", "survey-buzz": f"{base}/buzz?game=survey", "judge": f"{base}/judge"}.get(to) or f"{base}/"
         buf = io.BytesIO()
-        segno.make(url, error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
+        segno.make(server.scan_url(to), error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
         return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/info")
     async def info(request: Request):
         base = server.typed_url()
-        return {"join_url": f"{base}/", "buzz_url": f"{base}/buzz", "judge_url": f"{base}/judge",
-                "survey_buzz_url": f"{base}/buzz?game=survey", "can_quit": server.can_quit(request)}
+        return {"join_url": f"{base}/me", "buzz_url": f"{base}/buzz", "judge_url": f"{base}/judge",
+                "survey_buzz_url": f"{base}/buzz?game=survey", "can_quit": server.can_quit(request),
+                # Do the guests' codes work anywhere? And a number that changes when the codes do.
+                "internet": bool(server.tunnel and server.tunnel.url), "codes": server.tunnel.turn if server.tunnel else 0}
 
     @app.post("/api/quit")
     def quit_app(request: Request):

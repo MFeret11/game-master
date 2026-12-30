@@ -6,7 +6,7 @@ from collections import Counter
 
 from ..party import ActionError
 from . import draw
-from .document import on_team, rng, scores
+from .document import on_team, rng, scores, times_judged
 
 # An award needs at least this much, and at most this many people sharing it, to be worth a moment.
 STREAK_LEAST, DRY_LEAST, JUDGED_LEAST, STOOD_IN_LEAST = 2, 3, 2, 1
@@ -40,7 +40,7 @@ def awards(night: dict) -> list[dict]:
     give("Longest winning streak", lambda n: f"{n} wins in a row",
          {p: _longest(results, True) for p, results in won.items()}, STREAK_LEAST)
     give("Busiest judge", lambda n: f"judged {n} matches",
-         {int(p): count for p, count in night["judged"].items()}, JUDGED_LEAST)
+         times_judged(night), JUDGED_LEAST)
     give("Best stand-in", lambda n: "stood in " + ("once" if n == 1 else "twice" if n == 2 else f"{n} times"),
          {int(p): count for p, count in night["stood_in"].items()}, STOOD_IN_LEAST)
     return out

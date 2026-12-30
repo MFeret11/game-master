@@ -13,7 +13,7 @@
 
 import { h } from "/static/shared/live.js";
 import { sounds } from "/static/shared/sounds.js";
-import { addresses } from "/static/shared/addresses.js";
+import { addresses, codeFor } from "/static/shared/addresses.js";
 
 let counts = {};          // this game's counts: team number -> phones
 let seen = false;         // the first message only sets the counts, no pops
@@ -35,7 +35,7 @@ let changing = false;         // someone chose Change judge, and the new one isn
 let cornerCode = null;        // what the corner code would say now, one of CORNER_CODES
 let lostTimer = 0;
 
-const qr = (to, alt) => h("div", { class: "qr" }, h("img", { src: `/qr.svg?to=${to}`, alt }));
+const qr = (to, alt) => h("div", { class: "qr" }, h("img", { src: codeFor(to, info), "data-code": to, alt }));
 
 // The whole address, http:// included: typed in without it, some phone browsers
 // (Samsung Internet) try https:// and can't connect.
@@ -43,6 +43,10 @@ let info = null;
 function fillUrls() {
   if (!info) return;
   for (const el of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll("[data-url]"))) el.textContent = info[el.dataset.url];
+  for (const el of /** @type {NodeListOf<HTMLImageElement>} */ (document.querySelectorAll("[data-code]"))) {
+    const code = codeFor(el.dataset.code, info);
+    if (el.getAttribute("src") !== code) el.src = code;
+  }
 }
 addresses((now) => { info = now; fillUrls(); });
 

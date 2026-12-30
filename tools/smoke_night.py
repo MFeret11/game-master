@@ -30,9 +30,9 @@ class Party:
         self.tv = Page(browser, f"{base}/tv", 1600, 900, mobile=False)
         self.tv.wait_text("Who's here")
         self.tablet = Page(browser, f"{base}/", 810, 1080, mobile=True)
-        self.phone = Page(browser, f"{base}/", 390, 844, mobile=True)
-        for page in (self.tablet, self.phone):         # nothing can be typed until they have opened
-            wait_for(lambda: page.js("Boolean(document.getElementById('newname'))"), "the box for a name")
+        self.phone = Page(browser, f"{base}/me", 390, 844, mobile=True)
+        for page, box in ((self.tablet, "newname"), (self.phone, "myname")):      # nothing can be typed until they have opened
+            wait_for(lambda: page.js(f"Boolean(document.getElementById('{box}'))"), "the box for a name")
 
     def night(self) -> dict:
         with connect(self.base.replace("http", "ws") + "/ws") as ws:
@@ -57,19 +57,36 @@ class Party:
 
     def fits(self) -> None:
         """Nothing on the TV is cut off."""
-        cut = self.tv.js("[...document.querySelectorAll('.nt, .nt-row, .nt-game, .nt-who, .nt-slot, .nt-team, .nt-big, .nt-scores')]"
+        cut = self.tv.js("[...document.querySelectorAll('.nt, .nt-column, .nt-column h2, .nt-cards, .nt-card, .nt-card header, .nt-card p, .nt-sides, .nt-slot, .nt-judges, .nt-plan, .nt-tiles div, .nt-team, .nt-team div, .nt-big, .nt-sign, .nt-panel, .nt-strip span, .nt-song, .nt-plate, .nt-names, .nt-scores')]"
                          ".filter((e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1)"
                          ".map((e) => e.className + ': ' + e.innerText.slice(0, 40)).join(' | ')")
         assert not cut, f"cut off on the TV: {cut}"
 
+    def phone_knows(self) -> None:
+        """The guest's phone shows what they play and judge this round, and nobody else's matches."""
+        me, now = len(NAMES) - 1, self.night()
+        assert now["players"][me]["name"] == NAMES[-1]
+        mine = [("You judge" if me in m["judges"] else "You play", m["game"]["name"])
+                for m in sorted(now["matches"], key=lambda m: m["wave"]) if me in m["judges"] or any(me in s for s in m["sides"])]
+        assert mine, "the guest has nothing to do this round"
+        def shown():
+            return self.phone.js("[...document.querySelectorAll('.me-card')].map((c) => [c.querySelector('header b').textContent, c.querySelector('h2').textContent])")
+        wait_for(lambda: [tuple(c) for c in shown()] == mine, f"the phone to show {mine}, not {shown()}", 5)
+        self.phone_fits()
+
+    def phone_fits(self) -> None:
+        cut = self.phone.js("[...document.querySelectorAll('.rm, .rm *')].filter((e) => e.scrollWidth > e.clientWidth + 1 && e.clientWidth).map((e) => e.className + ': ' + e.textContent.slice(0, 40)).join(' | ')")
+        assert not cut, f"cut off on the phone: {cut}"
+
     def settle(self) -> int:
         """Every match gets a winner: a tap, or three votes. Returns how many votes were cast."""
-        votes = 0
-        for i in range(len(self.night()["matches"])):
+        votes, wave = 0, self.night()["wave"]
+        on = [i for i, m in enumerate(self.night()["matches"]) if m["wave"] == wave]
+        for box, i in enumerate(on):
             while (m := self.night()["matches"][i])["winner"] is None:
                 people = self.night()["players"]
-                waiting = [j for j in m["judges"] if j not in m["voted"]]
-                row = f"document.querySelectorAll('.rm-match')[{i}]"
+                waiting = [j for j in m["judges"] if m["panel"] and j not in m["voted"]]
+                row = f"document.querySelectorAll('.rm-match')[{box}]"
                 if waiting:
                     who, seen = people[waiting[0]]["name"], len(m["voted"])
                     self.tablet.click(f"[...{row}.querySelectorAll('.rm-pick button')].find((b) => b.innerText === '{who}')")
@@ -77,6 +94,8 @@ class Party:
                     self.tablet.click("document.querySelector('.rm-pick button')")
                     wait_for(lambda: len(self.night()["matches"][i]["voted"]) > seen or self.night()["matches"][i]["winner"] is not None, "the vote")
                     votes += 1
+                elif m["panel"]:                       # "All votes are in": the winner comes by itself
+                    wait_for(lambda: self.night()["matches"][i]["winner"] is not None or not self.night()["matches"][i]["panel"], "the announcement")
                 else:
                     self.tablet.click(f"{row}.querySelector('.rm-pick button')")
                     wait_for(lambda: self.night()["matches"][i]["winner"] is not None, "a winner")
@@ -89,8 +108,12 @@ def play(p: Party) -> None:
         p.tablet.js(f"document.getElementById('newname').value = '{name}'")
         p.tap("Add", exact=True)
         wait_for(lambda: name in [x["name"] for x in p.night()["players"]], f"{name} to be added")
-    p.phone.js(f"document.getElementById('newname').value = '{NAMES[-1]}'")
-    p.tap("Add", p.phone, exact=True)
+    p.phone.js(f"document.getElementById('myname').value = '{NAMES[-1]}'")
+    p.tap("Join", p.phone, exact=True)
+    p.phone.wait_text("You're in")
+    p.phone.reload()
+    p.phone.wait_text("You're in")                        # it remembers whose it is
+    assert "That's everyone" not in p.phone.text() and "Undo" not in p.phone.text(), "a guest's phone can run the night"
     p.tv.wait_text(NAMES[-1], f"{len(NAMES)} here")
     p.tap("Add", exact=True)
     p.tablet.wait_text("Type your name first.")
@@ -98,19 +121,48 @@ def play(p: Party) -> None:
     p.fits()
     ok("names from the tablet and a phone; an empty one is refused with words")
 
+    p.tap("That's everyone")
+    p.phase("plan")
+    p.tv.wait_text("Tonight", "Every kind of match")
+    p.shoot("1b-plan")
+    p.fits()
+    p.tap("Free-for-all")
+    p.tv.wait_text("Only 1v1")
+    p.tap("Free-for-all")
+    p.tap("Only challenges")
+    wait_for(lambda: not any(p.night()["plan"]), "a night of challenges")
+    p.tap("Take turns")
+    wait_for(lambda: p.night()["plan"][:4] == [True, False, True, False], "turns again")
+    time.sleep(0.3)
+    p.tablet.click("document.querySelectorAll('.rm-rounds button')[3]")
+    wait_for(lambda: p.night()["plan"][:4] == [True, False, True, True], "one round to change")
+    time.sleep(0.3)
+    p.tablet.click("document.querySelectorAll('.rm-rounds button')[3]")
+    p.tap("At random", exact=True)
+    p.tap("Deal the teams")
+    p.phase("teams")
+    p.tv.wait_text("Teams are set")
+    p.shoot("1c-dealt")
+    p.tap("Undo the teams")
+    p.phase("plan")
+    p.tap("Captains pick", exact=True)
+    ok("the plan: kinds of match, the order of the rounds, one round changed; teams at random, and an undo")
+
     p.tap("3", exact=True)
     p.tap("Jordan", exact=True)                           # a captain by hand, the others drawn
     p.tap("Draw the other captains")
     p.tablet.wait_text("Eyes on the TV")
     p.phase("draft")
-    p.tv.wait_text("The draft", "Jordan captain")
+    p.tv.wait_text("The draft", "Jordan")
     p.tablet.click("document.querySelector('.rm-pick button')")
     time.sleep(0.5)
     p.shoot("2-draft")
+    p.fits()
     p.tap("Deal the rest")
     p.phase("teams")
     p.tablet.js("(() => { const e = document.getElementById('team0'); e.focus(); e.value = 'The Herons'; e.dispatchEvent(new Event('change')); })()")
     p.tv.wait_text("Teams are set", "The Herons")
+    p.phone.wait_text("You're on")
     p.shoot("3-teams")
     p.fits()
     for _ in range(7):
@@ -123,6 +175,7 @@ def play(p: Party) -> None:
     p.phase("call")
     p.tv.wait_text("come roll")
     p.shoot("4-roll")
+    p.fits()
     p.tap("Roll", exact=True)
     p.phase("group_play")
     p.tv.wait_text("Flip Cup", "Scores")
@@ -138,6 +191,7 @@ def play(p: Party) -> None:
     p.tap("Call everyone back")
     p.tv.wait_text("Come sit down")
     p.shoot("7-song")
+    p.fits()
     p.phase("call", 20)                                   # nobody taps anything: the TV ends the break
     ok("the song played and the next round started by itself")
 
@@ -157,8 +211,11 @@ def play(p: Party) -> None:
     p.tap("Bring out the names")
     p.tablet.wait_text("Eyes on the TV")
     time.sleep(4)
+    p.phone.wait_text("Eyes on the TV")                   # it has the names already, and must not tell
+    assert not p.phone.js("document.querySelector('.me-card')"), "the phone gave the draw away"
     p.shoot("9-names")
     p.phase("ready", 60)
+    p.phone_knows()
     p.shoot("10-ready")
     p.fits()
     gone = p.night()["matches"][0]["sides"][0][0]
@@ -178,31 +235,38 @@ def play(p: Party) -> None:
     p.tap("Back to the board")
     wait_for(lambda: not p.night()["spot"], "the board")
     votes = p.settle()
-    p.tv.wait_text(f"{len(p.night()['matches'])} of {len(p.night()['matches'])} done")
+    on = sum(m["wave"] == 0 for m in p.night()["matches"])
+    p.tv.wait_text(f"{on} of {on} done")
     p.shoot("12-done")
     p.fits()
     assert "votes" not in json.dumps(p.night())
-    p.tap("On to the second wave")
-    p.phase("call")
-    p.tap("Roll", exact=True)
-    p.tap("Skip to the result")
-    p.phase("veto")
-    p.tap("Bring out the names")
-    time.sleep(0.6)
-    p.tap("Skip to the result")
+    first = p.night()["matches"]
+    p.tap("Trade places")
     p.phase("ready")
+    p.tv.wait_text("Second half", "Trade places!")
+    assert [m["sides"] for m in p.night()["matches"]] == [m["sides"] for m in first], "the second half was dealt again"
+    p.phone_knows()
+    p.shoot("12b-second-half")
     p.fits()
     p.tap("Start the clock")
     p.phase("play")
     votes += p.settle()
     p.tap("Take a break")
     p.phase("rest")
-    p.tablet.wait_text("Undo the end of the wave")
-    p.tap("Undo the end of the wave")
+    p.tablet.wait_text("Undo the end of this half")
+    p.tap("Undo the end of this half")
     p.phase("play")
     p.tap("Take a break")
     p.phase("rest")
-    ok(f"two waves settled ({votes} secret votes), draws skipped, and an undo")
+    ok(f"both halves settled ({votes} secret votes), and an undo")
+
+    p.tap("More", p.phone, exact=True)
+    p.tap("Skip the next round", p.phone)
+    p.phone.wait_text("You're skipping the next round")
+    p.tap("More", p.phone, exact=True)
+    p.tap("Play the next round after all", p.phone)
+    wait_for(lambda: not p.night()["players"][-1]["skip"], "the guest to be back in")
+    ok("a guest's phone knew its own matches all round, kept the draw a secret, and skipped a round and came back")
 
     p.tap("Call everyone back")
     p.phase("call", 20)

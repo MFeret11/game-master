@@ -12,6 +12,7 @@ from collections import Counter
 from ..db import transaction
 from ..party import ActionError, log_event
 from ..team_names import NAME_MAX
+from .draw import KINDS
 
 rng = random.Random()
 TEAM_COLORS = ("Blue", "Red", "Green", "Purple")   # a new team is named after its color (night.css)
@@ -19,25 +20,31 @@ TEAMS_MIN, TEAMS_MAX = 2, 4
 TEAM_NAME_MAX = NAME_MAX         # the same as in our own games, which use these names
 PLAYER_NAME_MAX = 14             # what fits on the TV
 ROUNDS, ROUNDS_MIN, ROUNDS_MAX = 10, 2, 20
-PLAYERS_MIN = 6                 # two waves of three, the smallest that leaves three judges
+PLAYERS_MIN = 2                 # one match. From four on, half of them play while the others judge
 HIDDEN_ROUNDS = 1               # the scores are hidden from this many rounds before the last
+# The order of the rounds, over and over until the night is done: is it a group game?
+CADENCES = {"turns": (True, False), "challenges": (True, False, False), "groups": (True, True, False), "only": (False,)}
 # The phases where the TV puts on a show, and says when it's done (the action "drawn").
-DRAWING = ("captains", "group", "games", "names", "awards", "finalists")
+DRAWING = ("captains", "dealing", "group", "games", "names", "awards", "finalists")
 
 
 def fresh(games: list[dict]) -> dict:
     games = json.loads(json.dumps(games))   # our own copy: "used" changes during the night
     return {
         "phase": "lobby", "at": 1, "round": 0, "rounds": ROUNDS, "wave": 0,
+        # The plan: how teams are picked, the order of the rounds (and the ones changed by hand), the kinds of match.
+        "teams_by": "captains", "cadence": "turns", "flipped": [], "kinds": list(KINDS),
         "teams": list(TEAM_COLORS[:TEAMS_MIN]), "captains": [], "order": [],
+        "dealt": [],                  # teams at random: the players, in the order the TV brings them up
         "shown": 0,                   # captains tapped by hand, who are up on the TV already
         # out: sitting this round out. skip: will sit the next one out. home: gone to bed.
         "players": [],
         "challenges": [g for g in games if not g["group"]], "group_games": [g for g in games if g["group"]],
-        "results": [],                # {"round", "name", "winners", "players"}: every point there is
-        "crews": [], "matches": [], "earlier": [],
-        "missing": [],                # players a stand-in replaced this wave: not to be drawn for anything else in it
-        "met": [], "judged": {}, "stood_in": {},
+        "results": [],                # {"round", "name", "winners", "players"}, and "team" or "judges": every point there is
+        "ballots": [],                # every vote of the night, to settle an argument: {"round", "name", "sides", "votes", "winner"}
+        "crews": [], "matches": [],   # the whole round: a match's "wave" is the half it's in, 0 or 1
+        "missing": [],                # players a stand-in replaced this half: not to be drawn for anything else in it
+        "met": [], "stood_in": {},
         "roller": None, "pick": None, "sides": [], "vetoed": False,
         "spin": None,                 # one card being drawn again: {"n", "match", "player"}
         "spot": None,                 # the match that has the whole TV: {"match", "n", "show", "secret", "seconds", ...}
@@ -49,7 +56,12 @@ def fresh(games: list[dict]) -> dict:
 
 def from_saved(state: str) -> dict:
     """A saved night. One saved before an update gets what it lacks from a fresh one."""
-    return {**fresh([]), **json.loads(state)}
+    night = {**fresh([]), **json.loads(state)}
+    for match in night["matches"]:
+        match.setdefault("wave", night["wave"])
+    for i, player in enumerate(night["players"]):
+        player.setdefault("id", f"player-{i}")
+    return night
 
 
 def current(conn: sqlite3.Connection, party_id: int) -> tuple[int, dict] | None:
@@ -95,14 +107,30 @@ def on_team(night: dict, team: int) -> list[int]:
     return [i for i, p in enumerate(night["players"]) if p["team"] == team]
 
 
-def is_group(number: int) -> bool:
-    """Rounds alternate, starting with a group game."""
-    return number % 2 == 1
+def is_group(night: dict, number: int) -> bool:
+    """Is this round a group game? If not, it's challenges."""
+    pattern = CADENCES[night["cadence"]]
+    return pattern[(number - 1) % len(pattern)] != (number in night["flipped"])
+
+
+def plan(night: dict) -> list[bool]:
+    """Every round tonight: is it a group game?"""
+    return [is_group(night, number) for number in range(1, night["rounds"] + 1)]
+
+
+def on_now(night: dict) -> list[dict]:
+    """The matches of the half that's playing."""
+    return [m for m in night["matches"] if m["wave"] == night["wave"]]
 
 
 def scores(night: dict) -> dict[int, int]:
     won = Counter(p for result in night["results"] for p in result["winners"])
     return {i: won[i] for i in range(len(night["players"]))}
+
+
+def times_judged(night: dict) -> dict[int, int]:
+    """How often each player voted on a judged match. (Everyone keeps an eye on something every round.)"""
+    return dict(Counter(p for result in night["results"] for p in result.get("judges", [])))
 
 
 def scores_hidden(night: dict) -> bool:

@@ -1,4 +1,4 @@
-// The show: in six phases the server has already drawn something, and the TV reveals it bit by
+// The show: in seven phases the server has already drawn something, and the TV reveals it bit by
 // bit. When it's done it says so ("drawn"), and the night moves on. If someone taps Skip, or the
 // page is reloaded, nothing is lost: the result was decided before the show began.
 //
@@ -8,6 +8,9 @@
 import { jingle, sounds } from "/static/shared/sounds.js";
 import { act, name, places, tv } from "/static/night/tv_state.js";
 
+// How long some draws may take, however many people there are.
+const DEAL_MS = 9000, GAMES_MS = 6000, NAMES_MS = 7000, JUDGES_MS = 2000;
+const LAST_NAMES = 3, LAST_NAME_MS = 1200;   // the end of the names is slow: that's the suspense
 const FINALISTS_MS = 12000;      // how long bringing up the finalists may take, however many
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -93,6 +96,21 @@ const SHOWS = {
     await wait(600);
   },
 
+  // Teams at random: everyone lands on one, quicker and quicker.
+  async dealing(mine) {
+    const { dealt } = tv.night, each = Math.min(700, DEAL_MS / dealt.length);
+    tv.show = { up: 0 };
+    draw();
+    sounds.rumble();
+    await wait(600);
+    while (mine === run && tv.show.up < dealt.length) {
+      if (!await tumble(playerNames(), each, mine)) return;
+      tv.show.up++;
+      land(`p${dealt[tv.show.up - 1]}`, tv.show.up === dealt.length);
+    }
+    await wait(900);
+  },
+
   async group(mine) {
     tv.show = {};
     draw();
@@ -101,44 +119,53 @@ const SHOWS = {
   },
 
   async games(mine) {
-    const { matches } = tv.night;
+    const { matches } = tv.night, each = Math.min(1200, GAMES_MS / matches.length);
     tv.show = { landed: matches.map(() => 0), filled: matches.map(() => 0) };
     draw();
     for (const i of matches.keys()) {
       const last = i === matches.length - 1;
       tv.show.landed[i] = 1;
       draw();
-      if (!await tumble(gameNames(), last ? 2600 : 1500, mine)) return;
+      if (!await tumble(gameNames(), last ? 1600 : each * .7, mine)) return;
       tv.show.landed[i] = 2;
       land(`g${i}`, last);
-      await wait(650);
+      await wait(each * .3);
       if (mine !== run) return;
     }
   },
 
-  // The first name lands on every card, then the opponents come round: for a while, everyone has half a match.
+  // The first name lands on every card, then the opponents come round: for a while, everyone has
+  // half a match. Then the judges, a card at a time.
   async names(mine) {
     const { matches } = tv.night;
     tv.show = { filled: matches.map(() => 0) };
     draw();
     sounds.rumble();
-    await wait(700);
+    await wait(400);
     const most = Math.max(...matches.map((m) => places(m).length));
     const turns = Array.from({ length: most }, (_, k) => matches.flatMap((m, i) => (k < places(m).length ? [[i, k]] : []))).flat();
+    const each = Math.min(1000, NAMES_MS / turns.length), judged = matches.some((m) => m.judges.length);
     const left = new Set(matches.flatMap((m) => m.sides.flat()));
     for (const [turn, [i, k]] of turns.entries()) {
       if (mine !== run) return;
       const toGo = turns.length - turn;
-      if (toGo <= 3) sounds.heartbeat();
+      if (toGo <= LAST_NAMES) sounds.heartbeat();
       tv.show.now = `${i}-${k}`;
       draw();
-      if (!await tumble([...left].map(name), toGo === 1 ? 700 : k ? 1500 : 950, mine)) return;
+      if (!await tumble([...left].map(name), toGo <= LAST_NAMES ? LAST_NAME_MS : each * .75, mine)) return;
       const [side, place] = places(matches[i])[k];
       left.delete(matches[i].sides[side][place]);
       tv.show.filled[i] = k + 1;
       tv.show.now = null;
-      land(`${i}-${k}`, toGo === 1);
-      await wait(k ? 450 : 250);
+      land(`${i}-${k}`, toGo === 1 && !judged);
+      await wait(each * .25);
+    }
+    await wait(500);
+    for (const i of judged ? matches.keys() : []) {
+      if (mine !== run) return;
+      tv.show.judged = i + 1;
+      land(`j${i}`, i === matches.length - 1);
+      await wait(Math.min(600, JUDGES_MS / matches.length));
     }
     await wait(500);
   },

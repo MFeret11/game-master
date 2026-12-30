@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -10,14 +12,14 @@ from .. import night
 from ..party import ActionError
 from ..peril.clues import CluesMissing
 from ..server import Server, error, refused
-from . import our_games
+from . import our_games, people
 
 
 class NightBody(BaseModel):
     action: str
     at: int | None = None            # the step of the night it was tapped on (actions.py)
     player: int | None = None        # an index into the night's players
-    match: int | None = None         # an index into the wave's matches
+    match: int | None = None         # an index into the round's matches
     side: int | None = None          # an index into a match's or a group game's sides
     team: int | None = None          # an index into the night's teams
     count: int | None = None         # how many teams, or rounds
@@ -26,6 +28,17 @@ class NightBody(BaseModel):
     play: list[str] | None = None
     judged: bool | None = None
     group: bool | None = None
+
+
+class MyBody(BaseModel):
+    """What a guest's own phone (/me) can say, and only about its own player."""
+    action: Literal["join", "rename", "skip", "home", "vote"]
+    id: str = ""
+    name: str = ""
+    on: bool = True                  # for skip and home
+    at: int | None = None            # for vote, like the next two: as in NightBody
+    match: int | None = None
+    side: int | None = None
 
 
 def routes(server: Server) -> APIRouter:
@@ -53,6 +66,32 @@ def routes(server: Server) -> APIRouter:
         await server.changed()
         return {"ok": True}
 
+    @router.post("/me")
+    async def my_phone(body: MyBody):
+        party_id = server.party_id()
+        try:
+            my_id = tell_about_me(party_id, body)
+        except ActionError as err:
+            return refused(err)
+        await server.changed()
+        return {"ok": True, "id": my_id}
+
+    def tell_about_me(party_id: int, body: MyBody) -> str:
+        """Do what the phone asked, and give its player's id."""
+        if body.action == "join":
+            return night.act(conn, party_id, "add_player", name=body.name)["players"][-1]["id"]
+        found = night.current(conn, party_id)
+        if not found:
+            raise ActionError("There's no night yet.", "no_night")
+        player = people.with_id(found[1], body.id)
+        if body.action == "rename":
+            night.act(conn, party_id, "rename_player", player=player, name=body.name)
+        elif body.action == "vote":
+            night.act(conn, party_id, "vote", body.at, match=body.match, player=player, side=body.side)
+        elif found[1]["players"][player][body.action] != body.on:      # a second tap must not take it back
+            night.act(conn, party_id, {"skip": "skip_round", "home": "go_home"}[body.action], player=player)
+        return body.id
+
     async def open_game(party_id: int, at: int | None, match: int | None) -> None:
         """Put one of our games on the TV, with the night's sides as its teams."""
         _, now = night.current(conn, party_id) or (None, None)
@@ -67,6 +106,11 @@ def routes(server: Server) -> APIRouter:
     async def secret():
         """An answer, or a word to act out: only the tablet asks for it."""
         return {"secret": night.secret(conn, server.party_id())}
+
+    @router.get("/ballots")
+    async def ballots():
+        """Who voted for whom, to settle an argument. Never in what the screens are sent."""
+        return {"ballots": night.ballots(conn, server.party_id())}
 
     @router.get("/song")
     def song():

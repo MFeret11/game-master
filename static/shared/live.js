@@ -10,6 +10,8 @@
 // - Loads the page again if the game was updated while it was open: a phone keeps its page
 //   for hours, and only reconnects when Game Master is closed and opened.
 
+import { addressesChanged } from "/static/shared/addresses.js";
+
 const PING_MS = 10000;
 const STALE_MS = 12000;     // on waking: a ping and its answer should have come by now
 const DEAD_MS = 25000;
@@ -79,6 +81,7 @@ export class Live {
       this.lastHeard = Date.now();
       const msg = JSON.parse(e.data);
       if (msg.type === "pong") return;
+      if (msg.type === "addresses") return addressesChanged();
       if (msg.type === "hello") {
         this.app ??= msg.app;
         if (this.app !== msg.app) return location.reload();

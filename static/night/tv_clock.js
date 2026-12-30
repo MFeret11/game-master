@@ -1,4 +1,4 @@
-// The TV's countdowns (a wave, a break, the spotlight's timer) and the "come sit down" song.
+// The TV's countdowns (half a round, a break, the spotlight's timer) and the "come sit down" song.
 //
 // The server says how many seconds are left; from then on this screen's own clock counts.
 
