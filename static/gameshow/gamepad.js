@@ -13,6 +13,7 @@
 import { readControllers } from "/static/shared/controllers.js";
 import { h } from "/static/shared/live.js";
 import { ask, dialogOpen, closeDialog } from "/static/shared/ask.js";
+import { dialogPress } from "/static/shared/dialog_pad.js";
 import { titleShowing, dismissTitle } from "/static/gameshow/title.js";
 import { sounds, soundOn, setSound } from "/static/shared/sounds.js";
 
@@ -326,17 +327,4 @@ async function changeJudge() {
   if (await ask("Change the judge? The phone hosting now stops, and the TV shows the code for a new one.", [
     { label: "Keep this judge", value: false }, { label: "Change judge", value: true },
   ])) options.onChangeJudge();
-}
-
-// Any controller works a question on screen: up and down, A picks, B or Start backs out.
-function dialogPress(button) {
-  const buttons = [.../** @type {NodeListOf<HTMLButtonElement>} */ (document.querySelectorAll(".ask button"))];
-  const at = buttons.findIndex((b) => b === document.activeElement);
-  if (button === "b" || button === "start") return (sounds.back(), closeDialog());
-  if (button === "a") return (sounds.press(), (buttons[at] || buttons[0]).click());
-  const step = { up: -1, left: -1, down: 1, right: 1 }[button];
-  if (step) {
-    sounds.move();
-    buttons[Math.min(buttons.length - 1, Math.max(0, at + step))].focus();
-  }
 }

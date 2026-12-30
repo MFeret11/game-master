@@ -43,6 +43,8 @@ Open `/tv` on the TV (on a console: **Game Night** in the Game Master menu), and
 7. **The awards,** handed out by the TV one by one: the longest winning streak, the longest dry spell, the busiest judge.
 8. **The final:** the top scorer from each team, and anyone tied with them. The room picks the game, and the winner takes the trophy.
 
+**No phone or tablet around?** Start on a controller opens a menu on the TV: carry on, undo, a new night, quit. Opened again with a night unfinished, the TV asks whether to carry on with it.
+
 **Undo** at the bottom of the tablet takes back the last step, whatever it was, and says which.
 
 On a console with the [Spotify](https://flathub.org/apps/com.spotify.Client) Flatpak installed, Game Night opens it in the background and turns the music down for the draws and the song. Log in once by scanning the code it shows (**Spotify** in the console's Ports menu).
@@ -157,6 +159,7 @@ uv run python tools/check_names_fit.py    # the same with 64-letter team names, 
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_internet.py     # a phone through the front door, with a stand-in for the internet
 uv run python tools/smoke_votes.py        # judges voting on their phones, and the TV announcing the winner
+uv run python tools/smoke_menu.py         # the night's menu on the TV, with only a controller
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/smoke_cabinet.py      # Cabinet of Challenge: reels, cards, starting a game (also takes --server-pads)
 uv run python tools/play_all.py           # all of these browser games at once (add --on-pc to use a faster computer)
