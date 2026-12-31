@@ -21,6 +21,10 @@ class ShelfBody(BaseModel):
     per_side: int | None = None
     judges: bool | None = None
     on: bool | None = None
+    team: str | None = None          # the side that won a match
+    won: str | None = None           # the team that won the round
+    red: int | None = None           # the score, put right by hand
+    blue: int | None = None
 
 
 class GameBody(BaseModel):

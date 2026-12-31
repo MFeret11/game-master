@@ -31,3 +31,6 @@ textarea { min-height: 110px; resize: vertical; }
 input:focus, textarea:focus { outline: 2px solid var(--text); }
 .toast { font-size: 18px; bottom: 24px; border-radius: 12px; padding: 12px 18px; }
 .ask-box { max-width: 92vw; padding: 24px; } .ask-question { font-size: 21px; margin: 0 0 18px; } .ask-buttons { gap: 10px; } .ask .btn { font-size: 18px; padding: 12px 18px; }
+.btn.big.red { background: var(--red-team); color: #fff; } .btn.big.blue { background: var(--blue-team); color: #fff; }
+/* The two sides of a match: tapping the one that won is up to you. */
+.btn.side { border-left: 6px solid var(--red-team); font-weight: 800; } .btn.side.blue { border-color: var(--blue-team); }

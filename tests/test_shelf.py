@@ -134,13 +134,126 @@ def test_names(evening):
             evening.tap("add_player", name=bad)
 
 
+# Who plays whom ---------------------------------------------------------------------------
+
+
+def sides(match):
+    return set(match["red"]), set(match["blue"])
+
+
+def test_a_split_round_matches_everyone_up_rivals_against_each_other(evening):
+    pairs = [("Sam", "Jordan"), ("Alex", "Casey"), ("Morgan", "Taylor")]
+    for one, other in pairs:
+        evening.tap("rivals", player=evening.id(one), other=evening.id(other))
+    evening.tap("split_teams")                                         # nine: five against four
+    everyone = {p["id"] for p in evening.now["players"]}
+    teams = {color: {p["id"] for p in evening.now["players"] if p["team"] == color} for color in ("red", "blue")}
+    for _ in range(30):
+        matches = evening.tap("draw_split")["draw"]["games"]
+        for match in matches:
+            red, blue = sides(match)
+            assert len(red) == len(blue) == int(match["size"][0])      # and nobody is in it twice
+            assert red <= teams["red"] and blue <= teams["blue"]
+        assert everyone == {p for m in matches for p in m["red"] + m["blue"]}
+        for pair in pairs:
+            ids = {evening.id(name) for name in pair}
+            assert any(ids <= red | blue for red, blue in map(sides, matches))
+
+
+def test_a_different_person_plays_twice_each_round(evening):
+    evening.tap("split_teams")
+    few = min((evening.team("red"), evening.team("blue")), key=len)
+    for _ in range(len(few)):
+        evening.tap("draw_split")
+        evening.tap("put_back")                                        # not played, so it doesn't count
+        evening.tap("draw_split")
+        evening.tap("played")
+        for name in evening.now["played"]:
+            evening.tap("play_again", game=name)
+    assert sorted(evening.now["twice"]) == sorted(evening.id(name) for name in few)
+
+
+@pytest.mark.parametrize("red, blue", [(1, 1), (1, 6), (2, 7), (3, 11), (20, 20)])
+def test_very_uneven_teams_still_get_a_round(tmp_path, red, blue):
+    evening = {**tonight.fresh(), "players": [{"id": f"{c}{i}", "name": f"{c}{i}", "rival": None, "team": c}
+                                              for c, many in (("red", red), ("blue", blue)) for i in range(many)]}
+    tonight.draw_split(evening, GAMES)
+    matches = evening["draw"]["games"]
+    assert {p for m in matches for p in m["red"] + m["blue"]} == {p["id"] for p in evening["players"]}
+    assert all(m["red"] and m["blue"] and len(set(m["red"])) == len(m["red"]) for m in matches)
+
+
+def test_without_teams_or_for_another_number_the_room_decides_who_plays(evening):
+    assert all(m["red"] == m["blue"] == [] for m in evening.tap("draw_split", per_side=4)["draw"]["games"])
+    evening.tap("put_back")
+    evening.tap("split_teams")
+    assert all(m["red"] == m["blue"] == [] for m in evening.tap("draw_split", per_side=3)["draw"]["games"])
+
+
+def test_the_people_stay_when_a_game_is_swapped_and_leave_when_they_go_home(evening):
+    evening.tap("split_teams")
+    before = evening.tap("draw_split")["draw"]["games"][0]
+    after = evening.tap("swap", game=before["name"])["draw"]["games"][0]
+    assert after["name"] != before["name"] and sides(after) == sides(before)
+    gone = after["red"][0]
+    assert not any(gone in m["red"] + m["blue"] for m in evening.tap("remove_player", player=gone)["draw"]["games"])
+    assert not any(m["red"] or m["blue"] for m in evening.tap("split_teams")["draw"]["games"])
+
+
+# Keeping score, for those who want to ----------------------------------------------------------
+
+
+def test_nothing_needs_the_score(evening):
+    evening.tap("split_teams")
+    for action in ("draw_room", "draw_split") * 2:
+        evening.tap(action)
+        evening.tap("played")
+    assert evening.now["score"] == {"red": 0, "blue": 0} and evening.now["wins"] == []
+
+
+def test_a_round_can_be_written_down_with_the_tap_that_ends_it(evening):
+    evening.tap("split_teams")
+    evening.tap("draw_room")
+    assert evening.tap("played", won="blue")["score"] == {"red": 0, "blue": 1}
+    assert evening.tap("undo")["score"] == {"red": 0, "blue": 0}
+    assert evening.tap("set_score", red=3, blue=-1)["score"] == {"red": 3, "blue": 0}
+    evening.tap("draw_finale")
+    evening.tap("pick_up", game=evening.now["draw"]["games"][0]["name"])
+    with pytest.raises(party.ActionError):
+        evening.tap("played", won="red")
+
+
+def test_only_the_matches_someone_tapped_are_written_down(evening):
+    evening.tap("split_teams")
+    first, *others = evening.tap("draw_split")["draw"]["games"]
+    for bad in ("name", "green", ""):
+        with pytest.raises(party.ActionError):
+            evening.tap("match_won", game=first["name"], team=bad)
+    evening.tap("match_won", game=first["name"], team="red")
+    evening.tap("match_won", game=others[0]["name"], team="blue")
+    assert evening.tap("match_won", game=others[0]["name"], team="blue")["draw"]["games"][1]["won"] is None   # never mind
+    assert evening.tap("played")["wins"] == [{"winners": first["red"], "losers": first["blue"]}]
+    evening.tap("draw_split")
+    name = evening.now["draw"]["games"][0]["name"]
+    evening.tap("match_won", game=name, team="red")
+    assert evening.tap("swap", game=name)["draw"]["games"][0]["won"] is None                                  # another game, not played yet
+
+
+def test_the_show_can_be_skipped(evening):
+    evening.tap("split_teams")
+    assert evening.tap("skip_show")["reveal"]["start"] == 0
+    evening.tap("draw_split")
+    assert evening.now["draw"]["seconds"] > tonight.DRAW_SECONDS
+    assert evening.tap("skip_show")["draw"]["seconds"] == 0
+
+
 # The box ------------------------------------------------------------------------------------
 
 
 def test_a_whole_room_game_comes_with_its_box_and_leaves_the_shelf_once_played(evening):
     now = evening.tap("draw_room")
     name = now["held"]
-    assert now["draw"]["games"] == [{"name": name, "size": "room"}]
+    assert now["draw"]["games"] == [{"name": name, "size": "room", "red": [], "blue": [], "won": None}]
     now = evening.tap("played")
     assert now["played"] == [name] and now["draw"] is now["held"] is None
     assert evening.tap("undo")["held"] == name
@@ -275,14 +388,30 @@ def test_our_own_game_gets_the_tv_until_the_shelf_is_opened_again(client):
     assert "undo" not in (state()["shelf"]["undo"] or "")
 
 
+def test_the_score_gets_through_from_a_page(client):
+    shelf_now = lambda: client.app.state.server.state()["shelf"]                       # noqa: E731
+    for name in NAMES[:2]:
+        say(client, "add_player", name=name)
+    say(client, "split_teams")
+    say(client, "draw_split")
+    game = shelf_now()["draw"]["games"][0]["name"]
+    assert say(client, "match_won", game=game, team="red").status_code == 200 and shelf_now()["draw"]["games"][0]["won"] == "red"
+    say(client, "played", won="red")
+    say(client, "set_score", red=2, blue=1)
+    assert shelf_now()["score"] == {"red": 2, "blue": 1} and len(shelf_now()["wins"]) == 1
+
+
 def test_the_shelf_is_what_the_pages_are_told(evening):
     """static/shared/types.d.ts, held against a whole evening."""
     check(evening.now, "Shelf")
     for action, args in (("rivals", {"player": evening.id("Sam"), "other": evening.id("Alex")}), ("split_teams", {}), ("draw_room", {}),
-                         ("swap", {"game": None}), ("start_clock", {}), ("played", {}), ("draw_split", {"judges": False}), ("played", {}),
+                         ("swap", {"game": None}), ("start_clock", {}), ("played", {"won": "red"}), ("draw_split", {"judges": False}),
+                         ("match_won", {"team": "blue"}), ("played", {}),
                          ("draw_finale", {}), ("put_back", {}), ("pick_up", {"game": "Peril"}), ("play", {}), ("undo", {})):
         if action == "swap":
             args = {"game": evening.now["held"]}
+        if action == "match_won":
+            args["game"] = evening.now["draw"]["games"][0]["name"]
         if action == "start_clock" and not next(g["seconds"] for g in GAMES if g["name"] == evening.now["held"]):
             continue
         check(evening.tap(action, **args), "Shelf")

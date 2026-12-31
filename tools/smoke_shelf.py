@@ -18,10 +18,10 @@ from pathlib import Path
 from smoke import Page, app_and_browser, ok, options, wait_for
 
 A, B, START, RIGHT = 0, 1, 9, 15
-NAMES = ["Sam", "Jordan", "Alex", "Casey", "Morgan", "Taylor", "Riley", "Drew", "Quinn", "Avery", "Jamie", "Robin", "Kerry", "Lee", "Noel", "Pat", "Shay"]
+NAMES = ["Sam", "Jordan", "Alex", "Casey", "Morgan", "Taylor", "Riley", "Drew", "Quinn", "Avery", "Jamie", "Robin", "Kerry", "Lee", "Noel", "Pat", "Shay-Alexandra"]
 EARLY = 7                                          # here before the split, which the TV shows a pair at a time
 # Anything on the TV that sticks out of the screen, or words that don't fit what they're in.
-SPILLS = """[...document.querySelectorAll('#bar button, .choice, #page > *, .things li, .side-list, .pairs div, .plank .box:not(.gone), .words, .lying')]
+SPILLS = """[...document.querySelectorAll('#bar button, .choice, #page > *, .things li, .side-list, .pairs div, .match, .team span, #above, .plank .box:not(.gone), .words, .lying')]
   .filter((el) => el.offsetWidth && (() => { const r = el.getBoundingClientRect();
     return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1 || (!el.matches('.facing, .choice, h2') && (el.scrollWidth > el.clientWidth + 3 || el.scrollHeight > el.clientHeight + 3)); })())
   .map((el) => el.className + ': ' + el.textContent.slice(0, 40))"""
@@ -89,9 +89,14 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tv.wait_text("46 games left, 1 played")
         ok("a whole-room game: drawn, opened, played, and off the shelf")
 
-        tablet.wait_text("People on a side", "9")
+        tablet.wait_text("rivals against each other")
         tablet.tap("Split round")
-        tablet.wait_text("The teams decide", timeout=20)
+        wait_for(lambda: tv.js("Boolean(document.querySelector('#call .lands'))"), "the first match to be called", 20)
+        assert not (spills := tv.js(SPILLS)), f"a call: {spills}"
+        picture(tv, "7-call")
+        tablet.tap("Skip the show")
+        wait_for(lambda: tv.js("Boolean(document.querySelector('.board'))"), "the board, once the show was skipped", 3)
+        tablet.wait_text("Blue won the round")
         tv.wait_text("Split round:", "We played them all")
         fits("a split round")
         picture(tv, "7-split")
@@ -101,9 +106,24 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         wait_for(lambda: tablet.js("document.querySelector('.card h3').textContent") != before, "the swap")
         tablet.tap("Show it on the TV")
         tv.wait_text("Back to the games")
-        tablet.tap("We played them all")
+        fits("a match's box")
+        picture(tv, "7-match-box")
+        tablet.tap("Back to all of them")
+        wait_for(lambda: "Back to all of them" not in tablet.js("document.body.textContent"), "the tablet to catch up")
+        tablet.js("document.querySelector('.btn.side.red').click()")
+        wait_for(lambda: tv.js("document.querySelectorAll('.board .lost').length") == 1, "the side that lost to fade")
+        fits("a match that's over")
+        picture(tv, "7-won")
+        picture(tablet, "7-tablet-won")
+        tablet.tap("Red won the round")
         tv.wait_text("Whole room")
-        ok("a split round: one was swapped, one opened, all played")
+        wait_for(lambda: tv.js("document.getElementById('score').textContent") == "Red 10 Blue", "the score on the TV")
+        act("show", scene="teams")
+        tv.wait_text("Red 1", "· 1")
+        fits("the teams, with wins")
+        picture(tv, "7-teams-won")
+        act("show", scene="shelf")
+        ok("a split round: one was swapped, one opened, who won was tapped in, all played")
 
         tablet.tap("Finale")
         tablet.wait_text("pick one", timeout=20)
@@ -143,10 +163,19 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tablet.close()
         ok("a new game went on the shelf")
 
+        for name in NAMES[:6]:
+            act("add_player", name=name)
+        act("split_teams")
+        act("draw_split")
+        tv.js("window.__addPad(0)")
+        wait_for(lambda: tv.js("Boolean(document.querySelector('#call .team'))"), "the first match to be called", 20)
+        tv.press(0, A)
+        wait_for(lambda: tv.js("Boolean(document.querySelector('.board'))"), "the call to be skipped", 1.5)
+        ok("a button skips the calling")
+
         # The TV on its own: nobody with a tablet or a phone.
         act("new_evening")
         tv.wait_text("48 games")
-        tv.js("window.__addPad(0)")
         time.sleep(1)
         tv.press(0, A)                                 # Whole room, where a controller starts
         tv.wait_text("Open it", timeout=20)

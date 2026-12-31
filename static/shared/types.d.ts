@@ -211,7 +211,9 @@ export interface ShelfGame {
 }
 export interface ShelfPlayer { id: string; name: string; rival: string | null; team: "red" | "blue" | null; }
 export interface ShelfReveal { start: number; order: string[][]; }
-export interface ShelfOut { name: string; size: string; }
+export interface ShelfOut { name: string; size: string; red: string[]; blue: string[]; won: "red" | "blue" | null; }   // who plays it, by id
+export interface ShelfScore { red: number; blue: number; }
+export interface ShelfWin { winners: string[]; losers: string[]; }
 export interface ShelfDraw {
   kind: "room" | "split" | "finale" | "one"; judges: boolean; start: number; seconds: number;
   games: ShelfOut[];
@@ -224,6 +226,9 @@ export interface Shelf {
   reveal: ShelfReveal | null;
   off: string[];
   played: string[];
+  twice: string[];
+  score: ShelfScore;                     // rounds, if someone taps them in
+  wins: ShelfWin[];                      // matches, the same
   draw: ShelfDraw | null;
   held: string | null;
   lid: boolean;
@@ -234,7 +239,7 @@ export interface Shelf {
   problem: string;                       // what's wrong with the games file
   undo: string | null;                   // what Undo would take back
   now: number;                           // the server's clock
-  draw_seconds: number; pair_seconds: number;
+  draw_seconds: number; pair_seconds: number; call_seconds: number;
 }
 
 export interface State {

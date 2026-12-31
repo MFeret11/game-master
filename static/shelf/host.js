@@ -7,9 +7,11 @@ import { ask } from "/static/shared/ask.js";
 import { keepAwake } from "/static/shared/awake.js";
 import { Live, h } from "/static/shared/live.js";
 import { SIZE_WORDS, minutes } from "/static/shelf/boxes.js";
+import { hasNames, people as playing } from "/static/shelf/matches.js";
 import { games } from "/static/shelf/host_games.js";
 import { btn, onRedraw, redraw, seconds, send, tablet } from "/static/shelf/host_state.js";
 
+const TEAM = { red: "Red", blue: "Blue" };
 const PER_SIDE_MAX = 20, PER_SIDE_GUESS = 4;       // with no teams to count
 const app = document.getElementById("app");
 
@@ -20,13 +22,15 @@ const ui = { tab: "play", perSide: null, judges: true, name: "", picked: null };
 
 function play() {
   const { shelf } = tablet, { draw } = shelf;
-  if (draw && seconds() < draw.start + draw.seconds) return [h("h2", {}, "Drawing…"), h("p", { class: "quiet" }, "Look at the TV.")];
+  if (draw && seconds() < draw.start + draw.seconds) return [h("h2", {}, "Drawing…"), h("p", { class: "quiet" }, "Look at the TV."), btn("Skip the show", () => send("skip_show"))];
   if (!draw) return drawing();
   const several = draw.kind === "split" || draw.kind === "finale";
   const title = { room: "The whole room plays", one: "Off the shelf", split: `Split round: ${draw.games.length} ${draw.games.length > 1 ? "games" : "game"}`, finale: "The finale: pick one" }[draw.kind];
   return [h("h2", {}, title),
-    draw.kind === "split" && h("p", { class: "quiet" }, "The teams decide who plays what."),
+    draw.kind === "split" && !hasNames(draw) && h("p", { class: "quiet" }, "The teams decide who plays what."),
     ...draw.games.map((g) => out(g)),
+    draw.kind !== "finale" && shelf.players.some((p) => p.team) && h("div", { class: "line" }, ...["red", "blue"].map((color) =>
+      btn(`${TEAM[color]} won the round`, () => send("played", { won: color }), `grow big ${color}`))),
     draw.kind !== "finale" && btn(draw.kind === "split" ? "We played them all" : "We played it", () => send("played"), "big main"),
     draw.kind === "finale" && shelf.held && btn(`We played ${shelf.held}`, () => send("played"), "big main"),
     btn(several ? "Put them all back" : "Put it back", async () => {
@@ -43,8 +47,9 @@ function drawing() {
   return [
     scene !== "shelf" && btn("Show the shelf on the TV", () => send("show", { scene: "shelf" })),
     h("div", { class: "card" }, btn("Whole-room game", () => send("draw_room"), "big main"), h("p", { class: "quiet" }, `${left.room} left`)),
-    h("div", { class: "card" }, btn("Split round", () => send("draw_split", { per_side: perSide, judges: ui.judges }), "big main"),
-      h("div", { class: "line stepper" }, h("span", { class: "grow" }, "People on a side"), btn("−", step(-1), "", { "aria-label": "Fewer" }), h("b", {}, perSide), btn("+", step(1), "", { "aria-label": "More" })),
+    h("div", { class: "card" }, btn("Split round", () => send("draw_split", { per_side: teams ? undefined : perSide, judges: ui.judges }), "big main"),
+      teams ? h("p", { class: "quiet" }, "Everyone plays, rivals against each other.")
+        : h("div", { class: "line stepper" }, h("span", { class: "grow" }, "People on a side"), btn("−", step(-1), "", { "aria-label": "Fewer" }), h("b", {}, perSide), btn("+", step(1), "", { "aria-label": "More" })),
       h("div", { class: "line" }, btn("With judges", () => { ui.judges = true; redraw(); }, "grow", { "aria-pressed": String(ui.judges) }),
         btn("Everyone plays at once", () => { ui.judges = false; redraw(); }, "grow", { "aria-pressed": String(!ui.judges) })),
       h("p", { class: "quiet" }, `${left["1v1"]} left for 1v1, ${left["2v2"]} for 2v2, ${left["3v3"]} for 3v3`)),
@@ -54,10 +59,13 @@ function drawing() {
 }
 
 /** A game that's out, with everything its box can do if it's the one in front. */
-function out({ name, size }) {
-  const { shelf } = tablet, game = shelf.games.find((g) => g.name === name), front = shelf.held === name;
+function out(match) {
+  const { shelf } = tablet, { name, size } = match, game = shelf.games.find((g) => g.name === name), front = shelf.held === name;
   return h("div", { class: `card ${front ? "held" : ""}` },
     h("h3", {}, shelf.draw.kind === "split" ? `${SIZE_WORDS[size]}: ${name}` : name),
+    // Tap the side that won, if you like. Nothing waits for it.
+    hasNames(shelf.draw) && h("div", { class: "line" }, ...["red", "blue"].map((color) =>
+      btn(`${match.won === color ? "🏆 " : ""}${playing(shelf, match[color])}`, () => send("match_won", { game: name, team: color }), `grow side ${color}`, { "aria-pressed": String(match.won === color) }))),
     game.rule && h("p", {}, game.rule),
     game.needs?.length ? h("ul", { class: "needs" }, ...game.needs.map((line) => h("li", {}, line))) : h("p", { class: "quiet" }, game.needs ? "Needs nothing but people" : "Supplies not filled in yet"),
     h("div", { class: "line" },
@@ -73,7 +81,7 @@ function out({ name, size }) {
 
 function people() {
   const { shelf } = tablet, { players, reveal, scene } = shelf;
-  if (reveal && seconds() < reveal.start + reveal.order.length * shelf.pair_seconds) return [h("h2", {}, "Red or Blue?"), h("p", { class: "quiet" }, "Look at the TV.")];
+  if (reveal && seconds() < reveal.start + reveal.order.length * shelf.pair_seconds) return [h("h2", {}, "Red or Blue?"), h("p", { class: "quiet" }, "Look at the TV."), btn("Skip the show", () => send("skip_show"))];
   const byId = Object.fromEntries(players.map((p) => [p.id, p])), split = players.some((p) => p.team);
   if (!byId[ui.picked]) ui.picked = null;
   const picked = byId[ui.picked];
@@ -105,6 +113,9 @@ function people() {
       h("div", { class: "people" }, ...pairs.map((p) => h("div", { class: "pair" }, person(p), "vs.", person(byId[p.rival])))),
       h("div", { class: "people" }, ...alone.map(person)),
     ]),
+    split && h("div", { class: "card" }, h("h3", {}, "Rounds won"), h("p", { class: "quiet" }, "Only if you want to keep score here."),
+      ...["red", "blue"].map((color) => h("div", { class: "line stepper" }, h("span", { class: "grow" }, TEAM[color]),
+        ...[-1, 1].map((by) => btn(by < 0 ? "−" : "+", () => send("set_score", { ...shelf.score, [color]: shelf.score[color] + by }), "", { "aria-label": `${TEAM[color]}, one ${by < 0 ? "less" : "more"}` })).flatMap((b, i) => (i ? [h("b", {}, shelf.score[color]), b] : [b]))))),
     players.length > 1 && btn(split ? "Split them again" : "Split into Red and Blue", async () => {
       if (split && !await ask("Split everyone again? The teams will change.", [{ label: "Keep these teams", value: false }, { label: "Split again", value: true, kind: "bad" }])) return;
       send("split_teams");

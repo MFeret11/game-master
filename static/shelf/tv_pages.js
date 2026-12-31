@@ -18,7 +18,7 @@ export function drawPage(page, shelf, seconds) {
   if (shelf.scene === "supplies") return put(page, `supplies ${JSON.stringify([shelf.games, shelf.off, shelf.played])}`, () => supplies(shelf));
   if (!shelf.players.some((p) => p.team)) return put(page, `rivals ${JSON.stringify(shelf.players)}`, () => rivals(shelf));
   const { order = [], start = 0 } = shelf.reveal || {}, turn = (seconds - start) / shelf.pair_seconds;
-  if (turn >= order.length) return put(page, `teams ${JSON.stringify(shelf.players)}`, () => teams(shelf));
+  if (turn >= order.length) return put(page, `teams ${JSON.stringify([shelf.players, shelf.score, shelf.wins])}`, () => teams(shelf));
   const at = Math.max(0, Math.floor(turn)), colored = turn - at >= COLORED_AT;
   put(page, `split ${start} ${at} ${colored}`, () => splitting(shelf, at, colored));
 }
@@ -42,15 +42,16 @@ function rivals({ players }) {
 }
 
 const NAME_SIZE = 6.5, ROOM_FOR_NAMES = 55;   // hundredths of the screen's height
-function list(color, names, longest = names.length) {
-  const el = h("div", { class: `side-list ${color}` }, h("h2", {}, color === "red" ? "Red" : "Blue"), ...names.map((name) => h("p", {}, name)));
+function list(color, names, longest = names.length, rounds = 0) {
+  const el = h("div", { class: `side-list ${color}` }, h("h2", {}, `${color === "red" ? "Red" : "Blue"}${rounds ? ` ${rounds}` : ""}`), ...names.map((name) => h("p", {}, name)));
   el.style.setProperty("--name", String(Math.min(NAME_SIZE, ROOM_FOR_NAMES / longest / 1.25)));
   return el;
 }
-function teams({ players }) {
-  const [red, blue] = ["red", "blue"].map((color) => players.filter((p) => p.team === color).map((p) => p.name));
+function teams({ players, score, wins }) {
+  const won = (p) => wins.filter((win) => win.winners.includes(p.id)).length;       // only what was written down
+  const [red, blue] = ["red", "blue"].map((color) => players.filter((p) => p.team === color).map((p) => (won(p) ? `${p.name} · ${won(p)}` : p.name)));
   const longest = Math.max(red.length, blue.length);
-  return [h("div", { class: "sides done" }, list("red", red, longest), list("blue", blue, longest))];
+  return [h("div", { class: "sides done" }, list("red", red, longest, score.red), list("blue", blue, longest, score.blue))];
 }
 
 /** One pair at a time: first the two rivals, then who's Red and who's Blue. */

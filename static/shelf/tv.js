@@ -10,6 +10,7 @@ import { post } from "/static/shared/post.js";
 import { sounds } from "/static/shared/sounds.js";
 import { toast } from "/static/shared/toast.js";
 import { SIZE_WORDS, cube, facing, lying, minutes } from "/static/shelf/boxes.js";
+import { above, board, callOut, hasNames } from "/static/shelf/matches.js";
 import { closePage, drawPage } from "/static/shelf/tv_pages.js";
 
 /** @typedef {import("/static/shared/types").Shelf} Shelf */
@@ -104,11 +105,18 @@ function drawRow() {
   rowShown = key;
   choices.clear();
   if (!many) return row.replaceChildren();
+  row.classList.toggle("still", again);
+  const title = h("h2", {}, out.kind === "finale" ? "The finale: pick one" : `Split round: ${out.games.length} ${out.games.length > 1 ? "games" : "game"}`);
+  if (hasNames(out)) {
+    return row.replaceChildren(title, board(shelf, (name, box) => {
+      box.addEventListener("click", () => send("pick_up", { game: name }));
+      choices.set(name, box);
+      return box;
+    }));
+  }
   const perLine = out.games.length <= 5 ? out.games.length : Math.ceil(out.games.length / 2);
   const size = Math.min(out.games.length <= 5 ? 40 : 25, 160 / perLine - 5);
-  row.classList.toggle("still", again);
-  row.replaceChildren(
-    h("h2", {}, out.kind === "finale" ? "The finale: pick one" : `Split round: ${out.games.length} ${out.games.length > 1 ? "games" : "game"}`),
+  row.replaceChildren(title,
     h("div", { class: "choices", style: `--b: calc(var(--u) * ${size / 22.5}); max-width: calc(${perLine * (size + 5) + 6} * var(--u))` },
       ...out.games.map(({ name, size: players }, i) => {
         const el = facing(gameCalled(name));
@@ -193,6 +201,7 @@ function tick() {
 
 let busy = false, again = false;
 let drawShown = 0;                         // the draw whose show is over
+let calling = false;                       // the matches are being called out: any button skips to all of them
 
 async function catchUp() {
   if (busy) { again = true; return; }
@@ -219,7 +228,14 @@ async function oneRound() {
       $("bar").hidden = $("row").hidden = true;
       document.body.classList.remove("away");
       await hop();
-      if (shelf.draw?.start !== out.start) { again = true; return; }   // taken back meanwhile
+      const stillOut = () => shelf.draw?.start === out.start;
+      if (hasNames(out) && stillOut() && shelf.draw.seconds) {
+        document.body.classList.add("away", "several");
+        calling = true;
+        await callOut($("call"), shelf, seconds, () => calling && stillOut() && shelf.draw.seconds > 0);
+        calling = false;
+      }
+      if (!stillOut()) { again = true; return; }                        // taken back meanwhile
     }
   }
   drawRow();
@@ -229,6 +245,9 @@ async function oneRound() {
   $("row").style.visibility = shelf.held ? "hidden" : "";
   if (shelf.held && held !== shelf.held) pickUp(shelf.held);
   if (held) turnLid(shelf.lid);
+  const match = shelf.held && hasNames(shelf.draw) && shelf.draw.games.find((g) => g.name === shelf.held);
+  $("above").hidden = !match;
+  if (match) $("above").replaceChildren(above(shelf, match));
   drawBar();
   tick();
 }
@@ -237,6 +256,9 @@ async function oneRound() {
 
 /** What makes sense now: [words, what it does]. The first is where a controller starts; "back" marks the one B presses. */
 function buttons() {
+  // Without the score first: a stray press shouldn't give anyone a point.
+  const played = (words) => [[words, () => send("played")],
+    ...(shelf.players.some((p) => p.team) ? [["Red won", () => send("played", { won: "red" })], ["Blue won", () => send("played", { won: "blue" })]] : [])];
   const { draw: out, held: front, scene } = shelf, game = front && gameCalled(front);
   if (front) {
     const several = out.kind === "split" || out.kind === "finale";
@@ -245,11 +267,11 @@ function buttons() {
         : [shelf.lid ? "Close it" : "Open it", () => send("turn_lid", { on: !shelf.lid })],
       game.opens && ["Play it here", () => send("play")],
       out.kind !== "one" && ["Swap it", () => send("swap", { game: front })],
-      out.kind !== "split" && ["We played it", () => send("played")],
+      ...(out.kind === "split" ? [] : out.kind === "finale" ? [["We played it", () => send("played")]] : played("We played it")),
       [several ? "Back to the games" : "Put it back", () => send("put_back"), "back"],
     ];
   }
-  if (out) return [out.kind === "split" && ["We played them all", () => send("played")], ["Put them back", () => send("put_back"), "back"]];
+  if (out) return [...(out.kind === "split" ? played("We played them all") : []), ["Put them back", () => send("put_back"), "back"]];
   if (scene !== "shelf") {
     return [["To the shelf", () => send("show", { scene: "shelf" }), "back"],
       scene === "teams" && shelf.players.length > 1 && !shelf.players.some((p) => p.team) && ["Split the rivals", () => send("split_teams")]];
@@ -274,6 +296,9 @@ function drawBar() {
   $("bar").hidden = false;
   const gone = shelf.played.filter((name) => boxes.has(name)).length;
   $("count").textContent = shelf.problem || (gone ? `${boxes.size - gone} games left, ${gone} played` : `${boxes.size} games`);
+  const { red, blue } = shelf.score;
+  $("score").hidden = !red && !blue;
+  $("score").replaceChildren("Red ", h("b", { class: "red" }, red), h("b", { class: "blue" }, blue), " Blue");
   if (key === barShown) return;
   barShown = key;
   const keepOn = document.activeElement?.closest("#bar")?.contains(document.activeElement) ? document.activeElement.textContent : null;
@@ -289,6 +314,7 @@ const WAYS = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] };
 
 function press(button) {
   if (dialogOpen()) return dialogPress(button);
+  if (calling) { calling = false; return; }
   if (!shelf || busy) return;
   const bar = [...$("bar").querySelectorAll("button")];
   if (button === "start") return menu();
@@ -329,6 +355,7 @@ addEventListener("keydown", (e) => {
   e.preventDefault();
   press(KEYS[e.key]);
 });
+$("call").addEventListener("click", () => { calling = false; });
 readControllers({ press: (_, button) => press(button) });
 
 // ---------------------------------------------------------------------------------------------------

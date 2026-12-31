@@ -10,6 +10,7 @@ from ..party import ActionError, clean_name
 RED, BLUE = "red", "blue"
 OTHER = {RED: BLUE, BLUE: RED}
 NAME_MAX = 14            # letters: what fits on the TV
+DEALS = 100              # tries at a round where nobody is in the same match twice
 
 
 def find(tonight: dict, player_id: str) -> dict:
@@ -84,3 +85,35 @@ def split(tonight: dict, rng: random.Random) -> list[list[str]]:
     for [player] in alone:
         find(tonight, player)["team"] = smaller(tonight, rng)
     return pairs + alone
+
+
+def matchups(tonight: dict, sizes: list[int], rng: random.Random) -> list[dict]:
+    """Who plays whom in a split round, for matches of these sizes, which add up to the bigger team:
+    [{"red": [ids], "blue": [ids]}, ...]. Rivals always face each other, in a 1v1 or across a bigger match.
+    Someone on a smaller team plays twice, and it's whoever has done that the least so far."""
+    left = {color: [p["id"] for p in team(tonight, color)] for color in (RED, BLUE)}
+    if not left[RED] or not left[BLUE]:
+        return [{RED: [], BLUE: []} for _ in sizes]
+    few, many = sorted(left, key=lambda color: len(left[color]))
+    again = sorted(left[few], key=lambda player: (tonight["twice"].count(player), rng.random()))
+    couples = [(p["id"], p["rival"]) for p in team(tonight, RED) if p["rival"] in left[BLUE]]
+    for red, blue in couples:
+        left[RED].remove(red)
+        left[BLUE].remove(blue)
+    left[few] += [again[i % len(again)] for i in range(len(left[many]) - len(left[few]))]
+    rng.shuffle(left[RED])
+    couples += zip(left[RED], left[BLUE])
+    for _ in range(DEALS):
+        rng.shuffle(couples)
+        deal = iter(couples)
+        matches = [[next(deal) for _ in range(size)] for size in sizes]
+        if all(len(set(side)) == len(side) for match in matches for side in zip(*match)):
+            break
+    # Very uneven teams can't avoid it: then that side is a person short.
+    return [{RED: list(dict.fromkeys(red)), BLUE: list(dict.fromkeys(blue))} for red, blue in (zip(*match) for match in matches)]
+
+
+def played_twice(games: list[dict]) -> list[str]:
+    """Who was in more than one of these matches."""
+    everyone = [player for game in games for player in game[RED] + game[BLUE]]
+    return [player for player in dict.fromkeys(everyone) if everyone.count(player) > 1]
