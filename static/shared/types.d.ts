@@ -204,9 +204,43 @@ export interface Answer { rank: number; up: boolean; scored: boolean; text: stri
 
 // Messages (live.py) -----------------------------------------------------------------------
 
+// The shelf (gamemaster/shelf/tonight.py has what each one means).
+export interface ShelfGame {
+  name: string; rule: string; who: string[]; needs: string[] | null; seconds: number | null;
+  judged: boolean; finale: boolean; opens: string;
+}
+export interface ShelfPlayer { id: string; name: string; rival: string | null; team: "red" | "blue" | null; }
+export interface ShelfReveal { start: number; order: string[][]; }
+export interface ShelfOut { name: string; size: string; }
+export interface ShelfDraw {
+  kind: "room" | "split" | "finale" | "one"; judges: boolean; start: number; seconds: number;
+  games: ShelfOut[];
+  passed: string[];                      // swapped away
+}
+export interface Shelf {
+  at: number;
+  scene: "shelf" | "teams" | "supplies";
+  players: ShelfPlayer[];
+  reveal: ShelfReveal | null;
+  off: string[];
+  played: string[];
+  draw: ShelfDraw | null;
+  held: string | null;
+  lid: boolean;
+  clock: number | null;
+  playing: string | null;
+  games: ShelfGame[];
+  left: Record<string, number>;          // how many could still be drawn: room, 1v1, 2v2, 3v3, finale
+  problem: string;                       // what's wrong with the games file
+  undo: string | null;                   // what Undo would take back
+  now: number;                           // the server's clock
+  draw_seconds: number; pair_seconds: number;
+}
+
 export interface State {
   version: number;
-  on_tv: "night" | "peril" | "survey" | "roulette" | null;
+  on_tv: "shelf" | "night" | "peril" | "survey" | "roulette" | null;
+  shelf: Shelf;
   night: Night | null;
   peril: Peril | null;
   survey: Survey | null;

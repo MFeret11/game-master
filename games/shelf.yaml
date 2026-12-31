@@ -1,0 +1,286 @@
+# The games on the shelf (gamemaster/shelf): generic party games to get going.
+#
+# Add and change games on the tablet (/host, Games). The first change saves the whole list to
+# data/shelf.yaml, which is never committed, and from then on that one is used. It can be
+# edited by hand too, while Gamemaster is running.
+#
+#   name     28 letters at most
+#   rule     one sentence, 80 letters at most
+#   who      room: the whole room, team against team. 1v1, 2v2, 3v3: a match in a split round.
+#            List all that work.
+#   needs    what to have ready, one thing per line of the box. []: nothing. Left out: not filled in yet
+#   seconds  a timer
+#   judged   true if someone has to say who won: never drawn for a round without judges
+#   finale   true to keep it for the finale: everyone for themselves, at the same time, with a
+#            result anyone can see. Never drawn before it
+#   opens    our own games, played on the TV: survey (Household Quarrel), peril, roulette (the Cabinet)
+
+- name: Flip Cup
+  rule: "Team relay: empty it, flip it, next."
+  who: [room]
+  needs: ["🥤 1 cup each", "🍺 Something to drink", "🪑 A long table"]
+
+- name: Household Quarrel
+  rule: "Guess the most popular answers."
+  who: [room]
+  needs: ["📱 1 phone per team, 1 for the judge"]
+  opens: survey
+
+- name: Peril
+  rule: "The quiz board."
+  who: [room]
+  needs: ["📱 1 phone per team, 1 for the judge"]
+  opens: peril
+
+- name: Try That On for Size
+  rule: "Improv, one from each team at a time."
+  who: [room]
+  needs: []
+
+- name: Cup Pong
+  rule: "The whole team shoots."
+  who: [room]
+  needs: ["🥤 20 cups", "🏓 2 balls", "🪑 A long table"]
+
+- name: Charades
+  rule: "Two minutes a turn."
+  who: [room]
+  needs: []
+  seconds: 120
+
+- name: Pass the Orange
+  rule: "Neck to neck, no hands."
+  who: [room]
+  needs: ["🍊 1 orange per team"]
+
+- name: Thumper
+  rule: "Keep the beat, don't miss your sign."
+  who: [room]
+  needs: []
+
+- name: Paper Airplane
+  rule: "One throw each. Farthest wins."
+  who: [1v1]
+  needs: ["📄 1 sheet of paper each", "🩹 Tape for the throwing line"]
+  finale: true
+
+- name: Short Story
+  rule: "Five minutes to write, then read it out."
+  who: [1v1]
+  needs: ["📄 1 sheet of paper each", "🖊️ 1 pen each"]
+  seconds: 300
+  judged: true
+
+- name: Mental Division
+  rule: "No paper. First right answer wins."
+  who: [1v1]
+  needs: []
+
+- name: Pencil Sharpening
+  rule: "New pencil down to the eraser."
+  who: [1v1]
+  needs: ["✏️ 1 new pencil each", "⚙️ 1 hand sharpener each"]
+
+- name: Dance Contest
+  rule: "One song. Leave it all out there."
+  who: [room, 1v1, 2v2, 3v3]
+  needs: ["🔊 Music"]
+  seconds: 60
+  judged: true
+
+- name: Blind Portrait
+  rule: "Draw them without looking at the paper."
+  who: [1v1]
+  needs: ["📄 1 sheet of paper each", "🖊️ 1 pen each"]
+  seconds: 60
+  judged: true
+
+- name: Spelling Bee
+  rule: "Miss a word and you're out."
+  who: [1v1]
+  needs: []
+
+- name: Balloon Pop
+  rule: "Blow it up until it bursts."
+  who: [1v1]
+  needs: ["🎈 1 balloon each, and spares"]
+  finale: true
+
+- name: Rap Battle
+  rule: "Thirty seconds each."
+  who: [1v1]
+  needs: ["🔊 Music"]
+  seconds: 30
+  judged: true
+
+- name: Kids' Puzzle
+  rule: "First to finish the puzzle."
+  who: [1v1, 2v2, 3v3]
+  needs: ["🧩 1 small puzzle per side"]
+
+- name: Cabinet of Challenge
+  rule: "Pull the arm, play what it lands on."
+  who: [1v1, 2v2]
+  needs: ["🎮 1 controller each"]
+  opens: roulette
+
+- name: Staring Contest
+  rule: "First to blink loses."
+  who: [1v1]
+  needs: ["🪑 2 chairs"]
+
+- name: Cup Stack
+  rule: "Build the pyramid, then take it down."
+  who: [1v1, 2v2, 3v3]
+  needs: ["🥤 10 cups each"]
+
+- name: House of Cards
+  rule: "Tallest one standing at the end."
+  who: [1v1, 2v2]
+  needs: ["🃏 1 deck of cards each"]
+
+- name: Sock Toss
+  rule: "Most socks in the bucket."
+  who: [room, 1v1, 2v2, 3v3]
+  needs: ["🧦 10 balled-up socks", "🪣 1 bucket"]
+
+- name: Cracker Whistle
+  rule: "Eat two crackers, then whistle."
+  who: [1v1]
+  needs: ["🍘 2 crackers each", "💧 Water for after"]
+  finale: true
+
+- name: Coin Flip
+  rule: "Best of five."
+  who: [1v1]
+  needs: ["🪙 1 coin"]
+
+- name: Worst Joke
+  rule: "The bigger the groan, the better."
+  who: [1v1]
+  needs: []
+  judged: true
+
+- name: Lip Sync
+  rule: "One verse, full commitment."
+  who: [room, 1v1, 2v2, 3v3]
+  needs: ["🔊 Music", "🎤 Something for a microphone"]
+  seconds: 60
+  judged: true
+
+- name: One-Hand Shoelace
+  rule: "Tie your shoe with one hand."
+  who: [1v1]
+  needs: []
+  finale: true
+
+- name: Hum That Tune
+  rule: "Hum it until your partner gets it."
+  who: [room, 2v2]
+  needs: []
+  seconds: 60
+
+- name: Paper Mummy
+  rule: "Wrap your partner head to toe."
+  who: [2v2]
+  needs: ["🧻 2 rolls per team"]
+
+- name: Cookie Face
+  rule: "Forehead to mouth, no hands."
+  who: [1v1]
+  needs: ["🍪 1 cookie each"]
+  finale: true
+
+- name: Penny Stack
+  rule: "Tallest stack in one minute."
+  who: [1v1]
+  needs: ["🪙 20 pennies each"]
+  seconds: 60
+  finale: true
+
+- name: Movie Pitch
+  rule: "Sell us the worst movie ever."
+  who: [1v1, 2v2, 3v3]
+  needs: []
+  seconds: 60
+  judged: true
+
+- name: Rock Paper Scissors
+  rule: "Best of seven."
+  who: [1v1]
+  needs: []
+
+- name: Alphabet Backwards
+  rule: "Fastest to A wins."
+  who: [1v1]
+  needs: []
+  finale: true
+
+- name: Tongue Twister
+  rule: "Five times fast, no slips."
+  who: [1v1]
+  needs: []
+  finale: true
+
+- name: Napkin Basketball
+  rule: "Ten shots each."
+  who: [1v1, 2v2, 3v3]
+  needs: ["🧻 10 napkins each", "🗑️ 1 wastebasket"]
+  finale: true
+
+- name: Evil Laugh
+  rule: "Make the room nervous."
+  who: [1v1]
+  needs: []
+  judged: true
+
+- name: Fake Cry
+  rule: "First real tear, or the best try."
+  who: [1v1]
+  needs: []
+  judged: true
+
+- name: Card Toss
+  rule: "Most cards in the hat."
+  who: [1v1, 2v2]
+  needs: ["🃏 1 deck of cards per side", "🎩 1 hat"]
+  finale: true
+
+- name: Longest Note
+  rule: "Hold it. No breathing."
+  who: [1v1]
+  needs: []
+  finale: true
+
+- name: Foil Sculpture
+  rule: "Five minutes. The room names the subject."
+  who: [1v1, 2v2, 3v3]
+  needs: ["🧻 1 roll of foil per side"]
+  seconds: 300
+  judged: true
+
+- name: Quarter Spin
+  rule: "Longest spin wins."
+  who: [1v1]
+  needs: ["🪙 1 quarter each"]
+  finale: true
+
+- name: Back to Back
+  rule: "Sit down, stand up, no hands."
+  who: [2v2]
+  needs: []
+
+- name: Cotton Ball Relay
+  rule: "Spoon in your mouth, no hands."
+  who: [2v2, 3v3]
+  needs: ["☁️ 1 bag of cotton balls", "🥄 1 spoon each", "🥣 2 bowls per side"]
+
+- name: Blanket Flip
+  rule: "Turn it over without stepping off."
+  who: [3v3]
+  needs: ["🛏️ 1 blanket per side"]
+
+- name: Straw Pass
+  rule: "Pass the cup down the line, straws only."
+  who: [3v3]
+  needs: ["🥤 1 straw each", "🥤 1 paper cup per side"]

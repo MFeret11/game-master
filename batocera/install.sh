@@ -14,7 +14,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Game Night" "Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
+GAMES=("Game Master Shelf" "Game Master Game Night" "Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
 OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown" "Game Master Challenge Roulette" "Game Master Challenge Casino")   # earlier names, removed on update
 THEMES=/userdata/themes
 

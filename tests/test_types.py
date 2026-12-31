@@ -32,6 +32,8 @@ def mismatch(value, declared: str, where: str) -> str | None:
         if not isinstance(value, list):
             return f"{where} isn't a list"
         return next(filter(None, (mismatch(v, kind[:-2], f"{where}[]") for v in value)), None)
+    if kind.startswith("Record<string, "):
+        return next(filter(None, (mismatch(v, kind[len("Record<string, "):-1], f"{where}.{key}") for key, v in value.items())), None)
     if kind in PLAIN:
         fits = isinstance(value, PLAIN[kind]) and (kind == "boolean" or not isinstance(value, bool))
         return None if fits else f"{where} is {value!r}, not a {kind}"

@@ -1,0 +1,94 @@
+/* The shelf on the TV. --u is a hundredth of the screen's height, on any shape of screen.
+   --b is the same for a box standing on the shelf: smaller when there are many of them (tv.js). */
+:root { --u: min(1vh, .5625vw); --b: var(--u); --size: calc(46 * var(--u)); --deep: calc(12.5 * var(--u)); }
+body {
+  height: 100vh; overflow: hidden; font: 600 calc(2.4 * var(--u))/1.35 var(--font);
+  background: radial-gradient(ellipse 75% 85% at 50% 32%, #34343a 0, #1d1d21 58%, #121215 100%) #121215;
+}
+header { position: absolute; inset: calc(2.6 * var(--u)) 0 auto; width: calc(160 * var(--u)); margin: auto; display: flex; justify-content: space-between; align-items: baseline; }
+h1 { font-size: calc(3.8 * var(--u)); font-weight: 900; margin: 0; letter-spacing: -.02em; }
+#count { font-weight: 700; color: var(--muted); }
+
+/* The shelves, and the boxes on them: some face out, the rest lie in piles. */
+#shelves { position: absolute; inset: calc(8.5 * var(--u)) 0 0; width: calc(166 * var(--u)); margin: auto; transition: filter .4s, transform .5s; }
+.away #shelves { filter: brightness(.28) blur(2px); transform: scale(.98); }
+.plank { height: calc(27.2 * var(--b)); display: flex; align-items: flex-end; justify-content: space-evenly; padding: 0 calc(2 * var(--b)); border-bottom: calc(1.4 * var(--b)) solid #3d322a; box-shadow: 0 calc(.35 * var(--b)) 0 #211b17, 0 calc(2 * var(--b)) calc(2 * var(--b)) #0007; }
+.box { display: block; position: relative; border: 0; padding: 0; cursor: pointer; border-radius: calc(.35 * var(--b)); transition: transform .18s, filter .18s; box-shadow: inset 0 0 0 calc(.12 * var(--b)) #ffffff2e, calc(.5 * var(--b)) calc(.3 * var(--b)) calc(.9 * var(--b)) #000a; }
+.box:hover, .box:focus-visible, .box.lit { transform: translateY(calc(-.9 * var(--b))) scale(1.04); filter: brightness(1.18); outline: calc(.4 * var(--u)) solid var(--text); outline-offset: calc(.4 * var(--u)); z-index: 2; }
+.facing { width: calc(22.5 * var(--b)); height: calc(22.5 * var(--b)); }
+.facing::before { content: ""; position: absolute; left: 100%; top: 0; width: calc(2.3 * var(--b)); height: 100%; background: linear-gradient(90deg, #0000 0, #0006), color-mix(in srgb, var(--c) 70%, #000); clip-path: polygon(0 0, 100% 3.5%, 100% 97%, 0 100%); }
+.pile { display: flex; flex-direction: column; align-items: center; }
+.lying { width: calc(var(--wide) * var(--b)); height: calc(5.5 * var(--b)); margin-left: calc(var(--slide) * var(--b)); padding-bottom: calc(.8 * var(--b)); color: var(--on); font: 400 calc(3.6 * var(--b))/1 var(--label); letter-spacing: .03em; text-transform: uppercase; white-space: nowrap;
+  background: linear-gradient(#ffffff38, #0000 10%, #0000 76%, #0007 80%, #0000 82%), linear-gradient(#0000 81%, #cfc4ae 81%), linear-gradient(90deg, #f5efe1 0 6%, #0000 6%, #0000 94%, #f5efe1 94%), var(--c); }
+/* A game that isn't there: in the hand, or played. A gap where it stood; a pile closes up. */
+.box.out, .facing.gone { visibility: hidden; }
+.lying.gone { display: none; }
+
+/* What's printed on a front: the cover, who can play, and the paper it's on, worn at the corners. */
+.print { position: absolute; inset: 0; overflow: hidden; container-type: size; background: var(--c); }
+.print svg { display: block; width: 100%; height: 100%; }
+.print::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 .6cqw #ffffff40, inset 0 0 3cqw #0004; background:
+  radial-gradient(circle at 0 0, #efe6d3 0 1.1cqw, #0000 1.9cqw), radial-gradient(circle at 100% 0, #efe6d3 0 .7cqw, #0000 1.5cqw), radial-gradient(circle at 100% 100%, #efe6d3 0 1.3cqw, #0000 2.2cqw), radial-gradient(circle at 0 100%, #efe6d3 0 .6cqw, #0000 1.4cqw),
+  linear-gradient(118deg,#fff3 0,#fff0 32%,#fff0 70%,#0002 100%),url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.8' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .15 0 0 0 0 .1 0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E"); }
+.players { position: absolute; left: 3.5cqw; top: 3.5cqw; min-width: 15cqw; padding: 1.8cqw 1.6cqw 1.4cqw; border-radius: 1.4cqw; background: #f5efe1; color: #1c1b22; font: 900 9cqw/.9 var(--font); text-align: center; }
+.players small { display: block; font-size: 3.2cqw; font-weight: 900; line-height: 1.3; text-transform: uppercase; }
+/* A game without a drawing: its name, as big as it fits (--fit). */
+.words { position: absolute; inset: 9cqw; border: 1.2cqw solid #f5efe1; outline: .5cqw solid #f5efe1; outline-offset: 1.4cqw; background: color-mix(in srgb, var(--c) 84%, #000); display: grid; place-content: center; text-align: center; color: var(--on); font: 400 calc(var(--fit) * 1cqw)/.98 var(--label); text-transform: uppercase; padding: 4cqw; }
+
+/* Several games out: the shelf behind them is only a hint, and who plays is written underneath. */
+.several #shelves { filter: brightness(.13) blur(3px); }
+.choices .players { display: none; }
+
+/* The games of a split round, or the finale's to pick from. */
+#row { position: absolute; inset: calc(8 * var(--u)) 0 calc(14 * var(--u)); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(3 * var(--u)); }
+#row h2, #page h2 { margin: 0; font-size: calc(5 * var(--u)); font-weight: 900; line-height: 1.1; }
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: calc(3 * var(--u)) calc(5 * var(--u)); max-width: calc(172 * var(--u)); }
+.choice { text-align: center; animation: land .45s backwards cubic-bezier(.3, 1.3, .6, 1); }
+.choice b { display: block; margin-top: calc(1.2 * var(--u)); font-size: calc(3.4 * var(--u)); font-weight: 900; line-height: 1.2; }
+.still .choice { animation: none; }
+@keyframes land { from { transform: translateY(calc(-9 * var(--u))); opacity: 0; } }
+
+/* The box in front. */
+#hand { position: absolute; inset: 0; perspective: calc(150 * var(--u)); display: grid; place-items: center; }
+#fly { width: var(--size); height: var(--size); transform-style: preserve-3d; transition: transform .75s cubic-bezier(.2, .9, .25, 1); margin-bottom: calc(9 * var(--u)); }
+.jump, .jump .cube { transition: none !important; }
+.cube, .cube > div { transform-style: preserve-3d; }
+.cube { position: relative; width: 100%; height: 100%; transition: transform .8s cubic-bezier(.3, .9, .3, 1); }
+.lid, .tray { position: absolute; inset: 0; transition: transform .9s cubic-bezier(.3, .8, .3, 1); }
+.f { position: absolute; inset: 0; margin: auto; background: var(--c); overflow: hidden; }
+.front { transform: translateZ(calc(var(--deep) / 2)); }
+.back { transform: rotateY(180deg) translateZ(calc(var(--deep) / 2 - 1px)); }
+.side { width: var(--deep); background: color-mix(in srgb, var(--c) 78%, #000); }
+.end { height: var(--deep); background: color-mix(in srgb, var(--c) 88%, #000); }
+.left { transform: rotateY(-90deg) translateZ(calc(var(--size) / 2)); } .right { transform: rotateY(90deg) translateZ(calc(var(--size) / 2)); }
+.up { transform: rotateX(90deg) translateZ(calc(var(--size) / 2)); background: color-mix(in srgb, var(--c) 85%, #fff); } .down { transform: rotateX(-90deg) translateZ(calc(var(--size) / 2)); }
+.lid .side, .lid .end { box-shadow: inset 0 0 calc(1.5 * var(--u)) #0005; } .lid .left, .lid .right { border-block: calc(2.4 * var(--u)) solid #f5efe1; }
+.side span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); white-space: nowrap; font: 400 calc(4.6 * var(--u))/1 var(--label); text-transform: uppercase; color: var(--on); }
+.tray { transform: scale3d(.975, .975, .96); } .tray .f { background: #d8cfbd; } .tray .side { background: #b8ae9b; } .tray .end { background: #c7bdaa; }
+.open .lid { transform: translate3d(calc(-47 * var(--u)), calc(3 * var(--u)), calc(-12 * var(--u))) rotateY(24deg) rotateZ(-7deg); }
+/* Inside: a slip of paper with the rule and the timer, and what you need. */
+.tray .floor { transform: translateZ(calc(var(--deep) / -2 + .6 * var(--u))); display: flex; flex-direction: column; gap: calc(1.5 * var(--u)); justify-content: center; text-align: center; color: #1d1c20; box-shadow: inset 0 0 calc(5 * var(--u)) #0005; padding: calc(2 * var(--u)); }
+.slip { padding: calc(1.8 * var(--u)) calc(2.4 * var(--u)); border-radius: calc(.5 * var(--u)); background: #fffdf6; box-shadow: 0 calc(.4 * var(--u)) calc(1.2 * var(--u)) #0005; transform: rotate(-1.2deg); font-size: calc(3.6 * var(--u)); font-weight: 800; line-height: 1.15; }
+.digits { display: block; font-size: calc(10 * var(--u)); font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.digits.low { color: #c32f22; }
+.insert { padding: calc(1.6 * var(--u)) calc(2.4 * var(--u)); border-radius: calc(.5 * var(--u)); background: #c3b69f; box-shadow: inset 0 calc(.6 * var(--u)) calc(1.6 * var(--u)) #0007; text-align: left; font-size: calc(2.7 * var(--u)); font-weight: 800; line-height: 1.25; }
+.insert small { display: block; font-size: calc(2.2 * var(--u)); color: #5b564c; } .insert ul { list-style: none; margin: 0; padding: 0; }
+
+/* Whole pages: the rivals, Red and Blue, the supplies. */
+#page { position: absolute; inset: 0; background: #121215; padding: calc(5 * var(--u)) calc(9 * var(--u)) calc(15 * var(--u)); display: flex; flex-direction: column; gap: calc(3 * var(--u)); }
+.pairs { flex: 1; min-height: 0; display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: calc(2 * var(--u)) calc(3 * var(--u)); font-size: calc(3.4 * var(--u) * var(--k)); font-weight: 800; }
+.pairs div { padding: .4em 1em; border-radius: .6em; background: var(--surface); } .pairs .alone { background: none; color: var(--muted); } .pairs i { font-style: normal; color: var(--muted); font-weight: 600; }
+.sides { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.1fr 1fr; gap: calc(3 * var(--u)); }
+.sides.done { grid-template-columns: 1fr 1fr; }
+.side-list { border-radius: calc(2 * var(--u)); padding: calc(2.5 * var(--u)); background: var(--team); color: #fff; text-align: center; overflow: hidden; }
+.side-list.red, .now .red { --team: var(--red-team); } .side-list.blue, .now .blue { --team: var(--blue-team); }
+.side-list h2 { font-size: calc(6 * var(--u)) !important; margin-bottom: calc(1.5 * var(--u)) !important; } .side-list p { margin: 0; font-size: calc(var(--name) * var(--u)); font-weight: 800; line-height: 1.25; animation: land .35s; }
+.now { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(2 * var(--u)); font-size: calc(8 * var(--u)); font-weight: 900; line-height: 1.1; text-align: center; }
+.now span { padding: .1em .5em; border-radius: .25em; background: var(--team, transparent); transition: background .3s; } .now i { font-style: normal; font-size: .4em; color: var(--muted); }
+.things { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-flow: column wrap; align-content: flex-start; gap: calc(1.1 * var(--u)) calc(2.5 * var(--u)); font-size: calc(2.6 * var(--u) * var(--k)); font-weight: 800; line-height: 1.15; }
+.things li { width: calc(37 * var(--u) * var(--k)); } .things small { display: block; font-size: .77em; font-weight: 600; color: var(--muted); }
+
+#bar { position: absolute; inset: auto 0 calc(3 * var(--u)); display: flex; gap: calc(2 * var(--u)); justify-content: center; z-index: 5; }
+#bar .btn { padding: calc(1.3 * var(--u)) calc(3.4 * var(--u)); border-radius: calc(1.2 * var(--u)); font-size: calc(2.7 * var(--u)); }
+#bar .btn:focus-visible { outline: calc(.4 * var(--u)) solid var(--text); outline-offset: calc(.5 * var(--u)); }
+@media (prefers-reduced-motion: reduce) { #fly, .cube, .lid, .tray, #shelves { transition-duration: .01s; } .choice, .side-list p { animation: none; } }

@@ -32,6 +32,7 @@ jobs:
       fail-fast: false
       matrix:
         game:
+          - smoke_shelf.py
           - smoke_night.py
           - smoke_internet.py
           - smoke_votes.py

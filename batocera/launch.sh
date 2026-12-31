@@ -16,6 +16,7 @@ BROWSER_PROFILE="$GM_HOME/chromium"   # keeps the browser's settings between lau
 
 # Which page each launcher opens, by its file name.
 declare -A PAGES=(
+  ["Game Master Shelf.sh"]="/shelf"
   ["Game Master Game Night.sh"]="/tv"
   ["Game Master Peril.sh"]="/peril"
   ["Game Master Household Quarrel.sh"]="/survey"

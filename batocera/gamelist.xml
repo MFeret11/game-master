@@ -1,6 +1,19 @@
 <?xml version="1.0"?>
 <gameList>
   <game>
+    <path>./Game Master Shelf.sh</path>
+    <name>The Shelf</name>
+    <desc>A shelf of party games. Closest matches pair up as rivals and are split between Red and Blue, then the TV draws what to play: one game for the whole room, a round of small matches, or three for the finale. The box opens with the rule, the supplies and a timer. Run it with a controller, or a tablet at /host. Nobody needs a phone, and people keep the score.</desc>
+    <image>./images/shelf-image.png</image>
+    <marquee>./images/shelf-marquee.png</marquee>
+    <thumbnail>./images/shelf-thumb.png</thumbnail>
+    <developer>Game Master</developer>
+    <publisher>Game Master</publisher>
+    <genre>Party</genre>
+    <players>6-30</players>
+    <releasedate>20261231T000000</releasedate>
+  </game>
+  <game>
     <path>./Game Master Game Night.sh</path>
     <name>Game Night</name>
     <desc>The whole party, run from the TV: captains draft their teams, then group games and rounds of challenges take turns, with breaks between. The TV draws who plays what, judges vote in secret, and the best of each team meet in the final. One tablet by the TV runs it; phones can join in (scan the code). Household Quarrel, Peril and the Cabinet open from it, and their winners score by themselves.</desc>

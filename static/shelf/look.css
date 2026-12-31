@@ -1,0 +1,12 @@
+/* What the shelf's TV page and tablet page share: a plain dark room, so the boxes carry the color. */
+:root {
+  --bg: #121215; --surface: #222227; --surface-2: #2e2e34; --line: #3c3c44;
+  --text: #f3f1ec; --muted: #a9a7a1; --gold: #f3f1ec; --ink: #17171a;
+  --red-team: #d9483a; --blue-team: #3d7fd0;
+}
+[hidden] { display: none !important; }
+.btn { background: var(--surface-2); color: var(--text); border: 0; }
+.btn.main, .btn.first { background: var(--text); color: var(--ink); }
+.btn.ghost { border: 1px solid var(--line); }
+.btn.bad { background: #b9382c; color: #fff; }
+.btn:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }

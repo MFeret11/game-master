@@ -12,7 +12,7 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import night, party, peril, survey, team_names, tunnel
+from . import night, party, peril, shelf, survey, team_names, tunnel
 from .db import connect
 from .gamepads import Gamepads
 from .live import Hub
@@ -26,6 +26,7 @@ from .problems import Problems
 from .short_name import ShortName, wanted
 
 STARTER = GAMES / "starter.yaml"
+SHELF_STARTER = GAMES / "shelf.yaml"
 ALL_IN_SECONDS = 3.0      # the TV says "All votes are in" for this long, then who won
 HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
 
@@ -38,7 +39,7 @@ class Server:
         self.problems = Problems(self.data_dir)
         self.hub = Hub(self.problems)
         self.app_version = static_version()   # read once: an update means a restart
-        self.on_tv: str | None = None   # "night", "peril", "survey" or "roulette": the page the TV opened last
+        self.on_tv: str | None = None   # "shelf", "night", "peril", "survey" or "roulette": the page the TV opened last
         self.away = False               # a game picked in the Cabinet has the TV, and the page waits behind it
         # On a games console (batocera/launch.sh) this file closes the browser and the server once it
         # appears, or makes them step aside for a game.
@@ -56,6 +57,7 @@ class Server:
         self.questions = survey.load_questions(self.data_dir)
         self.own_song = self.data_dir / "song.mp3"   # the group's "come sit down" song, if it has one
         self.games()                                 # checked now, for the same reason
+        self.shelf_games = shelf.GamesList(self.data_dir, SHELF_STARTER)
         self._counting: dict[int, asyncio.Task] = {}   # matches whose winner is about to be announced
         self._clue_db = None
         self._clue_lock = asyncio.Lock()
@@ -119,6 +121,7 @@ class Server:
         if tonight:
             tonight["opened"] = our_games.result(self.conn, party_id, tonight["opened"])
         return {**party.snapshot(self.conn, party_id), "on_tv": self.on_tv, "night": tonight,
+                "shelf": shelf.view(self.conn, party_id, self.shelf_games.all(), self.shelf_games.problem),
                 "peril": peril.view(self.conn, party_id), "survey": survey.view(self.conn, party_id)}
 
     async def changed(self) -> None:

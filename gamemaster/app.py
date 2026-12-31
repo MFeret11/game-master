@@ -11,13 +11,14 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import live, night, problems
+from . import live, night, problems, shelf
 from .night.routes import routes as night_routes
 from .pages import html_page
 from .paths import STATIC
 from .peril.routes import routes as peril_routes
 from .roulette.routes import routes as roulette_routes
 from .server import Server, error
+from .shelf.routes import routes as shelf_routes
 from .survey.routes import routes as survey_routes
 from .team_names import TEAM_COLORS
 
@@ -31,7 +32,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     server = Server(data_dir, port)
     app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=server.running)
     app.state.server = server    # for the tests
-    for routes in (night_routes, peril_routes, survey_routes, roulette_routes):
+    for routes in (shelf_routes, night_routes, peril_routes, survey_routes, roulette_routes):
         app.include_router(routes(server))
     app.include_router(problems.routes(server.problems))
 
@@ -46,6 +47,12 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
             night.start_new(server.conn, server.party_id(), server.games())
         await server.put_on_tv("night")
         return page("night/tv.html")
+
+    @app.get("/shelf", include_in_schema=False)
+    async def shelf_page():
+        shelf.open_page(server.conn, server.party_id())
+        await server.put_on_tv("shelf")
+        return page("shelf/tv.html")
 
     @app.get("/peril", include_in_schema=False)
     async def peril_page():
@@ -67,6 +74,10 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     @app.get("/", include_in_schema=False)
     def remote_page():   # the tablet by the TV, which runs the night
         return page("night/remote.html")
+
+    @app.get("/host", include_in_schema=False)
+    async def host_page():   # the tablet by the TV, for the shelf
+        return page("shelf/host.html")
 
     @app.get("/me", include_in_schema=False)
     def my_page():   # a guest's own phone
