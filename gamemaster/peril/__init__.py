@@ -1,6 +1,6 @@
 """Peril: two or more teams, one board, buzzers (SPEC §6).
 
-It works on its own, from the menu, or opened from the night (night/our_games.py): no
+It works on its own, from the menu, or opened from its box on the shelf (shelf/tonight.py): no
 players needed, just teams named at the start. A team's number (1 to 6) is its color,
 and every buzz and score refers to it; numbers can have gaps (Blue and Green are 1 and 3).
 

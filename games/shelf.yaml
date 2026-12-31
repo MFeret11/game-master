@@ -11,8 +11,8 @@
 #   needs    what to have ready, one thing per line of the box. []: nothing. Left out: not filled in yet
 #   seconds  a timer
 #   judged   true if someone has to say who won: never drawn for a round without judges
-#   finale   true to keep it for the finale: everyone for themselves, at the same time, with a
-#            result anyone can see. Never drawn before it
+#   finale   true to keep it for the playoffs, which are one-on-one: short, with a
+#            result anyone can see. Never drawn before them
 #   opens    our own games, played on the TV: survey (Household Quarrel), peril, roulette (the Cabinet)
 
 - name: Flip Cup

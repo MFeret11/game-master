@@ -4,24 +4,20 @@ so the pages' type check (tools/check_types.py) can be believed."""
 import re
 from pathlib import Path
 
-import pytest
 from fastapi.testclient import TestClient
 
 from gamemaster.app import create_app
-from test_night import Night
 from test_peril import data_dir  # noqa: F401  (a folder with a few made-up clues)
 
 SOURCE = re.sub(r"//.*", "", (Path(__file__).resolve().parent.parent / "static" / "shared" / "types.d.ts").read_text())
 TYPES = {name: dict(re.findall(r"(\w+): ([^;]+);", body)) for name, body in re.findall(r"interface (\w+) \{(.*?)\}", SOURCE, re.S)}
-ALIASES = {name: " ".join(what.split()) for name, what in re.findall(r"type (Side|Kind) = ([^;]+);", SOURCE)}
 PLAIN = {"string": str, "boolean": bool, "number": (int, float)}
 
 
 def mismatch(value, declared: str, where: str) -> str | None:
     """Why this value isn't what the file says, or None."""
     declared = " ".join(declared.split()).strip("| ")
-    options = [ALIASES.get(o, o) for o in declared.split(" | ")]
-    options = [o for option in options for o in option.split(" | ")]
+    options = declared.split(" | ")
     if value is None:
         return None if "null" in options else f"{where} can be null"
     options = [o for o in options if o != "null"]
@@ -47,50 +43,13 @@ def check(value, kind):
     assert not (problem := mismatch(value, kind, kind)), problem
 
 
-def test_the_check_itself_notices(tmp_path):
-    good = {"n": 1, "text": "x"}
-    assert mismatch(good, "Said", "s") is None
-    assert "null" in mismatch({**good, "text": None}, "Said", "s")
-    assert "only the server" in mismatch({**good, "more": 1}, "Said", "s")
-    assert "not a number" in mismatch({**good, "n": "1"}, "Said", "s")
-    assert "'5v5'" in mismatch("5v5", "Kind", "k")
-
-
-@pytest.mark.parametrize("teams", [2, 3])
-def test_the_night_is_what_the_pages_are_told(tmp_path, monkeypatch, teams):
-    n = Night(tmp_path / "gm.db", teams=teams)
-    seen, tap = set(), n.tap
-
-    def tap_and_check(action, **args):
-        tap(action, **args)
-        view = n.view
-        seen.add(view["phase"])
-        check(view, "Night")
-
-    monkeypatch.setattr(n, "tap", tap_and_check)
-    n.to_plan()
-    n.tap("deal_teams")
-    n.tap("drawn")
-    n.tap("undo")
-    n.to_teams()
-    n.tap("rounds", count=2)
-    n.tap("start")
-    n.play_group()
-    n.end_break()
-    n.to_round()
-    while n.now["phase"] == "ready":
-        i, m = n.on()[0]
-        n.tap("stand_in", match=i, player=m["sides"][0][0])
-        n.tap("clock")
-        n.tap("spotlight", match=i)
-        n.settle()
-        n.tap("next_wave")
-    n.end_break()
-    while n.now["phase"] in ("awards", "finalists"):
-        n.tap("drawn")
-    n.tap("final_draw")
-    n.tap("crown", player=n.now["finalists"][0])
-    assert {"plan", "dealing", "draft", "group_play", "names", "play", "rest", "awards", "final_pick", "end"} <= seen
+def test_the_check_itself_notices():
+    good = {"red": 1, "blue": 0}
+    assert mismatch(good, "ShelfScore", "s") is None
+    assert "null" in mismatch({**good, "red": None}, "ShelfScore", "s")
+    assert "only the server" in mismatch({**good, "more": 1}, "ShelfScore", "s")
+    assert "not a number" in mismatch({**good, "red": "1"}, "ShelfScore", "s")
+    assert "'green'" in mismatch("green", '"red" | "blue"', "s")
 
 
 def state(client):
@@ -108,7 +67,7 @@ def test_quarrel_and_peril_are_what_the_pages_are_told(data_dir):  # noqa: F811
             assert res.status_code == 200, res.text
             return state(client)[game]
 
-        client.get("/tv")
+        client.get("/shelf")
         act("survey", "new")
         for action, args in (("start", {}), ("show_question", {}), ("buzz", {"team": 1}), ("reveal", {"rank": 2}), ("strike", {}),
                              ("control", {"team": 1}), ("strike", {}), ("strike", {}), ("strike", {}), ("strike", {}), ("next", {})):

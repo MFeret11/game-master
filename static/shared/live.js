@@ -1,4 +1,4 @@
-// Shared by the TV and the phones: a WebSocket that never gives up (SPEC §5.1).
+// Shared by the TV and the phones: a WebSocket that never gives up (SPEC §7).
 //
 // - Reconnects by itself with backoff (0.5 s, 1 s, 2 s ... max 5 s).
 // - Reconnects at once when the phone wakes up or the Wi-Fi comes back. A phone can wake

@@ -31,16 +31,6 @@ function facingOff(shelf, match, middle, fits = Infinity) {
   return [side("red"), middle || h("i", {}, "vs."), side("blue")];
 }
 
-/** "Sam leads 2–1", for two who have played each other before, if anyone wrote it down. @param {Shelf} shelf  @param {Match} match */
-export function record(shelf, match) {
-  if (match.red.length !== 1 || match.blue.length !== 1) return "";
-  const [one, other] = [match.red[0], match.blue[0]];
-  const beat = (a, b) => shelf.wins.filter((win) => win.winners.includes(a) && win.losers.includes(b)).length;
-  const [ours, theirs] = [beat(one, other), beat(other, one)];
-  if (!ours && !theirs) return "";
-  return ours === theirs ? `All square, ${ours}–${theirs}` : `${names(shelf, [ours > theirs ? one : other])[0]} leads ${Math.max(ours, theirs)}–${Math.min(ours, theirs)}`;
-}
-
 /** The line above the box in front. @param {Shelf} shelf  @param {Match} match */
 export function above(shelf, match) {
   const all = names(shelf, [...match.red, ...match.blue]).reduce((sum, name) => sum + wide(name), 0);
@@ -83,8 +73,7 @@ export async function callOut(page, shelf, seconds, going) {
     page.hidden = false;
     const box = facing(shelf.games.find((g) => g.name === match.name));
     box.style.visibility = "hidden";
-    const before = record(shelf, match);
-    page.replaceChildren(...facingOff(shelf, match, box), ...(before ? [h("p", {}, before)] : []));
+    page.replaceChildren(...facingOff(shelf, match, box));
     sounds.move();
     await until(first + (i + GAME_AT) * shelf.call_seconds);
     if (!going()) break;

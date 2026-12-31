@@ -27,7 +27,6 @@ import { ask, closeDialog } from "/static/shared/ask.js";
 import { keepAwake } from "/static/shared/awake.js";
 import * as peril from "/static/judge/judge_peril.js";
 import * as survey from "/static/judge/judge_survey.js";
-import { fromNight } from "/static/shared/from_night.js";
 import { post } from "/static/shared/post.js";
 
 const app = document.getElementById("app");
@@ -285,7 +284,6 @@ const live = new Live({
       draw();
     }
     if (msg.type !== "state") return;
-    if (fromNight && msg.state.night && !msg.state.night.opened) return location.replace("/");   // opened from the tablet: back to it
     if (state && state.on_tv !== msg.state.on_tv) card = null;
     if (justBuzzed(state, msg.state)) navigator.vibrate?.([180, 80, 180]);   // felt without looking down (not on iPhones)
     state = msg.state;

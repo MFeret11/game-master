@@ -3,9 +3,7 @@
 
 export const MUSIC = {
   full: 100,
-  low: 30,      // while the TV is drawing
   game: 20,     // under Household Quarrel or Peril
-  under: 8,     // under the "come sit down" song
 };
 
 let level = null;

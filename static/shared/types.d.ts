@@ -2,105 +2,6 @@
 // browser never loads this file. tests/test_types.py checks it against the server, so
 // a field added, renamed or dropped there has to change here too.
 
-export type Side = number[];                 // players, as indexes into Night.players
-export type Kind = "1v1" | "2v2" | "3v3" | "2v2v2" | "free-for-all";
-
-// The night (night.view) ------------------------------------------------------------
-
-export interface Night {
-  id: number;
-  at: number;                                // the step of the night: every tap sends it back
-  phase: "lobby" | "plan" | "captains" | "dealing" | "draft" | "teams" | "call" | "group" | "group_play" | "games" | "veto" | "names"
-    | "ready" | "play" | "rest" | "awards" | "finalists" | "final_pick" | "final_play" | "end";
-  drawing: boolean;                          // the TV is putting on a show: nothing to tap but Skip
-  round: number;
-  rounds: number;
-  wave: number;                              // the half of the round that's on: 0 or 1
-  plan: boolean[];                           // every round tonight: is it a group game?
-  cadence: "turns" | "challenges" | "groups" | "only";
-  kinds: Kind[];                             // the kinds of match that can be drawn
-  teams_by: "captains" | "random";
-  dealt: number[];                           // teams at random: the players, in the order they come up
-  group_round: boolean | null;
-  next_is_group: boolean;
-  last_round: boolean;
-  teams: string[];
-  players: Player[];
-  captains: number[];
-  shown: number;                             // captains who were tapped by hand
-  picking: number | null;                    // the team whose pick it is
-  roller: number | null;
-  pick: Game | null;                         // the group game, or the final's
-  sides: GroupSide[];
-  matches: Match[];
-  vetoed: boolean;
-  spin: Spin | null;
-  spot: Spot | null;
-  opened: Opened | null;
-  said: Said | null;
-  left: number | null;                       // seconds left of the wave or the break
-  song: number;                              // how long the "come sit down" song lasts
-  own_song: boolean;
-  scores_hidden: boolean;
-  awards: Award[];
-  finalists: number[];
-  final_games: string[];
-  champion: number | null;
-  challenges: Listed[];
-  group_games: ListedGroup[];
-  undo: string | null;
-}
-
-export interface Player {
-  id: string;                                // how a guest's phone knows who it is
-  name: string;
-  team: number | null;
-  points: number | null;                     // null while the scores are hidden
-  skip: boolean;
-  out: boolean;
-  home: boolean;
-}
-
-export interface Game {
-  name: string;
-  rule: string;
-  judged: boolean;
-  opens: string;
-  place: string;
-  bag: number | null;
-}
-
-export interface Match {
-  wave: number;                              // the half it's in
-  game: Game;
-  kind: Kind;
-  sides: Side[];
-  judges: number[];
-  panel: boolean;                            // its judges vote; if not, someone taps the winner
-  voted: number[];
-  winner: number | null;
-  rerolled: boolean;
-}
-
-export interface GroupSide { name: string; team: number | null; players: number[]; }
-export interface Spin { n: number; match: number; player: number | null; }
-export interface Said { n: number; text: string; }
-export interface Award { name: string; why: string; players: number[]; team: number | null; }
-export interface Opened { game: "survey" | "peril" | "roulette"; label: string; over: boolean; winners: number[]; }
-export interface Listed { name: string; play: Kind[]; used: boolean; }
-export interface ListedGroup { name: string; used: boolean; }
-
-export interface Spot {
-  match: number;
-  n: number;
-  show: string | null;
-  has_secret: boolean;
-  can_change: boolean;
-  seconds: number | null;
-  going: boolean;
-  left: number | null;
-}
-
 // Peril (peril.view) ------------------------------------------------------------------
 
 export interface Peril {
@@ -225,10 +126,14 @@ export interface Shelf {
   players: ShelfPlayer[];
   reveal: ShelfReveal | null;
   off: string[];
+  picked: string[];                      // games someone asked for: drawn first
   played: string[];
   twice: string[];
+  met: string[][];                       // who has played whom, [red, blue]
   score: ShelfScore;                     // rounds, if someone taps them in
   wins: ShelfWin[];                      // matches, the same
+  points: Record<string, number>;        // by player: their team's rounds and their own matches
+  season_won: "red" | "blue" | null;     // the first team to win enough rounds
   draw: ShelfDraw | null;
   held: string | null;
   lid: boolean;
@@ -244,9 +149,8 @@ export interface Shelf {
 
 export interface State {
   version: number;
-  on_tv: "shelf" | "night" | "peril" | "survey" | "roulette" | null;
+  on_tv: "shelf" | "peril" | "survey" | "roulette" | null;
   shelf: Shelf;
-  night: Night | null;
   peril: Peril | null;
   survey: Survey | null;
 }

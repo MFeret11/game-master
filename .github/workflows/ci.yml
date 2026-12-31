@@ -33,11 +33,7 @@ jobs:
       matrix:
         game:
           - smoke_shelf.py
-          - smoke_night.py
           - smoke_internet.py
-          - smoke_votes.py
-          - smoke_menu.py
-          - check_tv_fits.py
           - check_names_fit.py
           - smoke_survey.py
           - smoke_gamepad.py

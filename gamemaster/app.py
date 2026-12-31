@@ -11,8 +11,7 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from . import live, night, problems, shelf
-from .night.routes import routes as night_routes
+from . import live, problems, shelf
 from .pages import html_page
 from .paths import STATIC
 from .peril.routes import routes as peril_routes
@@ -32,7 +31,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     server = Server(data_dir, port)
     app = FastAPI(title="Game Master", docs_url=None, redoc_url=None, lifespan=server.running)
     app.state.server = server    # for the tests
-    for routes in (shelf_routes, night_routes, peril_routes, survey_routes, roulette_routes):
+    for routes in (shelf_routes, peril_routes, survey_routes, roulette_routes):
         app.include_router(routes(server))
     app.include_router(problems.routes(server.problems))
 
@@ -40,13 +39,6 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
         return html_page(name, server.app_version)
 
     # What the TV shows. Opening a game there also turns the judge's phone to it.
-
-    @app.get("/tv", include_in_schema=False)
-    async def tv_page():
-        if not night.current(server.conn, server.party_id()):
-            night.start_new(server.conn, server.party_id(), server.games())
-        await server.put_on_tv("night")
-        return page("night/tv.html")
 
     @app.get("/shelf", include_in_schema=False)
     async def shelf_page():
@@ -72,16 +64,9 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # What people hold in their hands.
 
     @app.get("/", include_in_schema=False)
-    def remote_page():   # the tablet by the TV, which runs the night
-        return page("night/remote.html")
-
     @app.get("/host", include_in_schema=False)
-    async def host_page():   # the tablet by the TV, for the shelf
+    def host_page():   # the tablet by the TV, which runs the shelf
         return page("shelf/host.html")
-
-    @app.get("/me", include_in_schema=False)
-    def my_page():   # a guest's own phone
-        return page("night/me.html")
 
     @app.get("/judge", include_in_schema=False)
     def judge_page():
@@ -107,7 +92,7 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     # Addresses to scan, and quitting.
 
     @app.get("/qr.svg", include_in_schema=False)
-    async def qr_code(to: str = "me"):
+    async def qr_code(to: str = "buzz"):
         # Made locally, no web service.
         buf = io.BytesIO()
         segno.make(server.scan_url(to), error="m").save(buf, kind="svg", scale=10, border=2, dark="#000", light="#fff")
@@ -116,9 +101,9 @@ def create_app(data_dir: str | Path | None = None, port: int | None = None) -> F
     @app.get("/api/info")
     async def info(request: Request):
         base = server.typed_url()
-        return {"join_url": f"{base}/me", "buzz_url": f"{base}/buzz", "judge_url": f"{base}/judge",
+        return {"buzz_url": f"{base}/buzz", "judge_url": f"{base}/judge",
                 "survey_buzz_url": f"{base}/buzz?game=survey", "can_quit": server.can_quit(request),
-                # Do the guests' codes work anywhere? And a number that changes when the codes do.
+                # Do the players' codes work anywhere? And a number that changes when the codes do.
                 "internet": bool(server.tunnel and server.tunnel.url), "codes": server.tunnel.turn if server.tunnel else 0}
 
     @app.post("/api/quit")

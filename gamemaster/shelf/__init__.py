@@ -1,15 +1,21 @@
-"""The shelf: Gamemaster picks the games and helps run them. People keep the score.
+"""The shelf: Gamemaster picks the games and helps run them.
+
+The evening, in three sentences: the first team to win four rounds takes the season. You get a
+point each time your team wins a round, and each time you win your own match. The top two
+from each team play off for the trophy.
 
 It does three things, on the TV (/shelf) and on the tablet next to it (/host):
 
-    the games list    what there is to play, what it needs, who can play it
-    Find Your Rival   closest matches pair up, and each pair is split between Red and Blue
-    the draw          a game for the whole room, a split round, or three for the finale to pick
-                      from. A split round says who plays whom, rivals against each other.
+    the games list    what there is to play, what it needs, who can play it. People pick what
+                      they want to play, or add their own: those are drawn first
+    Find Your Rival   even matches pair up, and each pair is split between Red and Blue.
+                      Anyone without a rival is drawn at random
+    the draw          a game for the whole room, a split round (which says who plays whom,
+                      someone new each time), or three to pick from for a playoff match.
                       Then a game's box opens on the TV: the rule, the supplies, a timer.
 
-The rule for anything added here: guests play, the app keeps up. It never asks who won.
-If someone wants the score or a match written down they can tap it, and nothing depends on it.
+The rule for anything added here: guests play, the app keeps up. Writing down who won a round or
+a match is up to them; it keeps everyone's points then, and nothing waits for it.
 
 Where things are:
     games.py    the games list, read from and saved to a YAML file

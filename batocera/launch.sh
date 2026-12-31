@@ -17,7 +17,6 @@ BROWSER_PROFILE="$GM_HOME/chromium"   # keeps the browser's settings between lau
 # Which page each launcher opens, by its file name.
 declare -A PAGES=(
   ["Game Master Shelf.sh"]="/shelf"
-  ["Game Master Game Night.sh"]="/tv"
   ["Game Master Peril.sh"]="/peril"
   ["Game Master Household Quarrel.sh"]="/survey"
   ["Game Master Cabinet of Challenge.sh"]="/roulette"
@@ -66,12 +65,12 @@ start_all() {
   export GM_CHALLENGES="${GM_CHALLENGES:-/userdata/roms/challenges}"
   export GM_CHAIN="$APP/batocera/gm-chain"
   export GM_RETURN_ROM="$LAUNCHER"
-  # GM_MUSIC=1: the night turns the playlist down when it has something to say (music.py).
+  # GM_MUSIC=1: the playlist goes down while one of our games has the TV (music.py).
   GM_PORT=$PORT GM_DATA="$APP/data" GM_QUIT_FILE="$QUIT_FILE" GM_WAITING_FILE="$WAITING" GM_GAMEPADS=1 GM_MUSIC=1 GM_SHORT_NAME=$NAME "$PYTHON" -m gamemaster \
     >/userdata/system/logs/gamemaster.log 2>&1 </dev/null &
 
-  # The party's playlist, behind the night. Only if Spotify is installed; it hides itself.
-  if [ "$PAGE" = /tv ] && flatpak info com.spotify.Client >/dev/null 2>&1; then
+  # The party's playlist, behind the shelf. Only if Spotify is installed; it hides itself.
+  if [ "$PAGE" = /shelf ] && flatpak info com.spotify.Client >/dev/null 2>&1; then
     bash "$APP/batocera/Spotify.sh" >/dev/null 2>&1 </dev/null &
   fi
 

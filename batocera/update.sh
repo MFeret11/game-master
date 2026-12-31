@@ -13,7 +13,7 @@ ROMS=/userdata/roms/gmparty
 BACKUPS=/userdata/system/backups
 KEEP=3                    # this script's own backups: the newest ones stay
 CHECK_PORT=8099           # a spare one, for looking at the pages without the TV
-PAGES=(/shelf /host /tv / /judge /buzz /peril /survey /roulette)
+PAGES=(/shelf /host / /judge /buzz /peril /survey /roulette)
 OPEN_SECONDS=30           # for a game's page to be up on the TV
 MENU=http://127.0.0.1:1234
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/var/run}" WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"

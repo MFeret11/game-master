@@ -10,6 +10,7 @@ import { SIZE_WORDS, minutes } from "/static/shelf/boxes.js";
 import { hasNames, people as playing } from "/static/shelf/matches.js";
 import { games } from "/static/shelf/host_games.js";
 import { btn, onRedraw, redraw, seconds, send, tablet } from "/static/shelf/host_state.js";
+import { IN_SHORT, keepingPoints, playoffs, standings } from "/static/shelf/points.js";
 
 const TEAM = { red: "Red", blue: "Blue" };
 const PER_SIDE_MAX = 20, PER_SIDE_GUESS = 4;       // with no teams to count
@@ -25,7 +26,7 @@ function play() {
   if (draw && seconds() < draw.start + draw.seconds) return [h("h2", {}, "Drawing…"), h("p", { class: "quiet" }, "Look at the TV."), btn("Skip the show", () => send("skip_show"))];
   if (!draw) return drawing();
   const several = draw.kind === "split" || draw.kind === "finale";
-  const title = { room: "The whole room plays", one: "Off the shelf", split: `Split round: ${draw.games.length} ${draw.games.length > 1 ? "games" : "game"}`, finale: "The finale: pick one" }[draw.kind];
+  const title = { room: "The whole room plays", one: "Off the shelf", split: `Split round: ${draw.games.length} ${draw.games.length > 1 ? "games" : "game"}`, finale: "Playoffs: pick one" }[draw.kind];
   return [h("h2", {}, title),
     draw.kind === "split" && !hasNames(draw) && h("p", { class: "quiet" }, "The teams decide who plays what."),
     ...draw.games.map((g) => out(g)),
@@ -44,16 +45,21 @@ function drawing() {
   const count = (color) => players.filter((p) => p.team === color).length;
   const teams = Math.max(count("red"), count("blue")), perSide = ui.perSide ?? (teams || PER_SIDE_GUESS);
   const step = (by) => () => { ui.perSide = Math.min(PER_SIDE_MAX, Math.max(1, perSide + by)); redraw(); };
+  const { season_won: champs } = tablet.shelf;
+  const playoffGames = h("div", { class: "card" }, btn("Playoffs: three games to pick from", () => send("draw_finale"), "big main"),
+    h("p", { class: "quiet" }, keepingPoints(tablet.shelf) ? playoffs(tablet.shelf) : IN_SHORT));
   return [
+    champs && h("h2", {}, `${TEAM[champs]} won the season. Time for the playoffs.`),
+    champs && playoffGames,
     scene !== "shelf" && btn("Show the shelf on the TV", () => send("show", { scene: "shelf" })),
     h("div", { class: "card" }, btn("Whole-room game", () => send("draw_room"), "big main"), h("p", { class: "quiet" }, `${left.room} left`)),
     h("div", { class: "card" }, btn("Split round", () => send("draw_split", { per_side: teams ? undefined : perSide, judges: ui.judges }), "big main"),
-      teams ? h("p", { class: "quiet" }, "Everyone plays, rivals against each other.")
+      teams ? h("p", { class: "quiet" }, "Everyone plays, against someone new each time.")
         : h("div", { class: "line stepper" }, h("span", { class: "grow" }, "People on a side"), btn("−", step(-1), "", { "aria-label": "Fewer" }), h("b", {}, perSide), btn("+", step(1), "", { "aria-label": "More" })),
       h("div", { class: "line" }, btn("With judges", () => { ui.judges = true; redraw(); }, "grow", { "aria-pressed": String(ui.judges) }),
         btn("Everyone plays at once", () => { ui.judges = false; redraw(); }, "grow", { "aria-pressed": String(!ui.judges) })),
       h("p", { class: "quiet" }, `${left["1v1"]} left for 1v1, ${left["2v2"]} for 2v2, ${left["3v3"]} for 3v3`)),
-    h("div", { class: "card" }, btn("Finale: three to pick from", () => send("draw_finale"), "big main"), h("p", { class: "quiet" }, `${left.finale} left`)),
+    !champs && playoffGames,
     btn("Show the supplies on the TV", () => send("show", { scene: "supplies" })),
   ];
 }
@@ -89,7 +95,8 @@ function people() {
     e.preventDefault();
     if (ui.name.trim() && await send("add_player", { name: ui.name })) { ui.name = ""; redraw(); document.getElementById("name")?.focus(); }
   };
-  const person = (p) => btn(p.name, () => tap(p), p.team || "", { "aria-pressed": String(ui.picked === p.id) });
+  const counting = keepingPoints(shelf);
+  const person = (p) => btn(counting ? `${p.name} · ${shelf.points[p.id]}` : p.name, () => tap(p), p.team || "", { "aria-pressed": String(ui.picked === p.id) });
   const tap = async (p) => {
     const before = ui.picked;
     ui.picked = !before ? p.id : null;
@@ -101,19 +108,19 @@ function people() {
     h("form", { class: "line", onsubmit: add },
       h("div", { class: "grow" }, h("input", { id: "name", placeholder: "Add a name", autocomplete: "off", maxlength: 14, value: ui.name, oninput: (e) => { ui.name = e.target.value; } })),
       h("button", { class: "btn main" }, "Add")),
-    h("p", { class: "quiet" }, picked ? `Now tap ${picked.name}'s rival.` : players.length ? `${players.length} here. Tap two names to make them rivals.` : "Nobody yet."),
+    h("p", { class: "quiet" }, picked ? `Now tap ${picked.name}'s rival.` : players.length ? `${players.length} here. Tap two names to make them rivals: about as good as each other, so they go on opposite teams.` : "Nobody yet."),
     picked && h("div", { class: "line" },
       picked.rival && btn("Not rivals", () => { ui.picked = null; send("not_rivals", { player: picked.id }); }),
       picked.team && btn(`Move to ${picked.team === "red" ? "Blue" : "Red"}`, () => { ui.picked = null; send("switch_team", { player: picked.id }); }),
       btn("Remove", () => { ui.picked = null; send("remove_player", { player: picked.id }); })),
     ...(split ? [h("div", { class: "sides" }, ...["red", "blue"].map((color) => {
-      const team = players.filter((p) => p.team === color);
+      const team = standings(shelf, players.filter((p) => p.team === color));
       return h("div", { class: "card" }, h("h3", {}, `${color === "red" ? "Red" : "Blue"}: ${team.length}`), h("div", { class: "people" }, ...team.map(person)));
     }))] : [
       h("div", { class: "people" }, ...pairs.map((p) => h("div", { class: "pair" }, person(p), "vs.", person(byId[p.rival])))),
       h("div", { class: "people" }, ...alone.map(person)),
     ]),
-    split && h("div", { class: "card" }, h("h3", {}, "Rounds won"), h("p", { class: "quiet" }, "Only if you want to keep score here."),
+    split && h("div", { class: "card" }, h("h3", {}, "Rounds won"), h("p", { class: "quiet" }, "First to four takes the season. Everyone gets a point for each round their team wins, and for each match of their own. Only if you want to keep score here."),
       ...["red", "blue"].map((color) => h("div", { class: "line stepper" }, h("span", { class: "grow" }, TEAM[color]),
         ...[-1, 1].map((by) => btn(by < 0 ? "−" : "+", () => send("set_score", { ...shelf.score, [color]: shelf.score[color] + by }), "", { "aria-label": `${TEAM[color]}, one ${by < 0 ? "less" : "more"}` })).flatMap((b, i) => (i ? [h("b", {}, shelf.score[color]), b] : [b]))))),
     players.length > 1 && btn(split ? "Split them again" : "Split into Red and Blue", async () => {

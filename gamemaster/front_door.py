@@ -2,7 +2,7 @@
 
 They never reach the app directly: everything passes through here first, and whatever isn't
 named below is refused, so a new page or route stays private until it's added on purpose. It
-takes the key in the code on the TV, and it opens the guests' pages only: never the tablet's,
+takes the key in the code on the TV, and it opens the buzzers only: never the tablet's page,
 the judge's or the TV's.
 """
 
@@ -18,9 +18,9 @@ COOKIE = "gm-guest"
 COOKIE_SECONDS = 24 * 60 * 60
 KEY = re.compile(r"/join/([\w-]+)")
 ALIVE = "/alive"                         # for the tunnel to check that it's getting through
-PAGES = {"me": "/me", "buzz": "/buzz", "survey-buzz": "/buzz?game=survey"}   # what a code can open
-OPEN = {("GET", "/me"), ("GET", "/buzz"), ("POST", "/api/night/me"), ("POST", "/api/problem")}
-BODY_MAX = 10_000                        # bytes: a name is a lot less
+PAGES = {"buzz": "/buzz", "survey-buzz": "/buzz?game=survey"}   # what a code can open
+OPEN = {("GET", "/buzz"), ("POST", "/api/problem")}
+BODY_MAX = 10_000                        # bytes: a report of a problem is less
 HEADERS = {"X-Robots-Tag": "noindex", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
 
 
@@ -75,7 +75,7 @@ class FrontDoor:
 
     def _welcome(self, scope) -> Response:
         to = re.search(rb"(?:^|&)to=([\w-]+)", scope["query_string"])
-        answer = RedirectResponse(PAGES.get(to[1].decode() if to else "", "/me"), 303, HEADERS)
+        answer = RedirectResponse(PAGES.get(to[1].decode() if to else "", "/buzz"), 303, HEADERS)
         answer.set_cookie(COOKIE, self.key, COOKIE_SECONDS, secure=True, httponly=True, samesite="lax")
         return answer
 

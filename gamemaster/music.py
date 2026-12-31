@@ -1,6 +1,6 @@
-"""Fades the party's playlist, so the night can be heard over it (SPEC §5.10).
+"""Fades the party's playlist, so a game can be heard over it.
 
-On the console the Spotify app plays behind the night (batocera/Spotify.sh). The TV page
+On the console the Spotify app plays behind the shelf (batocera/Spotify.sh). The TV page
 says how loud it should be now, and this turns only Spotify up or down, through PipeWire's
 pactl. The console's own volume, and the games, stay as they are.
 
@@ -54,7 +54,7 @@ class Music:
         return None
 
     async def stop(self) -> None:
-        """Back to full volume when the night closes."""
+        """Back to full volume when Gamemaster closes."""
         if self.fading:
             self.fade_to(FULL)
             with contextlib.suppress(asyncio.CancelledError):

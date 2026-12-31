@@ -57,42 +57,27 @@ def play(server: Server, browser, codes: Path, shots: Path | None) -> None:
     def act(what: str, **body) -> None:
         urllib.request.urlopen(urllib.request.Request(f"{server.base}/api/{what}", json.dumps(body).encode(), {"Content-Type": "application/json"}))
 
-    tv = Page(browser, f"{server.base}/tv", 1600, 900, mobile=False)
-    tv.wait_text("Scan to join", "Cell data or any Wi-Fi")
-    wait_for(lambda: (codes / "me").exists() and (codes / "me").read_text(), "the TV to draw a code for the internet")
+    act("survey", action="new")
+    tv = Page(browser, f"{server.base}/survey", 1600, 900, mobile=False)
+    tv.wait_text("Press any button")
+    tv.key("Enter")
+    tv.wait_text("Players: scan this")
+    code = codes / "survey-buzz"
+    wait_for(lambda: code.exists() and code.read_text(), "the TV to draw a code for the internet")
     if shots:
         (shots / "internet-tv.png").write_bytes(tv.picture())
     ok("the TV changed its code to the one for the internet by itself")
 
-    address = (codes / "me").read_text()
-    stranger = Page(browser, address.split("/join/")[0] + "/me")
+    address = code.read_text()
+    stranger = Page(browser, address.split("/join/")[0] + "/buzz")
     stranger.wait_text("Scan the code on the TV to join")
     stranger.close()
     phone = Page(browser, address)
-    phone.wait_text("Who are you?")
-    phone.js("document.getElementById('myname').value = 'Sam'")
-    phone.tap("Join", exact=True)
-    phone.wait_text("You're in")
-    tv.wait_text("Sam", "1 here")
-    act("night", action="add_player", name="Jordan")
-    act("night", action="plan")
-    act("night", action="deal_teams")
-    phone.wait_text("You're on", timeout=25)
-    assert not phone.errors(), phone.errors()
-    ok("a phone with the code joined and followed the night; one without it was turned away")
-
-    act("survey", action="new")
-    tv.goto(f"{server.base}/survey")
-    tv.wait_text("Press any button")
-    tv.key("Enter")
-    tv.wait_text("Players: scan this")
-    wait_for(lambda: (codes / "survey-buzz").exists(), "the buzzers' code")
-    phone.goto((codes / "survey-buzz").read_text())
     phone.wait_text("Which team are you on?")
     phone.click("document.querySelector('.buzz-pick')")
     tv.wait_text("1 phone")
     assert not phone.errors() and not tv.errors(), phone.errors() + tv.errors()
-    ok("the buzzer works from there too")
+    ok("a phone with the code buzzes from there; one without it was turned away")
 
 
 if __name__ == "__main__":

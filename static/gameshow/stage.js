@@ -14,7 +14,7 @@
 import { Live } from "/static/shared/live.js";
 import { dialogOpen } from "/static/shared/ask.js";
 import { setServerPads } from "/static/shared/controllers.js";
-import { backToNight, followNight, fromNight, NIGHT_TITLE_MS } from "/static/shared/from_night.js";
+import { backToShelf, followShelf, fromShelf, SHELF_TITLE_MS } from "/static/shared/from_shelf.js";
 import { post } from "/static/shared/post.js";
 import { toast } from "/static/shared/toast.js";
 import { setupGamepads, closeLobby, gameStarts, pickTeams, refreshPicker, rememberTeams } from "/static/gameshow/gamepad.js";
@@ -47,7 +47,7 @@ export function putOn(what) {
       if (msg.type === "pads") setServerPads(msg.pads);
       if (msg.type === "phones") phones(msg);
       if (msg.type === "state") {
-        followNight(msg.state, show.name, live);
+        followShelf(msg.state, show.name, live);
         newState(msg.state[show.name]);
       }
     },
@@ -55,7 +55,7 @@ export function putOn(what) {
   });
   live.start();
   showTitle(show.title);
-  if (fromNight) setTimeout(dismissTitle, NIGHT_TITLE_MS);
+  if (fromShelf) setTimeout(dismissTitle, SHELF_TITLE_MS);
   fetch("/api/info", { cache: "no-store" }).then((r) => r.json()).then((info) => { canQuit = info.can_quit; }).catch(() => {});
   setupGamepads(controllers());
   document.addEventListener("keydown", (e) => {    // also how USB arcade buttons that type a key work
@@ -114,9 +114,9 @@ const controllers = () => ({
   },
   judgeOn,
   onChangeJudge: () => live.send({ type: "change_judge" }),
-  canQuit: () => canQuit || fromNight,
+  canQuit: () => canQuit || fromShelf,
   onQuit: async () => {
-    if (fromNight) return backToNight();
+    if (fromShelf) return backToShelf();
     toast("Closing Game Master…", 10000);
     await post("/api/quit").catch(() => {});
   },

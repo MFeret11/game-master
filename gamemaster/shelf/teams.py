@@ -10,7 +10,7 @@ from ..party import ActionError, clean_name
 RED, BLUE = "red", "blue"
 OTHER = {RED: BLUE, BLUE: RED}
 NAME_MAX = 14            # letters: what fits on the TV
-DEALS = 100              # tries at a round where nobody is in the same match twice
+DEALS = 100              # tries at a round where everyone faces someone new
 
 
 def find(tonight: dict, player_id: str) -> dict:
@@ -89,28 +89,35 @@ def split(tonight: dict, rng: random.Random) -> list[list[str]]:
 
 def matchups(tonight: dict, sizes: list[int], rng: random.Random) -> list[dict]:
     """Who plays whom in a split round, for matches of these sizes, which add up to the bigger team:
-    [{"red": [ids], "blue": [ids]}, ...]. Rivals always face each other, in a 1v1 or across a bigger match.
+    [{"red": [ids], "blue": [ids]}, ...]. As far as it can be done, everyone faces someone new: not a
+    rival (that's only for making the teams), and nobody they've played already.
     Someone on a smaller team plays twice, and it's whoever has done that the least so far."""
     left = {color: [p["id"] for p in team(tonight, color)] for color in (RED, BLUE)}
     if not left[RED] or not left[BLUE]:
         return [{RED: [], BLUE: []} for _ in sizes]
     few, many = sorted(left, key=lambda color: len(left[color]))
     again = sorted(left[few], key=lambda player: (tonight["twice"].count(player), rng.random()))
-    couples = [(p["id"], p["rival"]) for p in team(tonight, RED) if p["rival"] in left[BLUE]]
-    for red, blue in couples:
-        left[RED].remove(red)
-        left[BLUE].remove(blue)
     left[few] += [again[i % len(again)] for i in range(len(left[many]) - len(left[few]))]
-    rng.shuffle(left[RED])
-    couples += zip(left[RED], left[BLUE])
+    old = {tuple(pair) for pair in tonight["met"]} | {(p["id"], p["rival"]) for p in team(tonight, RED)}
+    best, least = [], None
     for _ in range(DEALS):
-        rng.shuffle(couples)
-        deal = iter(couples)
-        matches = [[next(deal) for _ in range(size)] for size in sizes]
-        if all(len(set(side)) == len(side) for match in matches for side in zip(*match)):
+        for side in left.values():
+            rng.shuffle(side)
+        red, blue = iter(left[RED]), iter(left[BLUE])
+        deal = [{RED: [next(red) for _ in range(size)], BLUE: [next(blue) for _ in range(size)]} for size in sizes]
+        doubled = sum(len(side) - len(set(side)) for match in deal for side in match.values())
+        wrong = (doubled, sum(pair in old for match in deal for pair in faced(match)))
+        if least is None or wrong < least:
+            best, least = deal, wrong
+        if not any(wrong):
             break
-    # Very uneven teams can't avoid it: then that side is a person short.
-    return [{RED: list(dict.fromkeys(red)), BLUE: list(dict.fromkeys(blue))} for red, blue in (zip(*match) for match in matches)]
+    # Very uneven teams can't avoid someone being in a match twice: then that side is a person short.
+    return [{color: list(dict.fromkeys(match[color])) for color in (RED, BLUE)} for match in best]
+
+
+def faced(match: dict) -> list[tuple[str, str]]:
+    """Everyone in a match who played against each other, as (red, blue)."""
+    return [(red, blue) for red in match[RED] for blue in match[BLUE]]
 
 
 def played_twice(games: list[dict]) -> list[str]:

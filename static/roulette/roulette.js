@@ -32,7 +32,7 @@
 
 import { controllerCount, setServerPads } from "/static/shared/controllers.js";
 import { Live } from "/static/shared/live.js";
-import { backToNight, followNight, fromNight } from "/static/shared/from_night.js";
+import { backToShelf, followShelf, fromShelf } from "/static/shared/from_shelf.js";
 import { post } from "/static/shared/post.js";
 import { sounds } from "/static/shared/sounds.js";
 import { toast } from "/static/shared/toast.js";
@@ -227,7 +227,7 @@ async function play() {
   draw();                             // the starting card, until the game's window covers it
   sounds.lockIn();
   try {
-    if (fromNight) await backToNight();   // after the game, the console comes back to the night's board
+    if (fromShelf) await backToShelf();   // after the game, the console comes back to the shelf
     const ask = () => post("/api/roulette/play",
       { category: game.cat, game: game.index, version: one === game ? null : one.index, format: machine.format });
     let answer = await ask();
@@ -281,7 +281,7 @@ function backOrQuit() {
 }
 
 async function quit() {
-  if (fromNight) return backToNight();
+  if (fromShelf) return backToShelf();
   toast("Closing Game Master…", 10000);
   await post("/api/quit").catch(() => {});
 }
@@ -341,7 +341,7 @@ const live = new Live({
       // Still starting? Then the game never came up: this page starts over behind one that does.
       if (machine.starting) notStarted(`${chosen().name} didn't start. Try it again, or pick another.`);
     }
-    if (msg.type === "state" && !machine.starting) followNight(msg.state, "roulette", live);
+    if (msg.type === "state" && !machine.starting) followShelf(msg.state, "roulette", live);
     if (msg.type === "pads") setServerPads(msg.pads);
   },
 });

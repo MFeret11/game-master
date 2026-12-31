@@ -22,6 +22,7 @@ UNDO_MAX = 50
 PER_SIDE_MAX = 20
 PLAYERS_MAX = 40
 SCORE_MAX = 99
+SEASON_WINS = 4           # best of seven: the first team to win this many rounds takes the season
 SCENES = ("shelf", "teams", "supplies")
 # How long the TV's shows take. The tablet doesn't give anything away before they're over.
 DRAW_SECONDS = 3.2
@@ -36,8 +37,10 @@ def fresh() -> dict:
         "players": [],        # {"id", "name", "rival": an id or None, "team": "red", "blue" or None}
         "reveal": None,       # the split, for the TV to show: {"start": time, "order": [[red, blue], [someone alone]]}
         "off": [],            # games left off tonight's shelf
+        "picked": [],         # games someone asked for: drawn before the others
         "played": [],
         "twice": [],          # who has played twice in a split round, because their team is smaller: an id for each time
+        "met": [],            # who has played whom in a split round: [red, blue] ids
         # Only what someone felt like tapping in. Nothing asks for it, and nothing waits for it.
         "score": {"red": 0, "blue": 0},       # rounds won
         "wins": [],           # matches won: {"winners": [ids], "losers": [ids]}
@@ -79,8 +82,20 @@ def view(conn: sqlite3.Connection, party_id: int, games: list[dict], problem: st
     last = conn.execute("SELECT label FROM shelf_undo WHERE party_id = ? ORDER BY id DESC LIMIT 1", (party_id,)).fetchone()
     left = [g for g in games if g["name"] not in {*tonight["off"], *tonight["played"]}]
     counts = {size: len(draw.pool(left, size, gone=set())) for size in (ROOM, *SIZES, "finale")}
-    return {**tonight, "games": games, "left": counts, "problem": problem, "undo": last["label"] if last else None,
+    return {**tonight, "points": points(tonight), "season_won": season_won(tonight), "games": games, "left": counts, "problem": problem, "undo": last["label"] if last else None,
             "now": clock.now(), "draw_seconds": DRAW_SECONDS, "pair_seconds": PAIR_SECONDS, "call_seconds": CALL_SECONDS}
+
+
+def points(tonight: dict) -> dict[str, int]:
+    """Everyone's total, from what was written down: one for each round their team won, one for each match of their own."""
+    return {p["id"]: tonight["score"].get(p["team"], 0) + sum(p["id"] in win["winners"] for win in tonight["wins"])
+            for p in tonight["players"]}
+
+
+def season_won(tonight: dict) -> str | None:
+    """The team that has won enough rounds, if it's being written down. Nothing stops there: it's only said on the screens."""
+    red, blue = tonight["score"]["red"], tonight["score"]["blue"]
+    return None if max(red, blue) < SEASON_WINS or red == blue else "red" if red > blue else "blue"
 
 
 # The players and the teams ------------------------------------------------------------
@@ -141,6 +156,15 @@ def show(tonight, scene=""):
 def leave_off(tonight, game="", on=True):
     """on: leave it off tonight's shelf. Otherwise put it back."""
     tonight["off"] = [g for g in tonight["off"] if g != game] + ([game] if on else [])
+    if on:
+        tonight["picked"] = [g for g in tonight["picked"] if g != game]
+
+
+def pick(tonight, game="", on=True):
+    """Someone wants to play this one: it's drawn before the ones nobody picked. on=False: never mind."""
+    tonight["picked"] = [g for g in tonight["picked"] if g != game] + ([game] if on else [])
+    if on:
+        tonight["off"] = [g for g in tonight["off"] if g != game]
 
 
 def play_again(tonight, game=""):
@@ -167,7 +191,7 @@ def _bring_out(tonight: dict, kind: str, games: list[dict], judges: bool = True,
 
 
 def draw_room(tonight, games):
-    _bring_out(tonight, "room", [{"name": draw.one(games, ROOM, rng, gone=_gone(tonight)), "size": ROOM}])
+    _bring_out(tonight, "room", [{"name": draw.one(games, ROOM, rng, gone=_gone(tonight), picked=tonight["picked"]), "size": ROOM}])
 
 
 def draw_split(tonight, games, per_side=0, judges=True):
@@ -176,7 +200,7 @@ def draw_split(tonight, games, per_side=0, judges=True):
     per_side = per_side or team_size
     if not 1 <= per_side <= PER_SIDE_MAX:
         raise ActionError("How many on a side?", "no_size")
-    out = draw.split(games, per_side, rng, gone=_gone(tonight), judges=judges)
+    out = draw.split(games, per_side, rng, gone=_gone(tonight), judges=judges, picked=tonight["picked"])
     calls = 0
     if per_side == team_size:
         for game, who in zip(out, teams.matchups(tonight, [int(game["size"][0]) for game in out], rng)):
@@ -186,7 +210,7 @@ def draw_split(tonight, games, per_side=0, judges=True):
 
 
 def draw_finale(tonight, games):
-    _bring_out(tonight, "finale", draw.finale(games, rng, gone=_gone(tonight)))
+    _bring_out(tonight, "finale", draw.finale(games, rng, gone=_gone(tonight), picked=tonight["picked"]))
 
 
 def pick_up(tonight, games, game=""):
@@ -209,9 +233,9 @@ def swap(tonight, games, game=""):
         raise ActionError("That game isn't out.", "no_game")
     size, gone = out["games"][at]["size"], _gone(tonight) | {g["name"] for g in out["games"]}
     try:
-        new = draw.one(games, size, rng, gone=gone | set(out["passed"]), judges=out["judges"])
+        new = draw.one(games, size, rng, gone=gone | set(out["passed"]), judges=out["judges"], picked=tonight["picked"])
     except draw.NoGame:                                 # everything has been turned down once: start over
-        new = draw.one(games, size, rng, gone=gone, judges=out["judges"])
+        new = draw.one(games, size, rng, gone=gone, judges=out["judges"], picked=tonight["picked"])
         out["passed"] = []
     out["passed"].append(game)
     out["games"][at] = {**out["games"][at], "name": new, "won": None}       # the same people play it
@@ -257,7 +281,7 @@ def put_back(tonight):
 
 
 def played(tonight, won=None):
-    """They've been played: off the shelf. A split round's all together; of the finale's, only the one that was picked.
+    """They've been played: off the shelf. A split round's all together; of the playoffs', only the one that was picked.
     won: the team that won the round, if someone wants it written down."""
     if won and (won not in teams.OTHER or tonight["draw"]["kind"] == "finale"):
         raise ActionError("Only Red or Blue can win a round.", "no_team")
@@ -267,6 +291,7 @@ def played(tonight, won=None):
             raise ActionError("Which one did you play? Open it first.", "none_picked")
         names = [tonight["held"]]
     tonight["twice"] += teams.played_twice([{**NOBODY, **g} for g in tonight["draw"]["games"]])
+    tonight["met"] += [list(pair) for g in tonight["draw"]["games"] for pair in teams.faced({**NOBODY, **g})]
     tonight["wins"] += [{"winners": g[g["won"]], "losers": g[teams.OTHER[g["won"]]]} for g in tonight["draw"]["games"] if g.get("won")]
     if won:
         tonight["score"][won] += 1
@@ -311,6 +336,7 @@ ACTIONS = {
     "split_teams": (ANY, split_teams, "the teams"),
     "new_evening": (ANY, new_evening, "the new evening"),
     "leave_off": (ANY, leave_off, "a change to the shelf"),
+    "pick": (ANY, pick, "a change to the shelf"),
     "play_again": (ANY, play_again, "a change to the shelf"),
     "draw_room": (ANY, draw_room, "the draw"),
     "draw_split": (ANY, draw_split, "the draw"),
@@ -385,7 +411,7 @@ def rename_game(conn: sqlite3.Connection, party_id: int, old: str | None, new: s
     """The list changed: the evening goes by the new name. Also tells every screen, by being a new version."""
     tonight = load(conn, party_id)
     if old and old != new:
-        for key in ("off", "played"):
+        for key in ("off", "picked", "played"):
             tonight[key] = [new if g == old else g for g in tonight[key]]
         for game in (tonight["draw"] or {}).get("games", []):
             game["name"] = new if game["name"] == old else game["name"]
@@ -396,7 +422,7 @@ def rename_game(conn: sqlite3.Connection, party_id: int, old: str | None, new: s
 
 def forget_game(conn: sqlite3.Connection, party_id: int, name: str) -> None:
     tonight = load(conn, party_id)
-    for key in ("off", "played"):
+    for key in ("off", "picked", "played"):
         tonight[key] = [g for g in tonight[key] if g != name]
     if tonight["draw"] and any(g["name"] == name for g in tonight["draw"]["games"]):
         tonight.update(PUT_AWAY)

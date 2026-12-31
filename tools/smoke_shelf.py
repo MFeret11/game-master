@@ -1,5 +1,5 @@
 """An evening on the shelf in a browser, with the TV and the tablet: rivals, the split, a whole-room game,
-a split round, the finale, a new game, and the TV on its own with a controller.
+a split round, the playoffs, picking and adding games, and the TV on its own with a controller.
 
     uv run python tools/smoke_shelf.py [--half 1|2] [--shots folder] [path/to/chromium]
 
@@ -89,7 +89,7 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tv.wait_text("46 games left, 1 played")
         ok("a whole-room game: drawn, opened, played, and off the shelf")
 
-        tablet.wait_text("rivals against each other")
+        tablet.wait_text("someone new each time")
         tablet.tap("Split round")
         wait_for(lambda: tv.js("Boolean(document.querySelector('#call .lands'))"), "the first match to be called", 20)
         assert not (spills := tv.js(SPILLS)), f"a call: {spills}"
@@ -122,18 +122,28 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tv.wait_text("Red 1", "· 1")
         fits("the teams, with wins")
         picture(tv, "7-teams-won")
+        act("set_score", red=4, blue=2)
+        tv.wait_text("Red won the season", "tied for 2 spots", "A quick game settles a tie")
+        fits("the teams, once the season is won")
+        picture(tv, "7-season-won")
+        tablet.tap("People", exact=True)
+        tablet.wait_text("First to four takes the season")
+        picture(tablet, "7-tablet-points")
+        tablet.tap("Play", exact=True)
+        tablet.wait_text("Red won the season", "Time for the playoffs")
+        picture(tablet, "7-tablet-season-won")
         act("show", scene="shelf")
         ok("a split round: one was swapped, one opened, who won was tapped in, all played")
 
-        tablet.tap("Finale")
+        tablet.tap("Playoffs")
         tablet.wait_text("pick one", timeout=20)
-        tv.wait_text("The finale: pick one")
-        fits("the finale")
-        picture(tv, "8-finale")
+        tv.wait_text("Playoffs: pick one")
+        fits("the playoffs")
+        picture(tv, "8-playoffs")
         tablet.tap("Show it on the TV")
         tablet.tap("We played")
         tv.wait_text("Whole room")
-        ok("the finale: three to pick from, one played")
+        ok("the playoffs: three to pick from, one played")
 
     def the_rest() -> None:
         act("pick_up", game="Penny Stack")
@@ -151,6 +161,8 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         ok("a timer, and the supplies for the whole evening")
 
         tablet.tap("Games", exact=True)
+        tablet.tap("Pick", exact=True)
+        tablet.wait_text("♥ Picked")
         picture(tablet, "11-tablet-games")
         tablet.tap("Add a game")
         tablet.js("(() => { const el = document.getElementById('game-name'); el.value = 'Egg Drop'; el.dispatchEvent(new Event('input')); })()")
@@ -172,6 +184,19 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tv.press(0, A)
         wait_for(lambda: tv.js("Boolean(document.querySelector('.board'))"), "the call to be skipped", 1.5)
         ok("a button skips the calling")
+
+        # Two on each team: they're all in the playoffs, and nobody plays their own team first.
+        act("new_evening")
+        for name in NAMES[:4]:
+            act("add_player", name=name)
+        act("split_teams")
+        act("skip_show")
+        act("set_score", red=4, blue=1)
+        tv.wait_text("Semifinals:")
+        red = tv.js("[...document.querySelectorAll('.side-list.red p')].map((p) => p.textContent.split(' · ')[0])")
+        semis = tv.js("document.querySelector('.playoffs').textContent").split("Semifinals: ")[1].split(". The winners")[0].split(", ")
+        assert len(red) == 2 and all(sum(name in red for name in semi.split(" vs. ")) == 1 for semi in semis), semis
+        ok("the season won, and the semifinals with two from each team")
 
         # The TV on its own: nobody with a tablet or a phone.
         act("new_evening")

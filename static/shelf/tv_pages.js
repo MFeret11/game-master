@@ -2,6 +2,7 @@
 
 import { h } from "/static/shared/live.js";
 import { sounds } from "/static/shared/sounds.js";
+import { keepingPoints, playoffs, standings } from "/static/shelf/points.js";
 
 /** @typedef {import("/static/shared/types").Shelf} Shelf */
 
@@ -18,7 +19,7 @@ export function drawPage(page, shelf, seconds) {
   if (shelf.scene === "supplies") return put(page, `supplies ${JSON.stringify([shelf.games, shelf.off, shelf.played])}`, () => supplies(shelf));
   if (!shelf.players.some((p) => p.team)) return put(page, `rivals ${JSON.stringify(shelf.players)}`, () => rivals(shelf));
   const { order = [], start = 0 } = shelf.reveal || {}, turn = (seconds - start) / shelf.pair_seconds;
-  if (turn >= order.length) return put(page, `teams ${JSON.stringify([shelf.players, shelf.score, shelf.wins])}`, () => teams(shelf));
+  if (turn >= order.length) return put(page, `teams ${JSON.stringify([shelf.players, shelf.score, shelf.points])}`, () => teams(shelf));
   const at = Math.max(0, Math.floor(turn)), colored = turn - at >= COLORED_AT;
   put(page, `split ${start} ${at} ${colored}`, () => splitting(shelf, at, colored));
 }
@@ -35,7 +36,7 @@ function rivals({ players }) {
   const byId = Object.fromEntries(players.map((p) => [p.id, p]));
   const pairs = players.filter((p) => p.rival && p.id < p.rival), alone = players.filter((p) => !p.rival);
   return [h("h2", {}, "Find your rival"),
-    h("div", {}, "Who here is your closest match? Tell whoever has the tablet. You'll be on opposite teams."),
+    h("div", {}, "Who here is about as good as you? Tell whoever has the tablet. You'll be on opposite teams. No rival? You're drawn at random."),
     scaled(h("div", { class: "pairs" },
       ...pairs.map((p) => h("div", {}, p.name, h("i", {}, "  vs.  "), byId[p.rival].name)),
       ...alone.map((p) => h("div", { class: "alone" }, p.name))), Math.min(1.3, Math.sqrt(FITS / Math.max(1, players.length))))];
@@ -47,11 +48,12 @@ function list(color, names, longest = names.length, rounds = 0) {
   el.style.setProperty("--name", String(Math.min(NAME_SIZE, ROOM_FOR_NAMES / longest / 1.25)));
   return el;
 }
-function teams({ players, score, wins }) {
-  const won = (p) => wins.filter((win) => win.winners.includes(p.id)).length;       // only what was written down
-  const [red, blue] = ["red", "blue"].map((color) => players.filter((p) => p.team === color).map((p) => (won(p) ? `${p.name} · ${won(p)}` : p.name)));
+function teams(/** @type {Shelf} */ shelf) {
+  const { players, score, points, season_won: champs } = shelf, counting = keepingPoints(shelf);       // only what was written down
+  const [red, blue] = ["red", "blue"].map((color) => standings(shelf, players.filter((p) => p.team === color)).map((p) => (counting ? `${p.name} · ${points[p.id]}` : p.name)));
   const longest = Math.max(red.length, blue.length);
-  return [h("div", { class: "sides done" }, list("red", red, longest, score.red), list("blue", blue, longest, score.blue))];
+  return [h("div", { class: "sides done" }, list("red", red, longest, score.red), list("blue", blue, longest, score.blue)),
+    ...(champs ? [h("div", { class: "playoffs" }, `${champs === "red" ? "Red" : "Blue"} won the season. ${playoffs(shelf)}`)] : [])];
 }
 
 /** One pair at a time: first the two rivals, then who's Red and who's Blue. */

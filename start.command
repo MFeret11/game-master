@@ -25,11 +25,11 @@ if [ ! -f data/clues.db ]; then
   uv run --no-dev --frozen python -m gamemaster.peril || echo "Skipped the clue download. Peril will try again when you make a board."
 fi
 
-# Open the night once the server is up.
+# Open the shelf once the server is up.
 (
   for _ in $(seq 1 60); do
     if curl -s "http://localhost:$PORT/api/info" >/dev/null 2>&1; then
-      open "http://localhost:$PORT/tv"
+      open "http://localhost:$PORT/shelf"
       exit 0
     fi
     sleep 1

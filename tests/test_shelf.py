@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from gamemaster import clock, party, shelf
 from gamemaster.app import create_app
 from gamemaster.db import connect
-from gamemaster.shelf import draw, games, tonight
+from gamemaster.shelf import draw, games, teams, tonight
 from test_types import check
 
 STARTER = Path(__file__).resolve().parent.parent / "games" / "shelf.yaml"
@@ -141,7 +141,7 @@ def sides(match):
     return set(match["red"]), set(match["blue"])
 
 
-def test_a_split_round_matches_everyone_up_rivals_against_each_other(evening):
+def test_a_split_round_matches_everyone_up_and_rivals_only_make_the_teams(evening):
     pairs = [("Sam", "Jordan"), ("Alex", "Casey"), ("Morgan", "Taylor")]
     for one, other in pairs:
         evening.tap("rivals", player=evening.id(one), other=evening.id(other))
@@ -157,7 +157,18 @@ def test_a_split_round_matches_everyone_up_rivals_against_each_other(evening):
         assert everyone == {p for m in matches for p in m["red"] + m["blue"]}
         for pair in pairs:
             ids = {evening.id(name) for name in pair}
-            assert any(ids <= red | blue for red, blue in map(sides, matches))
+            assert len(matches) == 1 or not any(ids <= red | blue for red, blue in map(sides, matches))
+
+
+def test_everyone_faces_someone_new_each_round():
+    seen, rng = [], random.Random(5)
+    people = [{"id": f"{c}{i}", "name": f"{c}{i}", "rival": None, "team": c} for c in ("red", "blue") for i in range(5)]
+    evening = {**tonight.fresh(), "players": people}
+    for _ in range(3):
+        for match in teams.matchups(evening, [1] * 5, rng):
+            seen += teams.faced(match)
+            evening["met"] += [list(pair) for pair in teams.faced(match)]
+    assert len(seen) == len(set(seen)) == 15
 
 
 def test_a_different_person_plays_twice_each_round(evening):
@@ -221,6 +232,25 @@ def test_a_round_can_be_written_down_with_the_tap_that_ends_it(evening):
     evening.tap("pick_up", game=evening.now["draw"]["games"][0]["name"])
     with pytest.raises(party.ActionError):
         evening.tap("played", won="red")
+
+
+def test_a_team_win_and_a_match_of_your_own_are_a_point_each(evening):
+    evening.tap("split_teams")
+    evening.tap("draw_room")
+    evening.tap("played", won="red")
+    match = evening.tap("draw_split")["draw"]["games"][0]
+    evening.tap("match_won", game=match["name"], team="blue")
+    points = evening.tap("played", won="red")["points"]
+    for player in evening.now["players"]:
+        assert points[player["id"]] == (2 if player["team"] == "red" else 0) + (player["id"] in match["blue"])
+
+
+def test_the_first_team_to_four_wins_the_season(evening):
+    evening.tap("split_teams")
+    assert evening.tap("set_score", red=3, blue=3)["season_won"] is None
+    evening.tap("draw_room")
+    assert evening.tap("played", won="blue")["season_won"] == "blue"
+    assert evening.tap("draw_room")["held"]                            # and nothing stops them from playing on
 
 
 def test_only_the_matches_someone_tapped_are_written_down(evening):
@@ -298,6 +328,39 @@ def test_the_timer(evening, monkeypatch):
     evening.tap("pick_up", game="Coin Flip")
     with pytest.raises(party.ActionError, match="no timer"):
         evening.tap("start_clock")
+
+
+def test_picked_games_are_drawn_first(evening):
+    room = [g["name"] for g in draw.pool(GAMES, "room", gone=set())]
+    for name in room[2:4]:
+        evening.tap("pick", game=name)
+    drawn = []
+    for _ in range(3):
+        drawn.append(evening.tap("draw_room")["held"])
+        evening.tap("played")
+    assert set(drawn[:2]) == set(room[2:4]) and drawn[2] not in room[2:4]       # then the rest
+    evening.tap("split_teams")
+    small = [g["name"] for g in draw.pool(GAMES, "1v1", gone=set())]
+    evening.tap("pick", game=small[7])
+    evening.tap("pick", game=small[7], on=False)
+    assert small[7] not in evening.now["picked"]
+
+
+def test_a_picked_game_is_on_the_shelf_and_one_left_off_isnt_picked(evening):
+    evening.tap("leave_off", game="Flip Cup")
+    now = evening.tap("pick", game="Flip Cup")
+    assert now["picked"] == ["Flip Cup"] and now["off"] == []
+    now = evening.tap("leave_off", game="Flip Cup")
+    assert now["picked"] == [] and now["off"] == ["Flip Cup"]
+
+
+def test_the_playoffs_fall_back_on_other_one_on_ones(evening):
+    """Their own games first. When those run out, any 1v1 that doesn't need a judge."""
+    few = [games.check({"name": "Kept", "who": ["1v1"], "finale": True}), games.check({"name": "Plain", "who": ["1v1"]}),
+           games.check({"name": "Judged", "who": ["1v1"], "judged": True}), games.check({"name": "Room", "who": ["room"]})]
+    assert [g["name"] for g in draw.finale(few, random.Random(1), gone=set())] == ["Kept", "Plain"]
+    with pytest.raises(draw.NoGame, match="playoff"):
+        draw.finale(few, random.Random(1), gone={"Kept", "Plain"})
 
 
 def test_left_off_tonight(evening):
@@ -404,7 +467,7 @@ def test_the_score_gets_through_from_a_page(client):
 def test_the_shelf_is_what_the_pages_are_told(evening):
     """static/shared/types.d.ts, held against a whole evening."""
     check(evening.now, "Shelf")
-    for action, args in (("rivals", {"player": evening.id("Sam"), "other": evening.id("Alex")}), ("split_teams", {}), ("draw_room", {}),
+    for action, args in (("rivals", {"player": evening.id("Sam"), "other": evening.id("Alex")}), ("pick", {"game": "Flip Cup"}), ("split_teams", {}), ("draw_room", {}),
                          ("swap", {"game": None}), ("start_clock", {}), ("played", {"won": "red"}), ("draw_split", {"judges": False}),
                          ("match_won", {"team": "blue"}), ("played", {}),
                          ("draw_finale", {}), ("put_back", {}), ("pick_up", {"game": "Peril"}), ("play", {}), ("undo", {})):

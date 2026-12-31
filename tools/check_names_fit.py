@@ -1,5 +1,5 @@
-"""Do team names as long as the app allows fit everywhere? Peril with two, three and six teams,
-Household Quarrel, and Game Night's teams, on the TV, the judge's phone and a player's phone.
+"""Do team names as long as the app allows fit everywhere? Peril with two, three and six teams
+and Household Quarrel, on the TV, the judge's phone and a player's phone.
 
 Usage:  uv run python tools/check_names_fit.py [--only peril2] [--shots folder] [path/to/chromium]
 Peril needs data/clues.db, like tools/smoke_gamepad.py.
@@ -149,35 +149,8 @@ def quarrel(check: Check) -> None:
     check.look("quarrel-8-winner", wait=5)
 
 
-def night(check: Check) -> None:
-    act = lambda *a, **k: check.act("night", *a, **k)  # noqa: E731
-    check.tv.goto(f"{check.base}/tv")
-    check.judge.goto(f"{check.base}/")
-    for i in range(12):
-        act("add_player", name=f"Wilhelmina{i:02}")
-    act("plan")
-    act("count_teams", count=4)
-    act("captains")
-    act("drawn")
-    act("draft_rest")
-    for team in range(4):
-        act("name_team", team=team, name=NAMES[team])
-    check.tv.wait_text("Teams are set")
-    check.phone.goto(f"{check.base}/me")                 # a guest on the team with the longest name
-    check.phone.wait_text("Who are you?")
-    check.phone.tap("Wilhelmina02")
-    check.phone.wait_text("You're on")
-    check.look("night-1-teams")
-    act("start")
-    act("choose_group", name="Charades")
-    check.tv.wait_text("Charades")
-    check.look("night-2-group", wait=0.8)
-    act("side_won", side=1)
-    check.look("night-3-break", wait=4)               # once the winner's band has gone
-
-
 PARTS = {"peril2": lambda check: peril(check, 2), "peril3": lambda check: peril(check, 3), "peril6": lambda check: peril(check, 6),
-         "quarrel": quarrel, "night": night}
+         "quarrel": quarrel}
 
 
 def main() -> int:

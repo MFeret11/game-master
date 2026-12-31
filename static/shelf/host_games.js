@@ -22,18 +22,20 @@ function edit(game) {
 
 export function games() {
   if (form) return editing();
-  const { games: all, off, played } = tablet.shelf;
+  const { games: all, off, picked, played } = tablet.shelf;
   const has = (test) => all.filter(test).length;
   const sizes = WHO.map((w) => `${has((g) => !g.finale && g.who.includes(w))} ${w === "room" ? "whole-room" : w}`).join(", ");
   const blank = has((g) => !g.needs);
   return [
     btn("Add a game", () => edit(), "big main"),
-    h("p", { class: "quiet" }, `${all.length} games: ${sizes}, and ${has((g) => g.finale)} kept for the finale.${blank ? ` ${blank} still need their supplies filled in.` : ""}`),
+    h("p", { class: "quiet" }, `${all.length} games: ${sizes}, and ${has((g) => g.finale)} kept for the playoffs.${blank ? ` ${blank} still need their supplies filled in.` : ""}`),
+    h("p", {}, "Tap Pick on what you'd like to play. The TV draws the picked games first."),
     h("div", {}, ...[...all].sort((a, b) => a.name.localeCompare(b.name)).map((game) => {
-      const left = off.includes(game.name), done = played.includes(game.name);
-      const about = [game.finale ? "Finale" : game.who.map((w) => SIZE_WORDS[w]).join(", "), game.judged && "judged", game.seconds && minutes(game.seconds), done ? "played" : left && "not tonight"];
+      const left = off.includes(game.name), done = played.includes(game.name), wanted = picked.includes(game.name);
+      const about = [game.finale ? "Playoffs" : game.who.map((w) => SIZE_WORDS[w]).join(", "), game.judged && "judged", game.seconds && minutes(game.seconds), done ? "played" : left && "not tonight"];
       return h("div", { class: `game ${left || done ? "gone" : ""}` },
         h("button", { class: "open", type: "button", onclick: () => edit(game) }, h("b", {}, game.name), h("span", {}, about.filter(Boolean).join(" · "))),
+        !done && btn(wanted ? "♥ Picked" : "Pick", () => send("pick", { game: game.name, on: !wanted }), "", { "aria-pressed": String(wanted) }),
         done ? btn("Play again", () => send("play_again", { game: game.name })) : btn(left ? "Put on the shelf" : "Not tonight", () => send("leave_off", { game: game.name, on: !left })));
     })),
   ];
@@ -59,8 +61,8 @@ function editing() {
     h("h3", {}, "Timer"),
     h("div", { class: "line" }, ...timers.map((s) => btn(s ? minutes(s) : "None", flip(() => { form.seconds = s; }), "", chosen(form.seconds === s)))),
     h("div", { class: "line" }, btn("Someone has to judge it", flip(() => { form.judged = !form.judged; }), "", chosen(form.judged)),
-      btn("Keep it for the finale", flip(() => { form.finale = !form.finale; }), "", chosen(form.finale))),
-    form.finale && h("p", { class: "quiet" }, "In the finale everyone plays for themselves, at the same time. It won't be drawn before that."),
+      btn("Keep it for the playoffs", flip(() => { form.finale = !form.finale; }), "", chosen(form.finale))),
+    form.finale && h("p", { class: "quiet" }, "The playoffs are one-on-one, so it needs a clear winner. It won't be drawn before that."),
     h("div", { class: "line" }, btn("Save", save, "big main grow"), btn("Never mind", flip(() => { form = null; }), "big")),
     form.was && shelf.games.length > 1 && btn("Remove this game", remove, "ghost"),
   ];

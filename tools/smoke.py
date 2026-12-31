@@ -1,7 +1,7 @@
 """What the browser tests and the art tools share: a server on a spare port with a throwaway
 data folder, and just enough of the Chrome DevTools Protocol to drive pages in headless Chromium.
 
-The tests: smoke_night.py, smoke_survey.py, smoke_gamepad.py and smoke_cabinet.py. They need
+The tests: smoke_shelf.py, smoke_internet.py, smoke_survey.py, smoke_gamepad.py and smoke_cabinet.py. They need
 Chromium (or Chrome) installed, so they aren't part of `pytest`.
 """
 

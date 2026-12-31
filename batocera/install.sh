@@ -14,8 +14,8 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 GM_HOME=/userdata/gamemaster
 ROMS=/userdata/roms/gmparty
 ES_CONFIGS=/userdata/system/configs/emulationstation
-GAMES=("Game Master Shelf" "Game Master Game Night" "Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
-OLD_GAMES=("Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown" "Game Master Challenge Roulette" "Game Master Challenge Casino")   # earlier names, removed on update
+GAMES=("Game Master Shelf" "Game Master Peril" "Game Master Household Quarrel" "Game Master Cabinet of Challenge")
+OLD_GAMES=("Game Master Game Night" "Game Master Trivia" "Game Master Jeopardy" "Game Master Survey Showdown" "Game Master Challenge Roulette" "Game Master Challenge Casino")   # earlier names, removed on update
 THEMES=/userdata/themes
 
 echo "Copying the app..."
@@ -54,14 +54,14 @@ grep -q "^gmparty.emulator=" "$CONF" || printf 'gmparty.emulator=sh\ngmparty.cor
 grep -q "^gmparty.bezel=" "$CONF" || echo "gmparty.bezel=none" >> "$CONF"
 mkdir -p "$ROMS/images"
 for game in "${OLD_GAMES[@]}"; do rm -f "$ROMS/$game.sh" "$ROMS/$game.sh.keys"; done
-rm -f "$ROMS/images/trivia.png" "$ROMS"/images/jeopardy-*.png "$ROMS"/images/survey-*.png
+rm -f "$ROMS/images/trivia.png" "$ROMS"/images/jeopardy-*.png "$ROMS"/images/survey-*.png "$ROMS"/images/night-*.png
 for game in "${GAMES[@]}"; do
   cp "$REPO/batocera/launch.sh" "$ROMS/$game.sh"
   chmod +x "$ROMS/$game.sh"
   rm -f "$ROMS/$game.sh.keys"   # Hotkey + Start stays as the emergency exit
 done
 cp "$REPO/batocera/gamelist.xml" "$ROMS/gamelist.xml"
-# Spotify's own menu entry, to log in the first time, or for music without the night.
+# Spotify's own menu entry, to log in the first time, or for music without the shelf.
 if flatpak info com.spotify.Client >/dev/null 2>&1; then
   cp "$REPO/batocera/Spotify.sh" /userdata/roms/ports/Spotify.sh
   chmod +x /userdata/roms/ports/Spotify.sh

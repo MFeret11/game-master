@@ -6,6 +6,7 @@ import { ask, dialogOpen } from "/static/shared/ask.js";
 import { readControllers, setServerPads } from "/static/shared/controllers.js";
 import { dialogPress } from "/static/shared/dialog_pad.js";
 import { Live, h } from "/static/shared/live.js";
+import { MUSIC, musicAgain, setMusic } from "/static/shared/playlist.js";
 import { post } from "/static/shared/post.js";
 import { sounds } from "/static/shared/sounds.js";
 import { toast } from "/static/shared/toast.js";
@@ -106,7 +107,7 @@ function drawRow() {
   choices.clear();
   if (!many) return row.replaceChildren();
   row.classList.toggle("still", again);
-  const title = h("h2", {}, out.kind === "finale" ? "The finale: pick one" : `Split round: ${out.games.length} ${out.games.length > 1 ? "games" : "game"}`);
+  const title = h("h2", {}, out.kind === "finale" ? "Playoffs: pick one" : `Split round: ${out.games.length} ${out.games.length > 1 ? "games" : "game"}`);
   if (hasNames(out)) {
     return row.replaceChildren(title, board(shelf, (name, box) => {
       box.addEventListener("click", () => send("pick_up", { game: name }));
@@ -276,7 +277,7 @@ function buttons() {
     return [["To the shelf", () => send("show", { scene: "shelf" }), "back"],
       scene === "teams" && shelf.players.length > 1 && !shelf.players.some((p) => p.team) && ["Split the rivals", () => send("split_teams")]];
   }
-  return [["Whole room", () => send("draw_room")], ["Split round", splitRound], ["Finale", () => send("draw_finale")],
+  return [["Whole room", () => send("draw_room")], ["Split round", splitRound], ["Playoffs", () => send("draw_finale")],
     ["Teams", () => send("show", { scene: "teams" })], ["Supplies", () => send("show", { scene: "supplies" })]];
 }
 
@@ -360,15 +361,18 @@ readControllers({ press: (_, button) => press(button) });
 
 // ---------------------------------------------------------------------------------------------------
 
-new Live({
+const live = new Live({
   onMessage: (msg) => {
+    if (msg.type === "hello") musicAgain(live);
     if (msg.type === "pads") return setServerPads(msg.pads);
     if (msg.type !== "state") return;
     shelf = msg.state.shelf;
     ahead = shelf.now - Date.now() / 1000;
+    setMusic(live, MUSIC.full);              // one of our own games may have turned it down
     catchUp();
   },
   onStatus: (status) => $("banner").classList.toggle("show", status === "offline"),
-}).start();
+});
+live.start();
 setInterval(tick, 100);
 fetch("/api/info").then((r) => r.json()).then((info) => { canQuit = info.can_quit; }).catch(() => {});

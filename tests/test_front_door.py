@@ -17,7 +17,7 @@ from gamemaster.front_door import COOKIE, OPEN, FrontDoor
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_QUIT_FILE", str(tmp_path / "quit"))      # as on the console, where this machine is trusted
     with TestClient(create_app(data_dir=tmp_path, port=8765), client=("127.0.0.1", 1)) as client:
-        client.get("/tv")
+        client.get("/survey")
         yield client
 
 
@@ -32,7 +32,7 @@ def visitor(door):
 
 def guest(door):
     phone = visitor(door)
-    assert phone.get(door.path("me")).headers["location"] == "/me"
+    assert phone.get(door.path("buzz")).headers["location"] == "/buzz"
     return phone
 
 
@@ -43,27 +43,25 @@ def listen(phone):
 
 def test_without_the_code_nothing_opens(door):
     phone = visitor(door)
-    for path in ("/", "/me", "/buzz", "/judge", "/tv", "/static/shared/live.js", "/api/info", "/qr.svg", "/join/", "/join/wrong"):
+    for path in ("/", "/buzz", "/judge", "/shelf", "/static/shared/live.js", "/api/info", "/qr.svg", "/join/", "/join/wrong"):
         assert phone.get(path).status_code == 403, path
-    assert phone.post("/api/night/me", json={"action": "join", "name": "Sam"}).status_code == 403
+    assert phone.post("/api/problem", json={"what": "x"}).status_code == 403
     with pytest.raises(WebSocketDisconnect), phone.websocket_connect("/ws") as ws:
         ws.receive_json()
     phone.cookies.set(COOKIE, "wrong")
-    assert phone.get("/me").status_code == 403
+    assert phone.get("/buzz").status_code == 403
 
 
-def test_the_code_opens_the_guests_pages(door, home):
+def test_the_code_opens_the_buzzers(door, home):
     phone = guest(door)
-    assert "/static/night/me.js" in phone.get("/me").text
-    assert phone.get("/static/night/me.js").status_code == 200
-    assert phone.post("/api/night/me", json={"action": "join", "name": "Sam"}).status_code == 200
+    assert "/static/buzz/buzz.js" in phone.get("/buzz?game=survey").text
+    assert phone.get("/static/buzz/buzz.js").status_code == 200
     with listen(phone) as ws:
-        while (message := ws.receive_json())["type"] != "state":
+        while ws.receive_json()["type"] != "state":
             pass
-    assert [p["name"] for p in message["state"]["night"]["players"]] == ["Sam"]
     assert phone.get(door.path("survey-buzz")).headers["location"] == "/buzz?game=survey"
-    assert phone.get(door.path("judge")).headers["location"] == "/me"
-    cookie = visitor(door).get(door.path("me")).headers["set-cookie"].lower()
+    assert phone.get(door.path("judge")).headers["location"] == "/buzz"
+    cookie = visitor(door).get(door.path("buzz")).headers["set-cookie"].lower()
     assert "secure" in cookie and "httponly" in cookie and "samesite=lax" in cookie
 
 
@@ -77,9 +75,9 @@ def test_a_guest_can_reach_nothing_else(door, home, tmp_path):
             assert phone.request(method, route.path, json={"action": "undo"}).status_code == 403, f"{method} {route.path}"
             tried += 1
     assert tried > 20 and not (tmp_path / "quit").exists()
-    for sneaky in ("/static/../api/info", "/static/%2e%2e/api/info", "//judge", "/me/../judge"):
+    for sneaky in ("/static/../api/info", "/static/%2e%2e/api/info", "//judge", "/buzz/../judge"):
         assert phone.get(sneaky).status_code in (403, 404), sneaky
-    assert phone.post("/api/night/me", content=b"x" * 20_000).status_code == 413
+    assert phone.post("/api/problem", content=b"x" * 20_000).status_code == 413
 
 
 def test_a_guest_cant_take_over_as_the_judge(door, home):
@@ -95,7 +93,7 @@ def test_a_guest_cant_take_over_as_the_judge(door, home):
 
 def test_its_off_unless_asked_for(home):
     server = home.app.state.server
-    assert server.tunnel is None and server.scan_url("me") == f"{server.base_url()}/me"
+    assert server.tunnel is None and server.scan_url("me") == f"{server.base_url()}/buzz"
     info = home.get("/api/info").json()
     assert info["internet"] is False and info["codes"] == 0
 
@@ -127,7 +125,7 @@ def test_the_codes_follow_the_tunnel(tmp_path, monkeypatch):
             while not found():
                 await asyncio.sleep(0.01)
 
-    async def night():
+    async def evening():
         async with server.running(app):
             await asyncio.sleep(0.5)
             assert server.tunnel.url is None                          # an address, but it doesn't work yet
@@ -141,12 +139,12 @@ def test_the_codes_follow_the_tunnel(tmp_path, monkeypatch):
             program = server.tunnel._program
         assert program.returncode is not None                         # it stops with Game Master
 
-    asyncio.run(night())
+    asyncio.run(evening())
 
 
-def test_without_cloudflared_the_night_goes_on(tmp_path, monkeypatch):
+def test_without_cloudflared_everything_else_goes_on(tmp_path, monkeypatch):
     monkeypatch.setenv("GM_INTERNET", "1")
     monkeypatch.setenv("GM_CLOUDFLARED", str(tmp_path / "missing"))
     with TestClient(create_app(data_dir=tmp_path, port=8765)) as client:
-        assert client.get("/tv").status_code == 200 and client.get("/api/info").json()["internet"] is False
+        assert client.get("/shelf").status_code == 200 and client.get("/api/info").json()["internet"] is False
     assert "cloudflared isn't on this machine" in (tmp_path / "problems.log").read_text()

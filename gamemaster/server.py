@@ -12,22 +12,19 @@ from pathlib import Path
 from fastapi import Request
 from fastapi.responses import JSONResponse
 
-from . import night, party, peril, shelf, survey, team_names, tunnel
+from . import party, peril, shelf, survey, team_names, tunnel
 from .db import connect
 from .gamepads import Gamepads
 from .live import Hub
 from .music import Music
 from .netinfo import lan_ip, on_console
-from .night import games_list, our_games
 from .pages import static_version
 from .paths import DATA, GAMES
 from .peril import clues
 from .problems import Problems
 from .short_name import ShortName, wanted
 
-STARTER = GAMES / "starter.yaml"
 SHELF_STARTER = GAMES / "shelf.yaml"
-ALL_IN_SECONDS = 3.0      # the TV says "All votes are in" for this long, then who won
 HAND_OFF = "hand-off"   # in the quit file: step aside for a game, instead of closing (batocera/launch.sh)
 
 
@@ -39,7 +36,7 @@ class Server:
         self.problems = Problems(self.data_dir)
         self.hub = Hub(self.problems)
         self.app_version = static_version()   # read once: an update means a restart
-        self.on_tv: str | None = None   # "shelf", "night", "peril", "survey" or "roulette": the page the TV opened last
+        self.on_tv: str | None = None   # "shelf", "peril", "survey" or "roulette": the page the TV opened last
         self.away = False               # a game picked in the Cabinet has the TV, and the page waits behind it
         # On a games console (batocera/launch.sh) this file closes the browser and the server once it
         # appears, or makes them step aside for a game.
@@ -50,15 +47,12 @@ class Server:
         self.music = Music() if os.environ.get("GM_MUSIC") == "1" else None
         # And it can go by a name that's easier to type than its address (short_name.py).
         self.short_name = ShortName(name) if (name := wanted()) else None
-        # And guests' phones can come in over the internet (tunnel.py). Off unless it's asked for.
+        # And the players' phones can come in over the internet (tunnel.py). Off unless it's asked for.
         self.tunnel = tunnel.Tunnel(self._addresses_changed, self.problems.note) if tunnel.wanted() else None
 
         # The Household Quarrel questions, read once (a bad file stops the server with the reason).
         self.questions = survey.load_questions(self.data_dir)
-        self.own_song = self.data_dir / "song.mp3"   # the group's "come sit down" song, if it has one
-        self.games()                                 # checked now, for the same reason
         self.shelf_games = shelf.GamesList(self.data_dir, SHELF_STARTER)
-        self._counting: dict[int, asyncio.Task] = {}   # matches whose winner is about to be announced
         self._clue_db = None
         self._clue_lock = asyncio.Lock()
 
@@ -74,11 +68,9 @@ class Server:
         sweeping = asyncio.create_task(self.hub.sweep())
         # Sorting the clues takes a few seconds: do it now, not when the judge taps New game.
         warming = asyncio.create_task(self.clue_db()) if clues.is_ready(self.data_dir) else None
-        self._count_votes_soon()                     # it stopped just before a winner was announced
         self.problems.note(f"Game Master started, phones go to {self.base_url()}")
         yield
-        for task in (sweeping, *self._counting.values()):
-            task.cancel()
+        sweeping.cancel()
         if self.tunnel:
             await self.tunnel.stop()
         if warming:
@@ -103,10 +95,6 @@ class Server:
     def party_id(self) -> int:
         return party.current_party(self.conn)["id"]
 
-    def games(self) -> list[dict]:
-        """The night's games list, read again for each new night."""
-        return games_list.read_file(games_list.own_or_starter(self.data_dir, STARTER))
-
     async def clue_db(self):
         """The quiz-show clues, opened on first use; that may download them first."""
         async with self._clue_lock:
@@ -117,30 +105,13 @@ class Server:
     def state(self) -> dict:
         """What every screen is sent (static/types.d.ts, State)."""
         party_id = self.party_id()
-        tonight = night.view(self.conn, party_id, self.own_song.exists())
-        if tonight:
-            tonight["opened"] = our_games.result(self.conn, party_id, tonight["opened"])
-        return {**party.snapshot(self.conn, party_id), "on_tv": self.on_tv, "night": tonight,
+        return {**party.snapshot(self.conn, party_id), "on_tv": self.on_tv,
                 "shelf": shelf.view(self.conn, party_id, self.shelf_games.all(), self.shelf_games.problem),
                 "peril": peril.view(self.conn, party_id), "survey": survey.view(self.conn, party_id)}
 
     async def changed(self) -> None:
         """Something changed: every screen redraws."""
-        self._count_votes_soon()
         await self.hub.broadcast({"type": "state", "state": self.state()})
-
-    def _count_votes_soon(self) -> None:
-        """Every vote is in: who won stays here for a moment, so no phone can tell before the TV does."""
-        for match in night.being_counted(self.conn, self.party_id()):
-            if match not in self._counting:
-                self._counting[match] = asyncio.create_task(self._count_votes(match))
-
-    async def _count_votes(self, match: int) -> None:
-        await asyncio.sleep(ALL_IN_SECONDS)
-        del self._counting[match]
-        with contextlib.suppress(party.ActionError):    # the last vote was taken back, or the night moved on
-            night.act(self.conn, self.party_id(), "count_votes", match=match)
-        await self.changed()
 
     async def put_on_tv(self, name: str) -> None:
         self.on_tv = name
@@ -158,9 +129,9 @@ class Server:
         await self.hub.broadcast({"type": "addresses"})
 
     def scan_url(self, to: str) -> str:
-        """The address in a code. Guests can come in over the internet, while that works; the judge has to be at home."""
-        pages = {"me": "/me", "buzz": "/buzz", "survey-buzz": "/buzz?game=survey", "judge": "/judge"}
-        to = to if to in pages else "me"
+        """The address in a code. Players can come in over the internet, while that works; the judge has to be at home."""
+        pages = {"buzz": "/buzz", "survey-buzz": "/buzz?game=survey", "judge": "/judge"}
+        to = to if to in pages else "buzz"
         link = self.tunnel.link(to) if self.tunnel and to != "judge" else None
         return link or self.base_url() + pages[to]
 

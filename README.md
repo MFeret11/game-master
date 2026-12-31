@@ -1,6 +1,6 @@
 # Game Master
 
-Runs an annual party night from the TV. Pick your teams and the order of the night, then play group games and rounds of challenges: the TV draws who plays what, judges vote in secret, breaks end with the same song every time, and the best of each team meet in the final. One tablet by the TV runs the whole night, and anyone can join in from their phone by scanning a code. Two games of our own open right from it: *Peril!*, a quiz with real clues and buzzers, and *Household Quarrel*, a survey game.
+Runs an annual party from the TV: draws the teams, draws the games, and shows what each one needs. People do the playing and keep the score. It comes with three games of our own: *Peril!*, a quiz with real clues and buzzers, *Household Quarrel*, a survey game, and the *Cabinet of Challenge*, a slot machine that picks a video game.
 
 The full plan is in [SPEC.md](SPEC.md).
 
@@ -12,52 +12,45 @@ The full plan is in [SPEC.md](SPEC.md).
 
 All the names in these pictures are made up.
 
-![Game Night on the TV: a round of challenges, with who plays and who judges in each half](batocera/art/games/night-image.png)
+![The shelf on the TV: party games as boxes on wooden shelves](batocera/art/games/shelf-image.png)
 
 ## How it's built
 
 - **One source of truth.** Every action is one SQLite transaction, then every screen (the TV, the tablet, the judge's phone, phone buzzers) gets a fresh snapshot. Screens ignore snapshots older than the one they show, so a slow network can't put an old state back.
-- **The night is one document, and Undo is the copy before.** Each tap saves a new copy of the whole night, so taking a step back never needs its own code, and a restart in the middle of a draw picks up where it was. Scores are counted from the results every time, never stored.
-- **A tap knows which step it was made on.** Two phones tapping at once, or one tapping twice, can't skip a step: the second tap is for a night that has moved on, and is refused.
-- **Secrets stay on the server.** No vote, answer or hidden score is in what the screens get. The tablet asks for an answer separately, and only the one that's on the TV.
+- **The evening is one document, and Undo is the copy before.** Each tap saves a new copy of the whole evening, so taking a step back never needs its own code, and a restart in the middle of a draw picks up where it was. Points are counted from the results every time, never stored.
+- **A tap knows which step it was made on.** Two phones tapping at once, or one tapping twice, can't skip a step: the second tap is for an evening that has moved on, and is refused.
+- **Secrets stay on the server.** No answer is in what the screens get. The judge's phone asks for it separately, and only the one that's being played.
 - **The draw decides first, then puts on a show.** The TV reveals a result the server already has, so skipping it, or reloading the page halfway, changes nothing.
 - **One host page that says what to do.** In Peril and Household Quarrel, the judge's phone shows one instruction and one big button at every step, and Undo always steps back exactly one action. The page keeps the phone awake without https by playing a silent, blank video.
 - **Phones as buzzers, over WebSockets.** The server decides who buzzed first and locks out the slower teams. A phone that locks, loses Wi-Fi or reloads the page rejoins its team on its own.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **No waiting around a game.** Cabinet of Challenge hands the TV to an emulator and is back 0.3 seconds after the game's window closes, down from 9 to 13. Its page stays open behind the game, already set for the next one, while the console's own menu works through its steps out of sight ([`batocera/gm-chain`](batocera/gm-chain)).
 - **No build step.** The pages are plain HTML, CSS and JavaScript. TypeScript still checks them, from comments and a description of what the server sends ([`static/shared/types.d.ts`](static/shared/types.d.ts)), which the tests hold against the real server. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 394 unit, API and WebSocket tests, including whole ten-round nights with latecomers, no-shows, undos and restarts, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
+- **Tested like a party.** 235 unit, API and WebSocket tests, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
 
-## Running a night
+## Running a party
 
-**The shelf (new, and still being tried out):** open `/shelf` on the TV (on a console: **The Shelf** in the Game Master menu) and `/host` on a tablet next to it. Gamemaster picks the games and helps run them; people keep the score. Closest matches pair up as rivals and the TV splits each pair between Red and Blue. Then it draws: one game for the whole room, a split round (an odd number of 1v1s, 2v2s and 3v3s that uses everybody, called out match by match with rivals facing each other), or three for the finale to pick from. The game's box opens on the TV with the rule, the supplies and a timer. Swap any game the room doesn't want. Keeping score is optional: tap who won a round, or a match, and the TV shows it; skip it and nothing changes. Nobody needs a phone, and the TV works on its own with a controller.
+**The first team to win four rounds takes the season. You get a point each time your team wins a round, and each time you win your own match. The top two from each team play off for the trophy.**
 
-The games are in `games/shelf.yaml`, or your own `data/shelf.yaml`, which the tablet's Games tab writes for you.
+Open `/shelf` on the TV (on a console: **The Shelf** in the Game Master menu) and `/` on a tablet next to it. The TV also works on its own with a controller, and nobody needs a phone.
 
-Open `/tv` on the TV (on a console: **Game Night** in the Game Master menu), and `/` on a tablet next to it. The tablet runs the night. Guests can scan the code on the TV for a page of their own (`/me`): type your name once, and your phone shows your team, what you play and judge, and when you're up. It can't change the night, only your own name and whether you skip a round or go home. Nobody needs a phone: the tablet and the TV have everything.
+1. **Names and games.** Add everyone under **People**. Pass the tablet around with **Games** open: tap **Pick** on what you'd like to play, or add a game of your own. Picked games are drawn first, and **Not tonight** leaves one out.
+2. **Teams.** Everyone finds someone about as good as they are, and two taps make them rivals. The TV puts one of each pair on Red and the other on Blue. Anyone without a rival is drawn at random. Latecomers join the smaller team.
+3. **Rounds.** Draw a **whole-room game**, or a **split round**: an odd number of 1v1s, 2v2s and 3v3s that uses everybody, called out match by match, each against someone new. The game's box opens on the TV with the rule, the supplies and a timer. Swap any game the room doesn't want.
+4. **Who won?** Tap it, or don't: the points add up by themselves if you do, and a whiteboard works if you don't.
+5. **Playoffs.** Each team's best against the other's second, then the final. A tie for a spot is one quick game. The TV draws three games to pick from before each match.
 
-1. **Who's here.** Type names on the tablet or a phone: two people are enough, and twenty-some fit. Then plan the night, or leave it as it is: how many rounds, in what order (group games and challenges take turns, more of one than the other, or only challenges, and any single round can be changed), which kinds of match to allow (only 1v1, say, or no free-for-alls), and two to four teams, drafted by captains or dealt at random.
-2. **Group games and challenges take turns,** with a break after each. Someone is called up to roll, and the TV draws.
-   - A **group game** is team against team. Household Quarrel and Peril open from the tablet with the night's teams already in them, and their winner scores by itself. Games that need two sides work with three or four teams too.
-   - **Challenges** are dealt a whole round at once, in two halves: half the room plays while the other half judges, then they trade places. So everyone knows from the start what they play and what they judge. The games are drawn first, and the room may veto one. Then the names, and the judges. If everyone in a match hates its game, they can re-roll it once.
-3. **Who won?** Tap it. Judged games (a dance, a short story) get three judges, who each vote on their own phone or the tablet. The TV counts the votes as they come in, says "All votes are in", and then only who won. If there's an argument, **How the judges voted** under **Games** on the tablet has every vote of the night.
-4. **Give it the TV** puts one match on the whole screen with what it needs: a division problem, a story title, a timer. Answers show only on the tablet.
-5. **Someone's missing?** The TV draws a stand-in, who gets the point. Under **People**, anyone can skip a round or go home, and latecomers can be added any time.
-6. **The break ends by itself** with the "come sit down" song (your own, if there's a `data/song.mp3`), and the next round starts with whoever is in the room.
-7. **The awards,** handed out by the TV one by one: the longest winning streak, the longest dry spell, the busiest judge.
-8. **The final:** the top scorer from each team, and anyone tied with them. The room picks the game, and the winner takes the trophy.
+**Undo** takes back the last step, whatever it was, and says which. Start on a controller has it too.
 
-**No phone or tablet around?** Start on a controller opens a menu on the TV: carry on, undo, a new night, quit. Opened again with a night unfinished, the TV asks whether to carry on with it.
+The games are in [`games/shelf.yaml`](games/shelf.yaml), which also explains the format. The tablet saves your own list to `data/shelf.yaml`, which is never committed.
 
-**Undo** at the bottom of the tablet takes back the last step, whatever it was, and says which.
-
-On a console with the [Spotify](https://flathub.org/apps/com.spotify.Client) Flatpak installed, Game Night opens it in the background and turns the music down for the draws and the song. Log in once by scanning the code it shows (**Spotify** in the console's Ports menu).
+On a console with the [Spotify](https://flathub.org/apps/com.spotify.Client) Flatpak installed, the shelf opens it in the background, and turns it down while one of our own games is on. Log in once by scanning the code it shows (**Spotify** in the console's Ports menu).
 
 ## Playing Peril
 
 One person is the **judge**: they host, and don't play. The TV shows the game, the judge runs it from their phone, and the teams buzz with their phones or game controllers.
 
-1. Open `/peril` on the TV (start.command opens it for you). The judge and the teams can join in any order. The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the night.
+1. Open `/peril` on the TV (start.command opens it for you). The judge and the teams can join in any order. The judge scans the gold code: that page (`/judge`) always says what to do next, with one big button for it, and a line to say to the room at most steps. The rules are on it too, ready to read out before the first clue. It follows the TV from game to game, so one scan lasts the evening.
 2. Players scan the green code and pick a team: their phone is the buzzer, and one per team is enough. Rather use a controller? Press **Start** on it and pick a team (left and right, then **A**). One that's only plugged in to charge stays out until someone presses Start on it, even mid-game. In Peril, once controllers have picked, only the teams someone has joined are in the game. The TV remembers the picks, so a controller that falls asleep comes back to its team. The judge picks the difficulty, swaps any category nobody would enjoy, renames teams (two to six) and taps **Start the game**.
 3. The judge taps which team goes first; after that, the last team to get one right picks. They call a square and the judge taps it. The judge's phone shows the clue, without the answer, and the judge reads it out. **Open the buzzers** then puts the clue on the TV and the answer on the judge's phone: nobody can buzz before that. The teams have 25 seconds.
 4. The first team in gets **one** answer, out loud, with a 25-second clock. **Right** gives them the value and puts the answer on the TV. **Wrong** takes it away and lets the other teams buzz to **steal**, one answer each.
@@ -108,7 +101,7 @@ The games come from a Batocera system laid out as one folder per category, each 
 
 1. Get the folder onto the Mac (`git clone`, or download the ZIP).
 2. Double-click **`start.command`**. The first run needs internet: it installs [uv](https://docs.astral.sh/uv/), Python and the libraries, and downloads the quiz-show clues. After that, no internet is needed.
-3. The night opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F). For just a game, open `/peril` or `/survey` instead.
+3. The shelf opens in the browser. Mirror the screen to the TV and go full screen (⌃⌘F). For just a game, open `/peril` or `/survey` instead.
 4. If macOS asks whether to allow incoming connections, say **Allow**, or phones can't join.
 5. Phones on the same Wi-Fi scan the QR code.
 
@@ -141,36 +134,24 @@ After that, [`tools/update_console.py`](tools/update_console.py) does an update 
 
 The browser on Batocera can't see controllers (Flatpak hides them), so the server reads them from Linux itself ([`gamemaster/gamepads.py`](gamemaster/gamepads.py), on with `GM_GAMEPADS=1`) and sends them to the page. Cabinet of Challenge's menu art is the cabinet itself, drawn at the TV's size by [`tools/cabinet_art.py`](tools/cabinet_art.py) from its own page. The other artwork and the title screen are drawn by [`tools/make_art.py`](tools/make_art.py) in the same look as the games' screens: a boardwalk at the shore on a December night, under a string of warm bulbs. Everything uses four free faces (SIL Open Font License): Shrikhand for the GAMEMASTER sign, Alfa Slab One for big numbers and the games' names, League Gothic for categories and answers, and Nunito Sans for everything else. These and the cabinet's fonts (Oswald, Cinzel) are all in [`static/fonts/`](static/fonts/), served by the app so no internet is needed. The winner's screen shows the party's trophy, drawn by [`tools/trophy_art.py`](tools/trophy_art.py) from the cabinet's drawing. The sounds and jingles are made by the browser, with no audio files ([`static/shared/sounds.js`](static/shared/sounds.js)): simple synth tones, softened by a filter and played through a short reverb so they sound like a TV studio rather than an old handheld.
 
-## Your own games
-
-The repo ships a generic starter list in [`games/starter.yaml`](games/starter.yaml), which also explains the format. Put your group's own list in `data/games.yaml`: it's used instead, from the next new night on, and is never committed. Check a file with:
-
-```sh
-uv run python -m gamemaster.night check data/games.yaml
-```
-
 ## Development
 
 ```sh
 uv sync                                   # install
-GM_PORT=8765 uv run python -m gamemaster  # run (the night at /tv, its tablet at /, guests' phones at /me, Peril at /peril, buzzers at /buzz)
+GM_PORT=8765 uv run python -m gamemaster  # run (the shelf at /shelf, its tablet at /, Peril at /peril, buzzers at /buzz)
 uv run pytest -n auto                     # unit + API + WebSocket tests, on every core
 uv run ruff check .                       # mistakes and leftovers in the Python
 uv run python tools/check_types.py        # type-checks the JavaScript (needs Node, not npm)
-uv run python tools/smoke_night.py        # a short party: TV, tablet and phone in headless Chromium
-uv run python tools/check_tv_fits.py      # nothing cut off on the TV, with the longest names and rules
-uv run python tools/check_names_fit.py    # the same with 64-letter team names, in every game and on the phones
+uv run python tools/smoke_shelf.py        # an evening on the shelf: TV, tablet and controller in headless Chromium
+uv run python tools/check_names_fit.py    # nothing cut off with 64-letter team names, on the TV and the phones
 uv run python tools/smoke_gamepad.py      # three controllers (add --server-pads for the console's way)
 uv run python tools/smoke_internet.py     # a phone through the front door, with a stand-in for the internet
-uv run python tools/smoke_votes.py        # judges voting on their phones, and the TV announcing the winner
-uv run python tools/smoke_menu.py         # the night's menu on the TV, with only a controller
 uv run python tools/smoke_survey.py       # a whole Household Quarrel game: TV, judge's card, phone buzzer
 uv run python tools/smoke_cabinet.py      # Cabinet of Challenge: reels, cards, starting a game (also takes --server-pads)
 uv run python tools/play_all.py           # all of these browser games at once (add --on-pc to use a faster computer)
 uv run python tools/render_sounds.py out/ # the jingles and sounds as WAV files, to listen to
 uv run --with pillow --with numpy python tools/make_art.py   # the title screens and the other menu art
 uv run --with pillow python tools/cabinet_art.py   # Cabinet of Challenge's menu art
-uv run --with pillow python tools/night_art.py    # Game Night's menu art
 ```
 
 GitHub runs all of these checks on every push, the browser games included.
@@ -181,7 +162,7 @@ The server (`gamemaster/`) and the pages (`static/`) have the same folders: one 
 
 | | Server | Pages | Called in the code |
 |---|---|---|---|
-| Game Night | `gamemaster/night/` | `static/night/` (`tv.js`, `remote.js` for the tablet and `me.js` for guests' phones) | `night` |
+| The shelf | `gamemaster/shelf/` | `static/shelf/` (`tv.js`, and `host.js` for the tablet) | `shelf` |
 | Peril | `gamemaster/peril/` | `static/peril/` | `peril` |
 | Household Quarrel | `gamemaster/survey/` | `static/survey/` | `survey`, its first name |
 | Cabinet of Challenge | `gamemaster/roulette/` | `static/roulette/` | `roulette`, its first name |
@@ -195,8 +176,8 @@ How a tap travels: the page posts an action to `/api/<game>`, `routes.py` looks 
 
 - **Server:** Python, FastAPI, WebSockets. The SQLite database (`data/gamemaster.db`) is the source of truth. Every action is one transaction, then every screen gets a fresh snapshot.
 - **Pages:** plain HTML, CSS and JavaScript in `static/`. No build step. The fonts are in `static/fonts`, and nothing is loaded from the internet.
-- **Settings (environment):** `GM_PORT` (default 8000), `GM_SHORT_NAME` for a short address too (`gamemaster.local/judge`, `/buzz`, `/red`; the console sets it, and it needs avahi and port 80), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code, `GM_INTERNET=1` to let guests' phones in over the internet (off by default, see below).
-- **Phones over the internet (off by default):** like Jackbox, so a phone on cell data or another Wi-Fi works too. With `GM_INTERNET=1` and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) installed (or its path in `GM_CLOUDFLARED`), the server opens an outgoing connection to Cloudflare and the guests' codes on the TV switch to its address. They switch back to the home address whenever it stops working. Those phones need the key in the code, and reach only the guests' page and the buzzers: [`gamemaster/front_door.py`](gamemaster/front_door.py) lists what's open and refuses the rest. The tablet and the judge's phone stay on the home Wi-Fi.
+- **Settings (environment):** `GM_PORT` (default 8000), `GM_SHORT_NAME` for a short address too (`gamemaster.local/judge`, `/buzz`, `/red`; the console sets it, and it needs avahi and port 80), `GM_DATA` (default `./data`), `GM_PUBLIC_URL` to override the address in the QR code, `GM_INTERNET=1` to let players' phones in over the internet (off by default, see below).
+- **Phones over the internet (off by default):** like Jackbox, so a phone on cell data or another Wi-Fi works too. With `GM_INTERNET=1` and [cloudflared](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) installed (or its path in `GM_CLOUDFLARED`), the server opens an outgoing connection to Cloudflare and the players' codes on the TV switch to its address. They switch back to the home address whenever it stops working. Those phones need the key in the code, and reach only the buzzers: [`gamemaster/front_door.py`](gamemaster/front_door.py) lists what's open and refuses the rest. The tablet and the judge's phone stay on the home Wi-Fi.
 
 ## Privacy
 
