@@ -175,6 +175,7 @@ def play(base: str, browser, shots: Path | None, halves: tuple[int, ...]) -> Non
         tablet.close()
         ok("a new game went on the shelf")
 
+        act("new_evening")                             # the first half's people have gone home
         for name in NAMES[:6]:
             act("add_player", name=name)
         act("split_teams")
