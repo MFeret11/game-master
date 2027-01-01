@@ -22,19 +22,24 @@ const MERGES = {
 
 export const formatOf = (id) => FORMATS.find((f) => f.id === id);
 
-// The categories and games that suit a format. Every game keeps its place in the
+/** Whether any game is marked familiar: without one there's no setting to switch. */
+export const anyFamiliar = (categories) => categories.some((c) => c.games.some((g) => g.familiar));
+
+// The categories and games that suit a format, and with familiarOnly only the games most people
+// know (all of them, if none of those suit it). Every game keeps its place in the
 // full list (the server's indexes for playing it): its category as `cat`, itself
 // as `index`. A series keeps only the games that suit, each with its own `index`.
 // Categories in MERGES for the format become one, at the first one's place.
-export function suiting(categories, format) {
-  const fits = (g) => !g.formats || g.formats.includes(format);
+export function suiting(categories, format, familiarOnly = false) {
+  const fits = (g) => (!g.formats || g.formats.includes(format)) && (!familiarOnly || g.familiar);
   const cats = categories.map((c, ci) => ({
     name: c.name, members: [c.name],
     games: c.games.map((g, gi) => ({
       ...g, cat: ci, index: gi,
       versions: (g.versions || []).map((v, vi) => ({ ...v, index: vi })).filter(fits),
-    })).filter(fits),
+    })).filter((g, gi) => (c.games[gi].versions?.length ? g.versions.length : fits(g))),
   })).filter((c) => c.games.length);
+  if (familiarOnly && !cats.length) return suiting(categories, format);
   for (const m of MERGES[format] || []) {
     const parts = cats.filter((c) => m.of.includes(c.name));
     if (parts.length < 2) continue;

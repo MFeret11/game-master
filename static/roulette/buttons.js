@@ -1,10 +1,10 @@
 // The buttons: any controller drives the cabinet (no roles, unlike Peril), and so does a keyboard.
-// Keyboard: arrows, Enter = A, Escape/Backspace = B, X, Y, Tab = Select (hold it).
+// Keyboard: arrows, Enter = A, Escape/Backspace = B, X, Y, S = Start, Tab = Select (hold it).
 
 import { isHeld, readControllers } from "/static/shared/controllers.js";
 
 const KEYS = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down",
-  Enter: "a", " ": "a", Escape: "b", Backspace: "b", Tab: "select", x: "x", y: "y" };
+  Enter: "a", " ": "a", Escape: "b", Backspace: "b", Tab: "select", x: "x", y: "y", s: "start" };
 
 let keyA = false;         // Enter or Space held down
 

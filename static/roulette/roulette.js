@@ -13,6 +13,8 @@
 //   X            pull the arm: that reel spins onto one at random (hold A: faster). The first
 //                pull of a reel is free; pulling again uses one of RESPINS.
 //   B            back a reel; on the first reel, twice quits. Y goes to the categories.
+//   Start        on the first reel: only familiar games in the machine, or all of them (it
+//                remembers). On the others, back a reel, like B.
 //   Select       held: start fresh, every played game comes back
 // On the winner card: A plays it now, B goes back to the reel, and with no press it plays by
 // itself. On a series' card up/down picks one of its games, X picks one at random.
@@ -44,7 +46,7 @@ import { closePadCheck, drawPadCheck, freshDone, holdAnyway, holdFresh, holdingF
   padCheckDone, padCheckOpen } from "/static/roulette/popups.js";
 import { slideReel, spinTo, stopSlide } from "/static/roulette/reels.js";
 import { restWhenIdle, wake } from "/static/roulette/rest.js";
-import { categoryReel, drawRow, formatReel, gameReel, suiting } from "/static/roulette/rules.js";
+import { anyFamiliar, categoryReel, drawRow, formatReel, gameReel, suiting } from "/static/roulette/rules.js";
 import { draw, say } from "/static/roulette/screen.js";
 import { activeReel, chosen, inBar, machine, versions, won } from "/static/roulette/state.js";
 
@@ -57,6 +59,7 @@ const QUIT_AGAIN_MS = 3000;      // B twice within this quits
 const SHUTTING_DOWN_TRIES = 60;  // four a second: how long to wait for the last game to be gone
 const NOT_STARTED_MS = 5000;     // how long it says so when a game didn't start
 const FORMAT_KEY = "gm-roulette-format";   // localStorage: the last format picked
+const ALL_GAMES_KEY = "gm-roulette-all-games";   // localStorage: "yes" once Start has switched to all games
 
 let quitArmed = 0;               // time of the first B on the format reel
 let settledAt = -Infinity;
@@ -83,6 +86,7 @@ async function loadGames() {
   try {
     const list = await (await fetch("/api/roulette", { cache: "no-store" })).json();
     machine.categories = (list.categories || []).map((c) => ({ ...c, games: c.games.map(tidy) }));
+    machine.familiarOnly = anyFamiliar(machine.categories) && localStorage.getItem(ALL_GAMES_KEY) !== "yes";
     machine.canPlay = !!list.can_play;
     machine.lastCategory = list.last_category || null;
   } catch {
@@ -93,6 +97,17 @@ async function loadGames() {
   machine.active = 0;
   machine.respins.format = RESPINS;
   machine.winner = machine.format = null;
+  draw();
+}
+
+// Start, on the first reel: only familiar games, or all of them. The reels after it were filled
+// from the other list, so they empty.
+function switchGames() {
+  if (machine.active || !anyFamiliar(machine.categories)) return backOrQuit();
+  machine.familiarOnly = !machine.familiarOnly;
+  localStorage.setItem(ALL_GAMES_KEY, machine.familiarOnly ? "no" : "yes");
+  machine.reels = machine.reels.slice(0, 1);
+  sounds.move();
   draw();
 }
 
@@ -138,7 +153,7 @@ function land(row, spun) {
   if (reel.kind === "format") {
     machine.format = landed.format;
     localStorage.setItem(FORMAT_KEY, landed.format);
-    fillNext(categoryReel(suiting(machine.categories, landed.format), machine.lastCategory));
+    fillNext(categoryReel(suiting(machine.categories, landed.format, machine.familiarOnly), machine.lastCategory));
   } else fillNext(gameReel(landed.category));
 }
 
@@ -297,7 +312,7 @@ const ON_THE_REELS = {
   x: pull,
   y: () => switchReel(1),
   b: backOrQuit,
-  start: backOrQuit,
+  start: switchGames,
   select: (source) => { holdFresh(source); sounds.press(); draw(); },
 };
 const ON_THE_CARD = {

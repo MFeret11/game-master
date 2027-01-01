@@ -26,7 +26,7 @@ All the names in these pictures are made up.
 - **Game controllers read straight from Linux.** On the Batocera console the browser runs in a sandbox that hides controllers, so the server reads them from `/dev/input` with no extra libraries and passes the presses to the page.
 - **No waiting around a game.** Cabinet of Challenge hands the TV to an emulator and is back 0.3 seconds after the game's window closes, down from 9 to 13. Its page stays open behind the game, already set for the next one, while the console's own menu works through its steps out of sight ([`batocera/gm-chain`](batocera/gm-chain)).
 - **No build step.** The pages are plain HTML, CSS and JavaScript. TypeScript still checks them, from comments and a description of what the server sends ([`static/shared/types.d.ts`](static/shared/types.d.ts)), which the tests hold against the real server. The sounds are made in the browser with the Web Audio API, and all the artwork is drawn from code with free fonts, so there is no outside artwork to license.
-- **Tested like a party.** 235 unit, API and WebSocket tests, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
+- **Tested like a party.** 236 unit, API and WebSocket tests, plus browser tests that play full games in headless Chromium with the TV, a tablet, phones and controllers.
 
 ## Running a party
 
@@ -93,6 +93,7 @@ On a Batocera console: **Cabinet of Challenge** in the Game Master menu. Any con
    A series (every Mario Kart, say) is one row, so it's no likelier than any single game. When it wins, the card lists its games, oldest first, with one picked at random: up and down choose another, **X** picks one at random, **A** plays it.
    A game that has been played is crossed off and the reel won't stop on it again, in any format, though you can still pick it by hand. The categories reel skips a category once all its games are played, and won't stop on the last game's category twice in a row (kept in `data/played.json`).
    Holding **Select** for 5 seconds starts fresh: every played game comes back, for a new party night.
+   **Start** on the left reel switches between **Familiar games**, the ones marked `familiar: true` in `howto.yaml`, and **All games**. It opens on the familiar ones, for a room that doesn't know the whole collection, and remembers the switch. With none marked, every game is in and there's no switch.
 4. Quit the game with Hotkey + Start (the card calls Hotkey the center button) and the cabinet comes back for the next challenge. **B** twice on the left reel goes back to Batocera.
 
 The games come from a Batocera system laid out as one folder per category, each holding ROMs or links to ROMs (a subfolder is a series), with names and box art from its `gamelist.xml`. `GM_CHALLENGES` points to it (default `/userdata/roms/challenges`); the cabinet shows an empty screen without one. To play the pick, the server hands off to [`batocera/gm-chain`](batocera/gm-chain), which asks the Batocera menu to start the game (its web API on port 1234). The cabinet stays open behind the game and is back on the TV the moment the game's window closes, ready for the next pick, even while an emulator is still shutting down behind it. If the game doesn't start, it isn't crossed off.

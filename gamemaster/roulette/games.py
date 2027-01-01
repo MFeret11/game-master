@@ -25,6 +25,9 @@ a game's own win over its series'). All of it is optional:
     controls   one plain line for people who don't play much, only where the buttons trip
                people up: "GameCube B is the X button".
     easy       true for games a non-gamer can pick up at once; the card says so.
+    familiar   true for games most people already know. Start on the cabinet switches between
+               these and all of them (a game in a series is marked itself, not its series).
+               With none marked there is no switch.
     tagline, mode, steps   what kind of game it is, and how to start a head-to-head. Sent to
                the page, but the card doesn't show them: the games are easy to find your way round.
 
@@ -32,6 +35,7 @@ a game's own win over its series'). All of it is optional:
       formats: [1v1, ffa]
       minutes: 4
       easy: true
+      familiar: true
       rule: One race, not a cup
 """
 
@@ -82,6 +86,7 @@ class Game:
     minutes: int = 0         # about how long one challenge takes; 0 = not written down
     controls: str = ""       # one plain line on the buttons, for people who don't play much
     easy: bool = False       # a non-gamer can pick it up at once
+    familiar: bool = False   # most people already know it (a series: any of its games)
 
 
 @dataclass
@@ -128,7 +133,7 @@ def _games_in(d: Path, prefix: str, listed: _Gamelist, howto: dict[str, dict]) -
         found.append((listed.place.get(key, len(listed.place)), Game(
             name=listed.names.get(key, f.stem), path=f, image=listed.images.get(key), box=listed.boxes.get(key),
             year=listed.years.get(key, ""), system=system_of(f), formats=_formats(how.get("formats")),
-            mode=str(how.get("mode") or ""), steps=[str(x) for x in steps] if isinstance(steps, list) else [], **_extras(how))))
+            familiar=how.get("familiar") is True, mode=str(how.get("mode") or ""), steps=[str(x) for x in steps] if isinstance(steps, list) else [], **_extras(how))))
     # No year goes last. Then the gamelist's order, which the Batocera menu may shuffle when it rewrites the file.
     return [g for _, g in sorted(found, key=lambda x: (x[1].year or "9999", x[0], x[1].name.lower()))]
 
@@ -137,6 +142,7 @@ def _series(d: Path, key: str, versions: list[Game], listed: _Gamelist, howto: d
     """A folder of games inside a category, as one row on the reel."""
     return Game(name=listed.names.get(key, d.name), path=d, versions=versions,
                 image=listed.images.get(key) or next((v.image for v in versions if v.image), None),
+                familiar=any(v.familiar for v in versions),
                 formats=[f for f in FORMATS if any(f in v.formats for v in versions)], **_extras(howto.get(d.name, {})))
 
 
@@ -248,7 +254,7 @@ def as_json(categories: list[Category], played: dict[str, list[str]] | None = No
         return {"name": g.name, "image": url if g.image else None,
                 "box": url.replace("/image/", "/box/") if g.box else None,
                 "tagline": g.tagline, "mode": g.mode, "steps": g.steps, "rule": g.rule, "formats": g.formats,
-                "minutes": g.minutes, "controls": g.controls, "easy": g.easy,
+                "minutes": g.minutes, "controls": g.controls, "easy": g.easy, "familiar": g.familiar,
                 "system": g.system if g.system in CONSOLES else "", "console": CONSOLES.get(g.system, ""),
                 "logo": f"/api/roulette/logo/{g.system}" if logo_path(g.system) else None, "year": g.year}
 

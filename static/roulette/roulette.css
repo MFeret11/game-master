@@ -350,6 +350,12 @@ body.rl .toast { z-index: 20; }
 /* Start fresh: a faint note in the corner; holding Select shows the countdown. */
 .rl-fresh-hint { position: fixed; top: 1.6vh; right: 1.6vw; margin: 0; font-size: 1.5vh; opacity: 0.3; color: var(--hint-text); }
 
+/* Which games are in the machine (Start switches it): readable from the couch, in the space right of
+   the cabinet, which covers the left corner. */
+.rl-games-note { position: fixed; top: 5.5vh; right: 1.6vw; text-align: right; margin: 0; display: grid; gap: .5vh; font-family: var(--reel-font); color: #f3e3b8; }
+.rl-games-note b { font-weight: 400; font-size: 2.6vh; letter-spacing: .04em; }
+.rl-games-note span { font-size: 1.9vh; opacity: .7; }
+
 /* Too few controllers: one light per controller the challenge needs, lit as each comes on.
    "Hold A" fills with gold while A is held (--held, 0 to 1). */
 .rl-pad-check .ask-box { background: #1a1024; border: .35vh solid var(--antique-rule); border-radius: 1.4vh; padding: 5vh 4vw; color: var(--cream);

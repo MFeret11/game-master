@@ -3,6 +3,7 @@
 export const machine = {
   /** @type {any[]} */
   categories: [],          // everything the server has: [{ name, image, games: [{ name, played, versions: [...] }] }]
+  familiarOnly: false,     // the setting: only games marked familiar are in the machine (Start switches it)
   canPlay: false,          // only on the console itself
   lastCategory: null,      // the category of the last game played: its reel skips it once
 

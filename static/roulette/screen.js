@@ -9,6 +9,7 @@ import { cabinet, HELP } from "/static/roulette/cabinet.js";
 import { showHighlighted, startingCard, winnerCard } from "/static/roulette/card.js";
 import { freshNote } from "/static/roulette/popups.js";
 import { paintReel } from "/static/roulette/reels.js";
+import { anyFamiliar } from "/static/roulette/rules.js";
 import { activeReel, machine, versions } from "/static/roulette/state.js";
 
 const main = document.getElementById("main"), help = document.getElementById("help");
@@ -29,10 +30,18 @@ export function draw(leaving = false) {
   }
   glass.replaceChildren(card ? winnerCard()
     : h("div", { class: "rl-reels" }, ...[0, 1, 2].map(reelBox)));
-  notes.replaceChildren(...(card || machine.spinning ? [] : freshNote()));
+  notes.replaceChildren(...(card || machine.spinning ? [] : [...freshNote(), ...gamesNote()]));
   if (card) showHighlighted();
   else machine.reels.forEach((_, k) => paintReel(k));
   drawHelp(leaving);
+}
+
+// In the corner: which games are in the machine, and on the first reel the button that switches it.
+function gamesNote() {
+  if (!anyFamiliar(machine.categories)) return [];
+  const [now, other] = machine.familiarOnly ? ["Familiar games", "all games"] : ["All games", "familiar games"];
+  return [h("p", { class: "rl-games-note" }, h("b", {}, now),
+    machine.active === 0 ? h("span", {}, `Start: ${other}`) : null)];
 }
 
 function drawEmpty() {

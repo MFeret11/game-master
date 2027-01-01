@@ -68,6 +68,19 @@ def test_odd_minutes_and_easy_values_mean_none(tmp_path):
     assert (kart.minutes, kart.easy, brawl.minutes) == (0, False, 0)
 
 
+def test_a_series_is_familiar_when_one_of_its_games_is(tmp_path):
+    folder = make_folder(tmp_path)
+    series = folder / "Racing" / "Rally"
+    series.mkdir()
+    for name in ("Rally 1.iso", "Rally 2.iso"):
+        (series / name).write_bytes(b"rom")
+    (folder / "howto.yaml").write_text("Rally 2.iso: {familiar: true}\nKart.z64: {familiar: sure}\n")
+    racing = next(c for c in games.as_json(games.load(folder)) if c["name"] == "Racing")
+    sent = {g["name"]: g for g in racing["games"]}
+    assert sent["Rally"]["familiar"] and not sent["Super Kart"]["familiar"]   # only a plain true counts
+    assert [v["familiar"] for v in sent["Rally"]["versions"]] == [False, True]
+
+
 def test_the_card_gets_the_year_from_the_release_date(tmp_path):
     cats = games.load(make_folder(tmp_path))
     sent = {g["name"]: g for c in games.as_json(cats) for g in c["games"]}
@@ -111,7 +124,7 @@ def test_page_gets_names_and_image_urls_not_paths(client):
     data = client.get("/api/roulette").json()
     assert data["categories"][0]["games"][0] == {"name": "Super Kart", "image": "/api/roulette/image/0/0", "box": None,
                                                      "tagline": "Kart racing", "mode": "VS", "steps": ["Choose 2 players", "Pick VS"], "rule": "One race, not a cup",
-                                                     "minutes": 4, "controls": "Hold A to go", "easy": True,
+                                                     "minutes": 4, "controls": "Hold A to go", "easy": True, "familiar": False,
                                                      "formats": ["1v1", "2v2", "ffa"], "system": "n64", "console": "Nintendo 64",
                                                      "logo": None, "year": "1996", "played": False, "versions": []}
     assert "challenges" not in str(data)

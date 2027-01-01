@@ -30,7 +30,7 @@ from smoke_pads import A as PAD_A, X as PAD_X  # noqa: E402
 
 # The keys that stand for the controller's buttons. Most presses go this way: on a small computer
 # a fake controller's press can last long enough for the page to repeat it.
-A, B, X, Y, UP, DOWN, LEFT = "Enter", "Escape", "x", "y", "ArrowUp", "ArrowDown", "ArrowLeft"
+A, B, X, Y, START, UP, DOWN, LEFT = "Enter", "Escape", "x", "y", "s", "ArrowUp", "ArrowDown", "ArrowLeft"
 SETTLE = 0.7          # A does nothing for a moment after a reel stops (SETTLE_MS in the page)
 SPIN_TIMEOUT = 40     # a five-second spin takes longer than that on a small computer
 
@@ -42,10 +42,11 @@ GAMES = {
     "Minigames": ["Party Pack"],
 }
 HOWTO = """
-Kart Cup.iso: {formats: [1v1, ffa], minutes: 4, easy: true, rule: "One race, not a cup", controls: "Hold A to go"}
+Kart Cup.iso: {formats: [1v1, ffa], minutes: 4, easy: true, familiar: true, rule: "One race, not a cup", controls: "Hold A to go"}
 Drift Kings.iso: {formats: [1v1]}
 Boat Rush.iso: {formats: [1v1, 2v2]}
 Table Tennis.iso: {formats: [1v1, 2v2]}
+Hockey Nights 2.iso: {familiar: true}
 Block Drop.iso: {formats: [1v1, ffa]}
 Party Pack.iso: {formats: [1v1, ffa]}
 """
@@ -179,10 +180,44 @@ class Cabinet:
         self.tell("back?here=true")
 
 
+def familiar_or_all(c: Cabinet) -> None:
+    """It opens on the familiar games; Start switches to all of them, and it remembers."""
+    c.tv.wait_text("Familiar games", "Start: all games")
+    c.shoot("0-familiar")
+    c.pick("1 v 1")
+    c.reel_is(1)
+    assert reel_names(c, 1) == ["Racing", "Sports"]
+    c.pick("Sports")
+    c.reel_is(2)
+    assert reel_names(c, 2) == ["Hockey Nights"]
+    c.pick("Hockey Nights")
+    words = c.card().casefold()
+    assert "hockey nights 2" in words and "hockey nights 1" not in words, words
+    c.press(B, B, B)
+    c.reel_is(0)
+    c.press(START)
+    c.tv.wait_text("Start: familiar games")
+    c.no_errors()
+    c.tv.goto(f"{c.server.base}/roulette")
+    c.tv.wait_text("Pull the arm", "Start: familiar games")
+    c.add_controller(0)
+    ok("only familiar games until Start switches to all of them, and it remembers")
+
+
+def reel_names(c: Cabinet, reel: int) -> list[str]:
+    """Every name on the reel in use, looking down it once round."""
+    names = []
+    while (name := c.in_bar(reel).title()) not in names:
+        names.append(name)
+        c.press(DOWN)
+    return sorted(names)
+
+
 def play(cabinet: Cabinet) -> None:
     c, tv = cabinet, cabinet.tv
     assert c.active() == 0 and c.in_bar(0).casefold() == "1 v 1"
     assert tv.js("document.documentElement.scrollHeight <= innerHeight"), "the cabinet doesn't fit the TV"
+    familiar_or_all(c)
     c.shoot("1-open")
 
     # Free-for-all: only the games that suit it, and small categories share a row.
