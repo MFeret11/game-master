@@ -93,7 +93,8 @@ menu_up() { wlrctl toplevel list 2>/dev/null | grep -q emulationstation && curl 
 # With the TV off there's no screen, and the menu can't open anything: give it a pretend one,
 # until the console is turned off. The menu only notices when it starts.
 pretend_tv() {
-  grep -qx connected /sys/class/drm/card*-HDMI-*/status && return
+  # A TV on the HDMI port can show up as DP-1, so any connected screen counts.
+  grep -qx connected /sys/class/drm/card*-*/status && return
   local status name
   status=$(ls /sys/class/drm/card*-HDMI-*/status | head -1)
   name=$(basename "$(dirname "$status")"); name=${name#card*-}
